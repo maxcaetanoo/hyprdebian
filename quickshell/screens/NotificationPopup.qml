@@ -44,6 +44,13 @@ Scope {
         notifWindow.notifArrivalTimes = next;
     }
 
+    function ensureNotifArrival(notif): void {
+        if (!notif) return;
+        let key = String(notif.id !== undefined ? notif.id : notif);
+        if (notifWindow.notifArrivalTimes && notifWindow.notifArrivalTimes[key]) return;
+        notifWindow.registerNotifArrival(notif);
+    }
+
     function getRemainingTimeout(notif, totalMs): int {
         if (!notif || totalMs <= 0) return totalMs;
         let key = String(notif.id !== undefined ? notif.id : notif);
@@ -211,6 +218,8 @@ Scope {
         let incomingAlarmId = hints["alarm-id"] ? String(hints["alarm-id"]).trim() : "";
         let rawUrgency = (notif.urgency !== undefined) ? Number(notif.urgency) : 1;
         let effectiveUrgency = forceUrgent ? 2 : rawUrgency;
+        let rawTimeout = (notif.expireTimeout !== undefined) ? Number(notif.expireTimeout) : -1;
+        let willShowAsPopup = !NotificationHistory.isDndEnabled && !NotificationHistory.isMenuOpen;
 
         NotificationHistory.addNotification({
             appName: notif.appName,
@@ -220,6 +229,8 @@ Scope {
             body: notif.body,
             image: notifWindow.resolveAttachedImage(notif),
             urgency: effectiveUrgency,
+            expireTimeout: rawTimeout,
+            pendingPopup: willShowAsPopup,
             timerId: incomingTimerId,
             timerName: incomingTimerName,
             isFinalTimer: isFinalTimer,
@@ -326,7 +337,7 @@ Scope {
     function releaseNotif(notif): void {
         if (!notif) return;
         notifWindow.hidePopup(notif);
-        if (!NotificationHistory.shouldKeepNotifAlive(notif)) {
+        if (typeof notif.dismiss === "function" && !NotificationHistory.shouldKeepNotifAlive(notif)) {
             try {
                 notif.dismiss();
             } catch (e) {}
@@ -337,17 +348,40 @@ Scope {
         id: activePopupsModel
         objectProp: "id"
         values: {
+            let _histLoaded = NotificationHistory.isLoaded;
+            let _hist = NotificationHistory.history;
+            let _liveMap = NotificationHistory.liveNotifs || {};
+            let _liveRev = NotificationHistory.liveRevision;
+            let hidden = notifWindow.hiddenPopupKeys || {};
             let tracked = (notifServer.trackedNotifications && notifServer.trackedNotifications.values)
                 ? notifServer.trackedNotifications.values
                 : notifServer.trackedNotifications;
-            if (!tracked || tracked.length === 0) return [];
-            let hidden = notifWindow.hiddenPopupKeys || {};
             let res = [];
-            for (let i = 0; i < tracked.length; i++) {
-                let n = tracked[i];
-                if (!n) continue;
-                if (!hidden[notifWindow.notifKey(n)]) {
-                    res.push(n);
+            let representedLiveNotifs = [];
+
+            if (tracked && tracked.length > 0) {
+                for (let i = 0; i < tracked.length; i++) {
+                    let n = tracked[i];
+                    if (!n) continue;
+                    representedLiveNotifs.push(n);
+                    if (!hidden[notifWindow.notifKey(n)]) {
+                        res.push(n);
+                    }
+                }
+            }
+
+            // Notificações críticas e notificações comuns cujo tempo ainda não expirou reaparecem como popup após reinícios
+            if (_histLoaded && Array.isArray(_hist) && !NotificationHistory.isDndEnabled && !NotificationHistory.isMenuOpen) {
+                for (let j = 0; j < _hist.length; j++) {
+                    let entry = _hist[j];
+                    if (!entry || (entry.pendingCriticalPopup !== true && entry.pendingPopup !== true)) continue;
+                    if (hidden[notifWindow.notifKey(entry)]) continue;
+
+                    let liveObj = _liveMap[entry.id];
+                    if (liveObj && representedLiveNotifs.indexOf(liveObj) !== -1) {
+                        continue;
+                    }
+                    res.push(entry);
                 }
             }
             return res;
@@ -692,8 +726,12 @@ Scope {
                     clip: true
 
                 readonly property var notifObj: modelData
-                readonly property string cardTimerId: (modelData && modelData.hints && modelData.hints["timer-id"]) ? String(modelData.hints["timer-id"]).trim() : ""
-                readonly property string cardTimerName: (modelData && modelData.hints && modelData.hints["timer-name"]) ? String(modelData.hints["timer-name"]).trim() : ""
+                readonly property string cardTimerId: (modelData && modelData.hints && modelData.hints["timer-id"])
+                    ? String(modelData.hints["timer-id"]).trim()
+                    : ((modelData && modelData.timerId) ? String(modelData.timerId).trim() : "")
+                readonly property string cardTimerName: (modelData && modelData.hints && modelData.hints["timer-name"])
+                    ? String(modelData.hints["timer-name"]).trim()
+                    : ((modelData && modelData.timerName) ? String(modelData.timerName).trim() : "")
 
                 // Borda sutil estilo iOS Glass; destaque em Theme.powerOff para alertas críticos
                 readonly property bool isCritical: notifWindow.isEffectiveCritical(modelData)
@@ -775,6 +813,7 @@ Scope {
 
                 readonly property bool isFinalTimerNotif: {
                     if (!modelData) return false;
+                    if (modelData.isFinalTimer === true) return true;
                     let h = modelData.hints || {};
                     if (h["timer-final"] === "true" || h["timer-final"] === true || h["timer-final"] === 1) {
                         return true;
@@ -787,6 +826,7 @@ Scope {
 
                 readonly property bool isAlarmNotif: {
                     if (!modelData) return false;
+                    if (modelData.isAlarm === true) return true;
                     let h = modelData.hints || {};
                     if (h["alarm-final"] === "true" || h["alarm-final"] === true || h["alarm-final"] === 1) {
                         return true;
@@ -798,14 +838,16 @@ Scope {
                 }
 
                 readonly property string finalTimerId: {
-                    if (!modelData || !modelData.hints) return "";
-                    let tid = modelData.hints["timer-id"] || "";
+                    if (!modelData) return "";
+                    let h = modelData.hints || {};
+                    let tid = h["timer-id"] || modelData.timerId || "";
                     return String(tid).trim();
                 }
 
                 readonly property string alarmId: {
-                    if (!modelData || !modelData.hints) return "";
-                    let aid = modelData.hints["alarm-id"] || "";
+                    if (!modelData) return "";
+                    let h = modelData.hints || {};
+                    let aid = h["alarm-id"] || modelData.alarmId || "";
                     return String(aid).trim();
                 }
 
@@ -813,6 +855,7 @@ Scope {
 
                 onWillAutoCloseChanged: {
                     if (!cardItem.willAutoClose) {
+                        restoreCountdownDelayTimer.stop();
                         expireTimer.stop();
                         liquidDrainAnim.stop();
                         cardItem.fillRatio = 1.0;
@@ -823,9 +866,11 @@ Scope {
                     target: notifWindow
                     function onTwingatePopupUpdated(updatedKey) {
                         if (!modelData || updatedKey !== notifWindow.notifKey(modelData)) return;
+                        restoreCountdownDelayTimer.stop();
                         expireTimer.stop();
                         liquidDrainAnim.stop();
                         exitAnim.stop();
+                        cardItem.hasStartedCountdown = false;
                         cardItem.fillRatio = 1.0;
                         cardItem.opacity = 0.0;
                         cardItem.x = 60;
@@ -833,34 +878,71 @@ Scope {
                     }
                 }
 
+                Connections {
+                    target: screenNotifWin
+                    function onVisibleChanged() { cardItem.tryPresentAndScheduleCountdown(); }
+                    function onWidthChanged() { cardItem.tryPresentAndScheduleCountdown(); }
+                    function onHeightChanged() { cardItem.tryPresentAndScheduleCountdown(); }
+                }
+
                 // Transições suaves de entrada e saída (ao migrar de tela, entra imediatamente sem deslize longo)
                 opacity: isScreenTransfer ? 1.0 : 0.0
                 x: isScreenTransfer ? 0 : 60
 
                 // Estado estável da barra líquida regressiva (capturado 1x na criação para evitar saltos por re-binding)
+                readonly property bool isRestoredPopup: Boolean(modelData && typeof modelData.dismiss !== "function")
+                readonly property bool isSurfaceMapped: screenNotifWin.visible && screenNotifWin.width > 0 && screenNotifWin.height > 0
+                property bool hasEnteredScreen: false
+                property bool hasStartedCountdown: false
                 property real initialFillRatio: 1.0
                 property real fillRatio: 1.0
                 property int activeRemainingMs: 10000
 
-                Component.onCompleted: {
-                    if (!cardItem.isScreenTransfer) {
-                        enterAnim.start();
+                function beginAutoCloseCountdown(): void {
+                    if (!cardItem.willAutoClose || cardItem.hasStartedCountdown || exitAnim.running) return;
+                    cardItem.hasStartedCountdown = true;
+                    let rem = Math.max(150, cardItem.remainingTimeout);
+                    let eff = Math.max(rem, cardItem.effectiveTimeout);
+                    cardItem.activeRemainingMs = rem;
+                    cardItem.initialFillRatio = Math.max(0.0, Math.min(1.0, rem / eff));
+                    cardItem.fillRatio = cardItem.initialFillRatio;
+                    liquidDrainAnim.from = cardItem.initialFillRatio;
+                    liquidDrainAnim.duration = rem;
+                    liquidDrainAnim.start();
+                    expireTimer.interval = rem;
+                    if (!cardHover.hovered) {
+                        expireTimer.start();
+                    } else {
+                        liquidDrainAnim.pause();
                     }
-                    if (cardItem.willAutoClose) {
-                        let rem = Math.max(150, cardItem.remainingTimeout);
-                        let eff = Math.max(rem, cardItem.effectiveTimeout);
-                        cardItem.activeRemainingMs = rem;
-                        cardItem.initialFillRatio = Math.max(0.0, Math.min(1.0, rem / eff));
-                        cardItem.fillRatio = cardItem.initialFillRatio;
-                        liquidDrainAnim.from = cardItem.initialFillRatio;
-                        liquidDrainAnim.duration = rem;
-                        liquidDrainAnim.start();
-                        expireTimer.interval = rem;
-                        if (!cardHover.hovered) {
-                            expireTimer.start();
+                    notifWindow.ensureNotifArrival(modelData);
+                }
+
+                function tryPresentAndScheduleCountdown(): void {
+                    if (!cardItem.isSurfaceMapped || exitAnim.running) return;
+                    if (!cardItem.hasEnteredScreen) {
+                        cardItem.hasEnteredScreen = true;
+                        if (cardItem.isScreenTransfer) {
+                            cardItem.opacity = 1.0;
+                            cardItem.x = 0;
                         } else {
-                            liquidDrainAnim.pause();
+                            enterAnim.start();
                         }
+                    }
+                    if (!cardItem.willAutoClose || cardItem.hasStartedCountdown || cardHover.hovered) return;
+                    if (cardItem.isRestoredPopup && !cardItem.isScreenTransfer) {
+                        if (!enterAnim.running && cardItem.opacity >= 0.99 && !restoreCountdownDelayTimer.running) {
+                            restoreCountdownDelayTimer.start();
+                        }
+                    } else {
+                        cardItem.beginAutoCloseCountdown();
+                    }
+                }
+
+                Component.onCompleted: {
+                    cardItem.tryPresentAndScheduleCountdown();
+                    if (!cardItem.isRestoredPopup || cardItem.isScreenTransfer) {
+                        notifWindow.ensureNotifArrival(modelData);
                     }
                 }
 
@@ -880,6 +962,9 @@ Scope {
                         duration: 260
                         easing.type: Easing.OutBack
                         easing.overshoot: 1.15
+                    }
+                    onFinished: {
+                        cardItem.tryPresentAndScheduleCountdown();
                     }
                 }
 
@@ -913,11 +998,26 @@ Scope {
                 function dismissWithAnimation(wasClicked) {
                     if (wasClicked === true) {
                         cardItem.wasClickedByUser = true;
+                        NotificationHistory.markCriticalInteracted(modelData);
                     }
                     if (!exitAnim.running) {
+                        restoreCountdownDelayTimer.stop();
                         expireTimer.stop();
                         liquidDrainAnim.stop();
                         exitAnim.start();
+                    }
+                }
+
+                // Aguarda 1s após o popup restaurado aparecer visivelmente na tela antes de reiniciar a contagem
+                Timer {
+                    id: restoreCountdownDelayTimer
+                    interval: 1000
+                    running: false
+                    repeat: false
+                    onTriggered: {
+                        if (!cardHover.hovered && !exitAnim.running) {
+                            cardItem.beginAutoCloseCountdown();
+                        }
                     }
                 }
 
@@ -928,6 +1028,7 @@ Scope {
                     running: false
                     repeat: false
                     onTriggered: {
+                        NotificationHistory.markNormalPopupCompleted(modelData);
                         cardItem.dismissWithAnimation(false);
                     }
                 }
@@ -936,6 +1037,14 @@ Scope {
                     id: cardHover
                     onHoveredChanged: {
                         if (!cardItem.willAutoClose || exitAnim.running) {
+                            return;
+                        }
+                        if (!cardItem.hasStartedCountdown) {
+                            if (cardHover.hovered) {
+                                restoreCountdownDelayTimer.stop();
+                            } else {
+                                cardItem.tryPresentAndScheduleCountdown();
+                            }
                             return;
                         }
                         if (cardHover.hovered) {
@@ -972,22 +1081,27 @@ Scope {
                         }
 
                         if (mouse.button === Qt.RightButton) {
-                            cardItem.dismissWithAnimation(false);
+                            cardItem.dismissWithAnimation(true);
                             return;
                         }
 
-                        // Se houver uma ação padrão ("default"), invoca-a
+                        // Se houver uma ação padrão ("default"), invoca-a e marca interação
                         let invokedDefault = false;
                         if (modelData && modelData.actions) {
                             for (let i = 0; i < modelData.actions.length; i++) {
                                 let act = modelData.actions[i];
                                 if (act && act.identifier === "default") {
-                                    act.invoke();
-                                    invokedDefault = true;
+                                    if (typeof act.invoke === "function") {
+                                        act.invoke();
+                                        invokedDefault = true;
+                                    } else if (modelData.id && NotificationHistory.invokeAction(modelData.id, "default")) {
+                                        invokedDefault = true;
+                                    }
                                     break;
                                 }
                             }
                         }
+                        NotificationHistory.markCriticalInteracted(modelData);
                         if (!invokedDefault) {
                             cardItem.dismissWithAnimation(true);
                         }
@@ -1426,8 +1540,13 @@ Scope {
                                             cursorShape: Qt.PointingHandCursor
                                             onClicked: {
                                                 if (modelData) {
-                                                    modelData.invoke();
+                                                    if (typeof modelData.invoke === "function") {
+                                                        modelData.invoke();
+                                                    } else if (cardItem.notifObj && cardItem.notifObj.id) {
+                                                        NotificationHistory.invokeAction(cardItem.notifObj.id, modelData.identifier || "");
+                                                    }
                                                 }
+                                                cardItem.dismissWithAnimation(true);
                                             }
                                         }
                                     }
@@ -1464,7 +1583,7 @@ Scope {
                                         anchors.fill: parent
                                         hoverEnabled: true
                                         cursorShape: Qt.PointingHandCursor
-                                        onClicked: cardItem.dismissWithAnimation(false)
+                                        onClicked: cardItem.dismissWithAnimation(true)
                                     }
                                 }
                             }
