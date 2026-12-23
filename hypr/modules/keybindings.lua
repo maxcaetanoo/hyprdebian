@@ -27,6 +27,7 @@ function M.setup(ctx)
     hl.bind(mainMod .. " + T",         hl.dsp.event("qs:timer_menu_toggle"))
     hl.bind(hyprMod .. " + C",         hl.dsp.event("qs:calendar_menu_toggle"))
     hl.bind(mainMod .. " + D",         hl.dsp.event("qs:widget_overlay_toggle"))
+    hl.bind("ALT + SPACE",             hl.dsp.event("qs:widget_overlay_reveal_pinned"))
 
     -- Menu de Jogos e Modo Jogo (Super + G)
     local superGHeld = false
@@ -349,7 +350,7 @@ function M.setup(ctx)
                     local diff = now - lastCtrlReleaseTime
                     if diff > 40 and diff <= 550 then
                         lastCtrlReleaseTime = 0
-                        hl.dispatch(hl.dsp.event("qs:widget_overlay_reveal_pinned"))
+                        hl.dispatch(hl.dsp.event("qs:quick_access_toggle"))
                     else
                         lastCtrlReleaseTime = now
                     end
