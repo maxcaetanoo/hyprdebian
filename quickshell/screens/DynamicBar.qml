@@ -1928,14 +1928,13 @@ PanelWindow {
             active: window.isLockActive || opacity > 0.01
             visible: opacity > 0.01
             opacity: (window.isLockActive && lockBoundary.status === Loader.Ready) ? 1.0 : 0.0
-            scale: (window.isLockActive && lockBoundary.status === Loader.Ready) ? 1.0 : 0.90
             onErrorCloseRequested: window.isLockActive = false
 
             Behavior on opacity {
-                NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
-            }
-            Behavior on scale {
-                NumberAnimation { duration: 280; easing.type: Easing.OutBack; easing.overshoot: 1.10 }
+                NumberAnimation {
+                    duration: 500
+                    easing.type: Easing.InOutCubic
+                }
             }
         }
 
