@@ -413,14 +413,28 @@ static void send_instance_notification(const TimerInstance *inst, int is_final, 
     format_epoch_hms(inst->start_epoch, start_str, sizeof(start_str));
     format_epoch_hms(inst->end_epoch, end_str, sizeof(end_str));
 
+    int is_simple = (strcmp(inst->type, "simple") == 0);
     const char *timer_title_name = (inst->name[0] != '\0')
         ? inst->name
-        : (pt ? "Timer de Tarefas" : "Task Timer");
+        : (is_simple
+            ? (pt ? "Timer Simples" : "Simple Timer")
+            : (pt ? "Timer de Tarefas" : "Task Timer"));
 
     char summary[256];
     char body[512];
 
-    if (is_final) {
+    if (is_final && is_simple) {
+        snprintf(summary, sizeof(summary), "🔔 %.240s", timer_title_name);
+        if (pt) {
+            snprintf(body, sizeof(body),
+                "Início: %s  |  Término: %s",
+                start_str, end_str);
+        } else {
+            snprintf(body, sizeof(body),
+                "Start: %s  |  End: %s",
+                start_str, end_str);
+        }
+    } else if (is_final) {
         if (pt) {
             snprintf(summary, sizeof(summary), "🔔 %s — Concluído!", timer_title_name);
             if (inst->total_pause_planned_seconds > 0) {
@@ -1953,7 +1967,24 @@ static void print_cli_status(int clear_screen, int show_watch_footer) {
             }
             printf("] \033[1;37m%3d%%\033[0m\n\n", (int)(ratio * 100.0));
 
-            if (pt) {
+            int is_simple = (strcmp(inst->type, "simple") == 0);
+            if (is_simple) {
+                if (pt) {
+                    if (!inst->completed) {
+                        printf("  • \033[1;37mTempo decorrido:\033[0m         \033[1;32m%s\033[0m / %s  (Restante: %s)\n",
+                               el_hms, tot_hms, rem_hms);
+                    }
+                    printf("  • \033[1;37mHorário de início:\033[0m       \033[1;37m%s\033[0m\n", start_hms);
+                    printf("  • \033[1;37mHora do final do timer:\033[0m  \033[1;36m%s\033[0m\n", end_hms);
+                } else {
+                    if (!inst->completed) {
+                        printf("  • \033[1;37mElapsed time:\033[0m            \033[1;32m%s\033[0m / %s  (Remaining: %s)\n",
+                               el_hms, tot_hms, rem_hms);
+                    }
+                    printf("  • \033[1;37mStart time:\033[0m              \033[1;37m%s\033[0m\n", start_hms);
+                    printf("  • \033[1;37mEstimated end time:\033[0m      \033[1;36m%s\033[0m\n", end_hms);
+                }
+            } else if (pt) {
                 printf("  • \033[1;37mTempo decorrido:\033[0m         \033[1;32m%s\033[0m / %s  (Restante: %s)\n",
                        el_hms, tot_hms, rem_hms);
                 if (inst->alert_interval_seconds > 0) {
