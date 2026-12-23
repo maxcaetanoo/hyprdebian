@@ -1,7 +1,8 @@
 import QtQuick
+import QtQuick.Shapes
 import ".."
 
-// Botão circular leve sem bordas/shaders usando o mesmo background da DynamicBar
+// Botão circular leve sem bordas com antialiasing analítico (CurveRenderer) e opacidade radial (mais sólido no centro)
 Item {
     id: root
 
@@ -18,13 +19,17 @@ Item {
     property Item dragSpaceItem: null
     property real hoverScale: 1.06
     property real pressScale: 0.92
+    property real centerFillOpacity: 1.0
+    property real edgeFillOpacity: 0.48
 
     default property alias customContent: contentSlot.data
 
     readonly property alias mouseArea: circleMouse
     readonly property real radius: circleSize / 2
+    readonly property color solidBaseColor: Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, 1.0)
 
     signal clicked(var mouse)
+    signal wheeled(real angleDeltaY)
     signal dragMoved(real totalDx, real totalDy)
     signal dragStarted()
     signal dragEnded(bool wasDragged)
@@ -51,21 +56,97 @@ Item {
         anchors.fill: parent
         scale: root.visualScale
 
-        SmoothRect {
-            anchors.fill: parent
-            radius: bodyShell.radius
-            color: Theme.isBarTranslucent ? Theme.barGlassBg : Theme.bg
+        // Fundo circular com gradiente radial: sólido no centro atrás do ícone e suave transparência nas bordas
+        Shape {
+            id: radialBgShape
 
-            Behavior on color { ColorAnimation { duration: 180 } }
+            anchors.fill: parent
+            preferredRendererType: Shape.CurveRenderer
+            antialiasing: true
+            enabled: false
+            visible: width > 0 && height > 0
+
+            ShapePath {
+                strokeColor: "transparent"
+                strokeWidth: 0
+
+                fillGradient: RadialGradient {
+                    centerX: radialBgShape.width * 0.5
+                    centerY: radialBgShape.height * 0.5
+                    centerRadius: radialBgShape.width * 0.5
+                    focalX: radialBgShape.width * 0.5
+                    focalY: radialBgShape.height * 0.5
+
+                    GradientStop {
+                        position: 0.00
+                        color: Qt.rgba(root.solidBaseColor.r, root.solidBaseColor.g, root.solidBaseColor.b, root.centerFillOpacity)
+                    }
+                    GradientStop {
+                        position: 0.48
+                        color: Qt.rgba(root.solidBaseColor.r, root.solidBaseColor.g, root.solidBaseColor.b, root.centerFillOpacity * 0.94)
+                    }
+                    GradientStop {
+                        position: 0.78
+                        color: Qt.rgba(root.solidBaseColor.r, root.solidBaseColor.g, root.solidBaseColor.b, (root.centerFillOpacity + root.edgeFillOpacity) * 0.5)
+                    }
+                    GradientStop {
+                        position: 1.00
+                        color: Qt.rgba(root.solidBaseColor.r, root.solidBaseColor.g, root.solidBaseColor.b, root.edgeFillOpacity)
+                    }
+                }
+
+                PathRectangle {
+                    width: radialBgShape.width
+                    height: radialBgShape.height
+                    radius: bodyShell.radius
+                }
+            }
         }
 
-        SmoothRect {
+        // Destaque radial sutil de seleção (sem bordas)
+        Shape {
+            id: selectionGlowShape
+
             anchors.fill: parent
-            radius: bodyShell.radius
-            color: Theme.accent
-            opacity: root.isSelected ? 0.18 : 0.0
+            preferredRendererType: Shape.CurveRenderer
+            antialiasing: true
+            enabled: false
+            opacity: root.isSelected ? 1.0 : 0.0
+            visible: opacity > 0.01 && width > 0 && height > 0
 
             Behavior on opacity { NumberAnimation { duration: 140 } }
+
+            ShapePath {
+                strokeColor: "transparent"
+                strokeWidth: 0
+
+                fillGradient: RadialGradient {
+                    centerX: selectionGlowShape.width * 0.5
+                    centerY: selectionGlowShape.height * 0.5
+                    centerRadius: selectionGlowShape.width * 0.5
+                    focalX: selectionGlowShape.width * 0.5
+                    focalY: selectionGlowShape.height * 0.5
+
+                    GradientStop {
+                        position: 0.00
+                        color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.28)
+                    }
+                    GradientStop {
+                        position: 0.65
+                        color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.16)
+                    }
+                    GradientStop {
+                        position: 1.00
+                        color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.04)
+                    }
+                }
+
+                PathRectangle {
+                    width: selectionGlowShape.width
+                    height: selectionGlowShape.height
+                    radius: bodyShell.radius
+                }
+            }
         }
 
         Item {
@@ -117,7 +198,12 @@ Item {
         anchors.fill: parent
         hoverEnabled: true
         cursorShape: hasDragged ? Qt.ClosedHandCursor : Qt.PointingHandCursor
-        acceptedButtons: Qt.LeftButton
+        acceptedButtons: root.dragEnabled ? Qt.LeftButton : (Qt.LeftButton | Qt.RightButton)
+
+        onWheel: wheel => {
+            root.wheeled(wheel.angleDelta.y);
+            wheel.accepted = true;
+        }
 
         onPressed: mouse => {
             if (!root.dragEnabled) return;

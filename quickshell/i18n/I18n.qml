@@ -607,7 +607,8 @@ QtObject {
         "quickApps": "Acesso Rápido",
         "quickAppsAdd": "Adicionar",
         "quickAppsSearchPlaceholder": "Buscar programa...",
-        "quickAppsBack": "Voltar"
+        "quickAppsBack": "Voltar",
+        "moreOptions": "Mais Opções"
     }
 
     readonly property var en_US: {
@@ -1210,7 +1211,8 @@ QtObject {
         "quickApps": "Quick Apps",
         "quickAppsAdd": "Add App",
         "quickAppsSearchPlaceholder": "Search app...",
-        "quickAppsBack": "Back"
+        "quickAppsBack": "Back",
+        "moreOptions": "More Options"
     }
 
     function formatFullDateTime(timestamp) {
