@@ -134,6 +134,12 @@ function M.setup(ctx)
     })
 
     hl.layer_rule({
+        name    = "qs-wallpaper-no-anim",
+        match   = { namespace = "^qs-wallpaper$" },
+        no_anim = true,
+    })
+
+    hl.layer_rule({
         name    = "qs-lockscreen-no-anim",
         match   = { namespace = "^qs-lockscreen$" },
         no_anim = true,
