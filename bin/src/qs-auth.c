@@ -1206,7 +1206,7 @@ static int converse(int num_msg, const struct pam_message **msg, struct pam_resp
 int main(int argc, char **argv) {
     if (argc > 1) {
         if (strcmp(argv[1], "fingerprint") == 0) {
-            return run_fingerprint_verify_loop(5);
+            return run_fingerprint_verify_loop(4);
         }
         if (strcmp(argv[1], "fingerprint-test") == 0) {
             return run_fingerprint_verify_loop(3);

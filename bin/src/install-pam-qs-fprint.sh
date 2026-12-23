@@ -180,7 +180,7 @@ if [ -f "$SDDM_PAM" ] && [ -f "$PAM_DIR/pam_fprintd.so" ]; then
                 print "# 2. Se foi digitada uma senha não-vazia incorreta, recusa imediatamente sem travar 10s no leitor"
                 print "auth    [success=ok ignore=ignore default=1] pam_exec.so quiet quiet_log expose_authtok " helper
                 print "# 3. Senha vazia (escuta automática no boot, Enter vazio ou clique no ícone 󰈷): desbloqueia pela digital"
-                print "auth    [success=1 default=ignore]      pam_fprintd.so max-tries=3 timeout=10"
+                print "auth    [success=1 default=ignore]      pam_fprintd.so max-tries=4 timeout=15"
                 print "auth    requisite                       pam_deny.so"
                 print "auth    required                        pam_permit.so"
                 done=1
