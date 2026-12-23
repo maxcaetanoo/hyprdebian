@@ -16,9 +16,21 @@ Item {
     property var parentWindow: null
 
     property var workspacesList: []
-    property int totalWindows: 0
     property string hoveredAddress: ""
     property string hoveredTrayLabel: ""
+    property string focusSection: "workspaces"
+    property int selectedWorkspaceIndex: 0
+    property int selectedTrayIndex: 0
+    property bool hasInitialStatusCompleted: false
+    property bool isInitialLoadComplete: false
+
+    readonly property string effectiveTrayLabel: {
+        if (root.hoveredTrayLabel.length > 0) return root.hoveredTrayLabel;
+        if (root.focusSection === "tray" && root.selectedTrayIndex >= 0 && root.selectedTrayIndex < root.trayCount) {
+            return root.resolveTrayLabel(root.trayItems[root.selectedTrayIndex]);
+        }
+        return "";
+    }
 
     // Estado de arrastar-e-soltar e menu de movimentação entre workspaces
     property var draggingWin: null
@@ -52,23 +64,73 @@ Item {
 
     signal closeRequested()
     signal jumpRequested(var cmdArgs)
+    signal initialLoadCompleted()
 
     implicitWidth: 20 + (gridColumns * cardWidth) + ((gridColumns - 1) * cardSpacing)
     implicitHeight: Math.min(610, cardBg.implicitHeight)
 
     focus: true
+    Keys.priority: Keys.BeforeItem
+
+    function toggleFocusSection(): void {
+        if (root.trayCount <= 0) return;
+        root.focusSection = (root.focusSection === "workspaces") ? "tray" : "workspaces";
+        if (root.focusSection === "tray") {
+            root.selectedTrayIndex = Math.max(0, Math.min(root.trayCount - 1, root.selectedTrayIndex));
+        } else {
+            root.selectedWorkspaceIndex = Math.max(0, Math.min(Math.max(0, root.workspacesList.length - 1), root.selectedWorkspaceIndex));
+        }
+    }
+
+    function syncWorkspaceSelectionToActive(): void {
+        if (!root.workspacesList || root.workspacesList.length === 0) {
+            root.selectedWorkspaceIndex = 0;
+            return;
+        }
+        for (let i = 0; i < root.workspacesList.length; i++) {
+            if (root.workspacesList[i] && root.workspacesList[i].isActive === true) {
+                root.selectedWorkspaceIndex = i;
+                return;
+            }
+        }
+        if (root.selectedWorkspaceIndex >= root.workspacesList.length) {
+            root.selectedWorkspaceIndex = 0;
+        }
+    }
+
+    function ensureWorkspaceVisible(idx): void {
+        if (!wsScroll || idx < 0 || idx >= wsRepeater.count) return;
+        let card = wsRepeater.itemAt(idx);
+        if (!card) return;
+        let topY = card.y;
+        let bottomY = card.y + card.height;
+        if (topY < wsScroll.contentY) {
+            wsScroll.contentY = Math.max(0, topY);
+        } else if (bottomY > wsScroll.contentY + wsScroll.height) {
+            wsScroll.contentY = Math.max(0, bottomY - wsScroll.height);
+        }
+    }
 
     function refresh(): void {
         root.hoveredAddress = "";
         root.hoveredTrayLabel = "";
+        root.focusSection = "workspaces";
         root.moveMenuWin = null;
         root.activeMenuHandle = null;
         root.draggingWin = null;
         root.isDragging = false;
         root.dropTargetWs = "";
+        root.syncWorkspaceSelectionToActive();
+        if (root.trayCount === 0) {
+            root.selectedTrayIndex = 0;
+        } else if (root.selectedTrayIndex >= root.trayCount) {
+            root.selectedTrayIndex = root.trayCount - 1;
+        }
         statusProc.running = false;
         statusProc.running = true;
-        root.forceActiveFocus();
+        if (root.visible) {
+            root.forceActiveFocus();
+        }
     }
 
     function refreshLive(): void {
@@ -80,7 +142,6 @@ Item {
     function removeWindowOptimistically(addr): void {
         if (!addr || addr.length === 0) return;
         let updatedWs = [];
-        let total = 0;
         for (let i = 0; i < root.workspacesList.length; i++) {
             let ws = Object.assign({}, root.workspacesList[i]);
             let wins = Array.isArray(ws.windows) ? ws.windows : [];
@@ -91,11 +152,9 @@ Item {
                 }
             }
             ws.windows = filtered;
-            total += filtered.length;
             updatedWs.push(ws);
         }
         root.workspacesList = updatedWs;
-        root.totalWindows = total;
         if (root.hoveredAddress === addr) root.hoveredAddress = "";
         if (root.moveMenuWin && root.moveMenuWin.address === addr) root.moveMenuWin = null;
     }
@@ -106,6 +165,35 @@ Item {
         moveProc.running = false;
         moveProc.command = [Theme.binDir + "/qs-windows", "close", addr];
         moveProc.running = true;
+    }
+
+    function closeWorkspaceWindows(wsIdx): void {
+        if (!root.workspacesList || wsIdx < 0 || wsIdx >= root.workspacesList.length) return;
+        let ws = root.workspacesList[wsIdx];
+        if (!ws || !Array.isArray(ws.windows) || ws.windows.length === 0) return;
+
+        let addrs = [];
+        for (let i = 0; i < ws.windows.length; i++) {
+            let w = ws.windows[i];
+            if (w && w.address && w.address.length > 0) {
+                addrs.push(w.address);
+            }
+        }
+        if (addrs.length === 0) return;
+
+        for (let j = 0; j < addrs.length; j++) {
+            root.removeWindowOptimistically(addrs[j]);
+        }
+
+        closeWsProc.running = false;
+        closeWsProc.command = [
+            "sh",
+            "-c",
+            "bin=\"$1\"; shift; for a in \"$@\"; do \"$bin/qs-windows\" close \"$a\"; done",
+            "_",
+            Theme.binDir
+        ].concat(addrs);
+        closeWsProc.running = true;
     }
 
     function moveWindow(addr, targetWs): void {
@@ -310,8 +398,90 @@ Item {
         }
     }
 
+    Keys.onTabPressed: event => {
+        if (root.moveMenuWin !== null) return;
+        root.toggleFocusSection();
+        event.accepted = true;
+    }
+
+    Keys.onBacktabPressed: event => {
+        if (root.moveMenuWin !== null) return;
+        root.toggleFocusSection();
+        event.accepted = true;
+    }
+
     Keys.onPressed: event => {
-        if (event.key === Qt.Key_Delete || event.key === Qt.Key_Backspace || event.key === Qt.Key_Q) {
+        if (root.moveMenuWin !== null) {
+            return;
+        }
+
+        if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
+            root.toggleFocusSection();
+            event.accepted = true;
+            return;
+        }
+
+        if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+            if (root.focusSection === "tray") {
+                if (root.trayCount > 0 && root.selectedTrayIndex >= 0 && root.selectedTrayIndex < root.trayCount) {
+                    let tileItem = trayRepeater.itemAt(root.selectedTrayIndex);
+                    let itemData = root.trayItems[root.selectedTrayIndex];
+                    if (tileItem && itemData) {
+                        root.openTrayContextMenu(tileItem, itemData);
+                    }
+                }
+            } else if (root.workspacesList && root.workspacesList.length > 0) {
+                let wsIdx = Math.max(0, Math.min(root.workspacesList.length - 1, root.selectedWorkspaceIndex));
+                let targetWs = root.workspacesList[wsIdx];
+                if (targetWs && targetWs.name) {
+                    root.focusWorkspace(targetWs.name);
+                }
+            }
+            event.accepted = true;
+            return;
+        }
+
+        if (event.key === Qt.Key_Left || event.key === Qt.Key_Right || event.key === Qt.Key_Up || event.key === Qt.Key_Down) {
+            if (root.focusSection === "tray") {
+                if (root.trayCount > 0) {
+                    let step = (event.key === Qt.Key_Left || event.key === Qt.Key_Up) ? -1 : 1;
+                    root.selectedTrayIndex = (root.selectedTrayIndex + step + root.trayCount) % root.trayCount;
+                }
+            } else if (root.workspacesList && root.workspacesList.length > 0) {
+                let len = root.workspacesList.length;
+                let cols = Math.max(1, root.gridColumns);
+                let nextIdx = root.selectedWorkspaceIndex;
+                if (event.key === Qt.Key_Left) {
+                    nextIdx = (nextIdx - 1 + len) % len;
+                } else if (event.key === Qt.Key_Right) {
+                    nextIdx = (nextIdx + 1) % len;
+                } else if (event.key === Qt.Key_Up) {
+                    nextIdx = (nextIdx - cols >= 0) ? (nextIdx - cols) : nextIdx;
+                } else if (event.key === Qt.Key_Down) {
+                    nextIdx = (nextIdx + cols < len) ? (nextIdx + cols) : nextIdx;
+                }
+                root.selectedWorkspaceIndex = nextIdx;
+                root.ensureWorkspaceVisible(nextIdx);
+            }
+            event.accepted = true;
+            return;
+        }
+
+        if (event.key === Qt.Key_Delete) {
+            if (root.moveMenuWin && root.moveMenuWin.address) {
+                root.closeWindow(root.moveMenuWin.address);
+                event.accepted = true;
+                return;
+            }
+            if (root.focusSection === "workspaces" && root.workspacesList && root.workspacesList.length > 0) {
+                let wsIdx = Math.max(0, Math.min(root.workspacesList.length - 1, root.selectedWorkspaceIndex));
+                root.closeWorkspaceWindows(wsIdx);
+                event.accepted = true;
+                return;
+            }
+        }
+
+        if (event.key === Qt.Key_Backspace || event.key === Qt.Key_Q) {
             let targetAddr = (root.moveMenuWin && root.moveMenuWin.address)
                 ? root.moveMenuWin.address
                 : root.hoveredAddress;
@@ -374,15 +544,34 @@ Item {
                     try {
                         let parsed = JSON.parse(trimmed);
                         root.workspacesList = parsed.workspaces || [];
-                        root.totalWindows = parsed.totalWindows || 0;
+                        root.syncWorkspaceSelectionToActive();
                     } catch (e) {}
                 }
+            }
+        }
+
+        onExited: (exitCode, exitStatus) => {
+            if (!root.hasInitialStatusCompleted) {
+                root.hasInitialStatusCompleted = true;
+                Qt.callLater(() => {
+                    if (!root.isInitialLoadComplete) {
+                        root.isInitialLoadComplete = true;
+                        root.initialLoadCompleted();
+                    }
+                });
             }
         }
     }
 
     Process {
         id: moveProc
+        onExited: (exitCode, exitStatus) => {
+            moveRefreshTimer.restart();
+        }
+    }
+
+    Process {
+        id: closeWsProc
         onExited: (exitCode, exitStatus) => {
             moveRefreshTimer.restart();
         }
@@ -480,275 +669,211 @@ Item {
             spacing: 8
 
             // ----------------------------------------------------------
-            // 1. CABEÇALHO (Visão Geral de Workspaces e Janelas)
+            // 1. SEÇÃO DA BANDEJA (Título fora da área da tray, sem ícone, apenas texto em negrito)
             // ----------------------------------------------------------
             RowLayout {
                 width: parent.width
-                height: 28
-                spacing: 8
+                height: 16
+                spacing: 6
 
-                Rectangle {
-                    Layout.preferredWidth: 28
-                    Layout.preferredHeight: 28
-                    radius: 8
-                    color: Theme.accentSurface
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: "󱂬"
-                        font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: 14
-                        color: Theme.accent
-                    }
-                }
+                Item { Layout.preferredWidth: 2 }
 
                 Text {
-                    text: I18n.t("windowOverview")
+                    text: I18n.t("systemTray")
                     font.family: "JetBrainsMono Nerd Font"
+                    font.pixelSize: 10
                     font.bold: true
-                    font.pixelSize: 12
                     color: Theme.fg
                     Layout.alignment: Qt.AlignVCenter
                 }
 
-                Rectangle {
-                    Layout.preferredHeight: 20
-                    Layout.preferredWidth: Math.max(22, totalCountText.implicitWidth + 12)
-                    radius: 6
-                    color: Theme.surfaceHover
-                    Layout.alignment: Qt.AlignVCenter
-
-                    Text {
-                        id: totalCountText
-                        anchors.centerIn: parent
-                        text: String(root.totalWindows)
-                        font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: 10
-                        font.bold: true
-                        color: root.totalWindows > 0 ? Theme.accent : Theme.muted
-                    }
-                }
-
                 Item { Layout.fillWidth: true }
+
+                // Rótulo discreto do ícone da bandeja em foco/hover
+                Text {
+                    visible: root.effectiveTrayLabel.length > 0
+                    Layout.maximumWidth: 160
+                    Layout.alignment: Qt.AlignVCenter
+                    text: root.effectiveTrayLabel
+                    font.family: "JetBrainsMono Nerd Font"
+                    font.pixelSize: 9
+                    elide: Text.ElideRight
+                    color: Theme.accent
+                }
             }
 
-            // ----------------------------------------------------------
-            // 2. FAIXA INTEGRADA DA BANDEJA DO SISTEMA (Abaixo do título)
-            // ----------------------------------------------------------
             Rectangle {
                 id: trayStrip
                 width: parent.width
-                implicitHeight: Math.max(40, trayStripLayout.implicitHeight + 12)
-                radius: 10
-                color: Theme.isBarTranslucent ? Theme.barGlassCard : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.04)
-                border.width: 1
-                border.color: Theme.surfaceBorder
+                implicitHeight: trayItemsWrapper.implicitHeight + 14
+                radius: 14
+                color: Theme.isBarTranslucent ? Theme.barGlassCard : Theme.surface
+                border.width: 0
 
-                RowLayout {
-                    id: trayStripLayout
+                Behavior on color { ColorAnimation { duration: 140 } }
+
+                // Estado vazio ou fluxo de ícones ativos da bandeja
+                Item {
+                    id: trayItemsWrapper
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    anchors.leftMargin: 10
-                    anchors.rightMargin: 10
-                    spacing: 10
+                    anchors.leftMargin: 8
+                    anchors.rightMargin: 8
+                    implicitHeight: root.trayCount === 0 ? 22 : Math.max(28, trayFlow.implicitHeight)
 
-                    // Identificação compacta da Bandeja do Sistema
-                    Row {
-                        Layout.alignment: Qt.AlignVCenter
-                        spacing: 6
-
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: "󰀻"
-                            font.family: "JetBrainsMono Nerd Font"
-                            font.pixelSize: 12
-                            color: Theme.accent
-                        }
-
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: I18n.t("systemTray")
-                            font.family: "JetBrainsMono Nerd Font"
-                            font.pixelSize: 10
-                            font.bold: true
-                            color: Theme.muted
-                        }
-
-                        Rectangle {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: Math.max(18, trayCountText.implicitWidth + 8)
-                            height: 17
-                            radius: 5
-                            color: Theme.surfaceHover
-
-                            Text {
-                                id: trayCountText
-                                anchors.centerIn: parent
-                                text: String(root.trayCount)
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: 9
-                                font.bold: true
-                                color: root.trayCount > 0 ? Theme.accent : Theme.muted
-                            }
-                        }
+                    Text {
+                        visible: root.trayCount === 0
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.left: parent.left
+                        anchors.leftMargin: 2
+                        text: I18n.t("noTrayItems")
+                        font.family: "JetBrainsMono Nerd Font"
+                        font.pixelSize: 9
+                        color: Theme.muted
                     }
 
-                    // Separador vertical sutil entre rótulo e ícones
-                    Rectangle {
-                        Layout.preferredWidth: 1
-                        Layout.preferredHeight: 18
-                        Layout.alignment: Qt.AlignVCenter
-                        color: Theme.surfaceBorder
-                    }
+                    Flow {
+                        id: trayFlow
+                        visible: root.trayCount > 0
+                        width: parent.width
+                        spacing: 5
 
-                    // Estado vazio ou fluxo de ícones ativos da bandeja
-                    Item {
-                        Layout.fillWidth: true
-                        Layout.alignment: Qt.AlignVCenter
-                        implicitHeight: root.trayCount === 0 ? 28 : Math.max(30, trayFlow.implicitHeight)
+                        Repeater {
+                            id: trayRepeater
+                            model: SystemTray.items
 
-                        Text {
-                            visible: root.trayCount === 0
-                            anchors.verticalCenter: parent.verticalCenter
-                            anchors.left: parent.left
-                            text: I18n.t("noTrayItems")
-                            font.family: "JetBrainsMono Nerd Font"
-                            font.pixelSize: 10
-                            color: Theme.muted
-                        }
+                            delegate: Rectangle {
+                                id: trayTile
+                                required property var modelData
+                                required property int index
 
-                        Flow {
-                            id: trayFlow
-                            visible: root.trayCount > 0
-                            width: parent.width
-                            spacing: 6
+                                readonly property bool isHovered: tileMouse.containsMouse
+                                readonly property bool isKeyboardFocused: root.focusSection === "tray" && root.selectedTrayIndex === index
+                                readonly property bool isMenuOpen: modelData && modelData.menu && root.activeMenuHandle === modelData.menu
 
-                            Repeater {
-                                model: SystemTray.items
+                                width: 28
+                                height: 28
+                                radius: 9
+                                color: (isKeyboardFocused || isMenuOpen)
+                                    ? Theme.accentSurface
+                                    : (isHovered ? Theme.surfaceHover : "transparent")
+                                border.width: 0
 
-                                delegate: Rectangle {
-                                    id: trayTile
-                                    required property var modelData
-                                    required property int index
+                                Behavior on color { ColorAnimation { duration: 140 } }
 
-                                    readonly property bool isHovered: tileMouse.containsMouse
-                                    readonly property bool isMenuOpen: modelData && modelData.menu && root.activeMenuHandle === modelData.menu
+                                IconImage {
+                                    id: trayIconImg
+                                    anchors.centerIn: parent
+                                    source: (trayTile.modelData && trayTile.modelData.icon) ? trayTile.modelData.icon : ""
+                                    implicitSize: 17
+                                    visible: status === Image.Ready
+                                }
 
-                                    width: 30
-                                    height: 30
-                                    radius: 8
-                                    color: (isHovered || isMenuOpen) ? Theme.surfaceHover : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.03)
-                                    border.width: (isHovered || isMenuOpen) ? 1.5 : 1
-                                    border.color: (isHovered || isMenuOpen) ? Theme.accent : Theme.surfaceBorder
+                                Text {
+                                    anchors.centerIn: parent
+                                    visible: !trayIconImg.visible
+                                    text: "󰅪"
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: 13
+                                    color: Theme.accent
+                                }
 
-                                    Behavior on color { ColorAnimation { duration: 140 } }
-                                    Behavior on border.color { ColorAnimation { duration: 140 } }
+                                // Ponto indicador de atenção (NeedsAttention)
+                                Rectangle {
+                                    visible: trayTile.modelData && trayTile.modelData.status === Status.NeedsAttention
+                                    width: 6
+                                    height: 6
+                                    radius: 3
+                                    color: Theme.accent
+                                    anchors.top: parent.top
+                                    anchors.right: parent.right
+                                    anchors.margins: 3
+                                }
 
-                                    IconImage {
-                                        id: trayIconImg
-                                        anchors.centerIn: parent
-                                        source: (trayTile.modelData && trayTile.modelData.icon) ? trayTile.modelData.icon : ""
-                                        implicitSize: 18
-                                        visible: status === Image.Ready
+                                MouseArea {
+                                    id: tileMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+                                    cursorShape: Qt.PointingHandCursor
+
+                                    onEntered: {
+                                        root.hoveredTrayLabel = root.resolveTrayLabel(trayTile.modelData);
+                                        root.selectedTrayIndex = trayTile.index;
                                     }
-
-                                    Text {
-                                        anchors.centerIn: parent
-                                        visible: !trayIconImg.visible
-                                        text: "󰅪"
-                                        font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: 14
-                                        color: Theme.accent
-                                    }
-
-                                    // Ponto indicador de atenção (NeedsAttention)
-                                    Rectangle {
-                                        visible: trayTile.modelData && trayTile.modelData.status === Status.NeedsAttention
-                                        width: 6
-                                        height: 6
-                                        radius: 3
-                                        color: Theme.accent
-                                        anchors.top: parent.top
-                                        anchors.right: parent.right
-                                        anchors.margins: 3
-                                    }
-
-                                    MouseArea {
-                                        id: tileMouse
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
-                                        cursorShape: Qt.PointingHandCursor
-
-                                        onEntered: root.hoveredTrayLabel = root.resolveTrayLabel(trayTile.modelData)
-                                        onExited: {
-                                            if (root.hoveredTrayLabel === root.resolveTrayLabel(trayTile.modelData)) {
-                                                root.hoveredTrayLabel = "";
-                                            }
+                                    onExited: {
+                                        if (root.hoveredTrayLabel === root.resolveTrayLabel(trayTile.modelData)) {
+                                            root.hoveredTrayLabel = "";
                                         }
+                                    }
 
-                                        onPressed: mouse => {
-                                            if (mouse.button === Qt.RightButton) {
-                                                mouse.accepted = true;
+                                    onPressed: mouse => {
+                                        if (mouse.button === Qt.RightButton) {
+                                            mouse.accepted = true;
+                                            root.focusSection = "tray";
+                                            root.selectedTrayIndex = trayTile.index;
+                                            root.openTrayContextMenu(trayTile, trayTile.modelData);
+                                        }
+                                    }
+
+                                    onClicked: mouse => {
+                                        if (!trayTile.modelData) return;
+                                        if (mouse.button === Qt.LeftButton) {
+                                            root.activeMenuHandle = null;
+                                            let itemId = trayTile.modelData.id || "";
+                                            if (itemId.indexOf("spotify") !== -1) {
+                                                spotifyToggleProc.running = true;
+                                            } else if (trayTile.modelData.onlyMenu && trayTile.modelData.hasMenu && trayTile.modelData.menu) {
                                                 root.openTrayContextMenu(trayTile, trayTile.modelData);
+                                            } else {
+                                                trayTile.modelData.activate();
                                             }
+                                        } else if (mouse.button === Qt.MiddleButton) {
+                                            root.activeMenuHandle = null;
+                                            trayTile.modelData.secondaryActivate();
                                         }
+                                    }
 
-                                        onClicked: mouse => {
-                                            if (!trayTile.modelData) return;
-                                            if (mouse.button === Qt.LeftButton) {
-                                                root.activeMenuHandle = null;
-                                                let itemId = trayTile.modelData.id || "";
-                                                if (itemId.indexOf("spotify") !== -1) {
-                                                    spotifyToggleProc.running = true;
-                                                } else if (trayTile.modelData.onlyMenu && trayTile.modelData.hasMenu && trayTile.modelData.menu) {
-                                                    root.openTrayContextMenu(trayTile, trayTile.modelData);
-                                                } else {
-                                                    trayTile.modelData.activate();
-                                                }
-                                            } else if (mouse.button === Qt.MiddleButton) {
-                                                root.activeMenuHandle = null;
-                                                trayTile.modelData.secondaryActivate();
-                                            }
-                                        }
-
-                                        onWheel: wheel => {
-                                            if (trayTile.modelData) {
-                                                trayTile.modelData.scroll(wheel.angleDelta.y > 0 ? 1 : -1, false);
-                                            }
+                                    onWheel: wheel => {
+                                        if (trayTile.modelData) {
+                                            trayTile.modelData.scroll(wheel.angleDelta.y > 0 ? 1 : -1, false);
                                         }
                                     }
                                 }
                             }
                         }
                     }
-
-                    // Rótulo discreto do ícone da bandeja sob hover
-                    Text {
-                        visible: root.hoveredTrayLabel.length > 0
-                        Layout.maximumWidth: 160
-                        Layout.alignment: Qt.AlignVCenter
-                        text: root.hoveredTrayLabel
-                        font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: 10
-                        elide: Text.ElideRight
-                        color: Theme.accent
-                    }
                 }
             }
 
-            // Divisória sutil antes dos workspaces
-            Rectangle {
+            // ----------------------------------------------------------
+            // 2. SEÇÃO DE ESPAÇOS DE TRABALHO (Sem ícone, apenas texto em negrito, mesma cor do Tray)
+            // ----------------------------------------------------------
+            RowLayout {
                 width: parent.width
-                height: 1
-                color: Theme.surfaceBorder
+                height: 16
+                spacing: 6
+
+                Item { Layout.preferredWidth: 2 }
+
+                Text {
+                    text: I18n.t("windowOverview")
+                    font.family: "JetBrainsMono Nerd Font"
+                    font.pixelSize: 10
+                    font.bold: true
+                    color: Theme.fg
+                    Layout.alignment: Qt.AlignVCenter
+                }
+
+                Item { Layout.fillWidth: true }
             }
 
             // ----------------------------------------------------------
             // 3. GRADE DE MINIATURAS DOS ESPAÇOS DE TRABALHO (1..3, Magic e extras não vazios)
             // ----------------------------------------------------------
             Flickable {
+                id: wsScroll
                 width: parent.width
                 height: Math.min(460, wsGrid.implicitHeight)
                 contentWidth: width
@@ -773,245 +898,248 @@ Item {
                             required property int index
 
                             readonly property bool wsActive: modelData.isActive === true
+                            readonly property bool isHovered: wsCardHover.hovered || wsCanvasMouse.containsMouse
+                            readonly property bool isKeyboardSelected: root.focusSection === "workspaces" && root.selectedWorkspaceIndex === index
+                            readonly property bool isSelectedVisual: isKeyboardSelected || isHovered
                             readonly property var wsWindows: modelData.windows || []
                             readonly property bool isDropTarget: root.isDragging && root.dropTargetWs === modelData.name && root.dragSourceWs !== modelData.name
+                            readonly property string wsBadgeLabel: modelData.isMagic ? "" : String(modelData.label || "")
 
                             width: root.cardWidth
-                            implicitHeight: wsCol.implicitHeight + 14
+                            implicitHeight: root.previewHeight + 12
                             height: implicitHeight
-                            radius: 11
-                            color: isDropTarget
+                            radius: 14
+                            color: (isDropTarget || isSelectedVisual)
                                 ? Theme.accentSurface
                                 : (wsActive
                                     ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, Theme.isBarTranslucent ? 0.14 : 0.08)
-                                    : (Theme.isBarTranslucent ? Theme.barGlassCard : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.03)))
-                            border.width: (wsActive || isDropTarget) ? 1.5 : 1
-                            border.color: (wsActive || isDropTarget) ? Theme.accent : (wsCanvasMouse.containsMouse ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.55) : Theme.surfaceBorder)
+                                    : (Theme.isBarTranslucent ? Theme.barGlassCard : Theme.surface))
+                            border.width: 0
 
-                            Behavior on border.color { ColorAnimation { duration: 140 } }
+                            Behavior on color { ColorAnimation { duration: 140 } }
 
-                            Column {
-                                id: wsCol
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.top: parent.top
-                                anchors.margins: 8
-                                spacing: 6
-
-                                // Cabeçalho do espaço de trabalho
-                                RowLayout {
-                                    width: parent.width
-                                    height: 18
-                                    spacing: 5
-
-                                    Text {
-                                        text: wsCard.modelData.isMagic ? "󰆾" : "󰍹"
-                                        font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: 11
-                                        color: wsCard.wsActive ? Theme.accent : Theme.muted
-                                        Layout.alignment: Qt.AlignVCenter
-                                    }
-
-                                    Text {
-                                        text: wsCard.modelData.isMagic ? I18n.t("magicWorkspace") : wsCard.modelData.label
-                                        font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: 10
-                                        font.bold: true
-                                        color: wsCard.wsActive ? Theme.accent : Theme.fg
-                                        Layout.alignment: Qt.AlignVCenter
-                                    }
-
-                                    Item { Layout.fillWidth: true }
-
-                                    Text {
-                                        visible: wsCard.wsWindows.length > 0
-                                        text: String(wsCard.wsWindows.length)
-                                        font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: 9
-                                        font.bold: true
-                                        color: wsCard.wsActive ? Theme.accent : Theme.muted
-                                        Layout.alignment: Qt.AlignVCenter
+                            HoverHandler {
+                                id: wsCardHover
+                                onHoveredChanged: {
+                                    if (hovered) {
+                                        root.focusSection = "workspaces";
+                                        root.selectedWorkspaceIndex = wsCard.index;
                                     }
                                 }
+                            }
 
-                                // Área simulada do workspace com miniaturas posicionais e ícones centralizados
-                                Rectangle {
-                                    id: previewCanvas
-                                    width: root.previewWidth
-                                    height: root.previewHeight
-                                    radius: 7
-                                    clip: true
-                                    color: Theme.isDark ? Qt.rgba(0, 0, 0, 0.30) : Qt.rgba(0, 0, 0, 0.06)
-                                    border.width: 1
-                                    border.color: Theme.surfaceBorder
+                            // Área simulada do workspace preenchendo o card sem barra superior de título
+                            Rectangle {
+                                id: previewCanvas
+                                anchors.fill: parent
+                                anchors.margins: 6
+                                radius: 10
+                                clip: true
+                                color: Theme.isDark ? Qt.rgba(0, 0, 0, 0.24) : Qt.rgba(0, 0, 0, 0.05)
+                                border.width: 0
 
-                                    // Clique na área do workspace foca o próprio espaço de trabalho
-                                    MouseArea {
-                                        id: wsCanvasMouse
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: root.focusWorkspace(wsCard.modelData.name)
+                                // Clique na área do workspace foca o próprio espaço de trabalho
+                                MouseArea {
+                                    id: wsCanvasMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onEntered: {
+                                        root.focusSection = "workspaces";
+                                        root.selectedWorkspaceIndex = wsCard.index;
                                     }
+                                    onClicked: root.focusWorkspace(wsCard.modelData.name)
+                                }
 
-                                    // Marca discreta quando o workspace estiver vazio
-                                    Text {
-                                        visible: wsCard.wsWindows.length === 0
-                                        anchors.centerIn: parent
-                                        text: wsCard.modelData.isMagic ? "󰆾" : wsCard.modelData.label
-                                        font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: 18
-                                        font.bold: true
-                                        color: Theme.muted
-                                    }
+                                // Miniaturas das janelas abertas neste espaço
+                                Repeater {
+                                    model: wsCard.wsWindows
 
-                                    // Miniaturas das janelas abertas neste espaço
-                                    Repeater {
-                                        model: wsCard.wsWindows
+                                    delegate: Rectangle {
+                                        id: winMini
+                                        required property var modelData
+                                        required property int index
 
-                                        delegate: Rectangle {
-                                            id: winMini
-                                            required property var modelData
-                                            required property int index
+                                        readonly property bool isMiniHovered: (root.hoveredAddress === modelData.address) || miniMouse.containsMouse || miniCloseMouse.containsMouse
+                                        readonly property real boxW: Math.max(44, Math.min(previewCanvas.width - 4, modelData.rw * previewCanvas.width - 4))
+                                        readonly property real boxH: Math.max(34, Math.min(previewCanvas.height - 4, modelData.rh * previewCanvas.height - 4))
+                                        readonly property real boxX: Math.min(previewCanvas.width - boxW - 2, Math.max(2, modelData.rx * previewCanvas.width + 2))
+                                        readonly property real boxY: Math.min(previewCanvas.height - boxH - 2, Math.max(2, modelData.ry * previewCanvas.height + 2))
+                                        readonly property string resolvedIconPath: (modelData.icon && modelData.icon.length > 0) ? ("file://" + modelData.icon) : root.resolveDesktopIcon(modelData.class, modelData.initialClass)
+                                        readonly property real iconDim: Math.max(13, Math.min(20, Math.min(boxW - 10, boxH - 18)))
 
-                                            readonly property bool isMiniHovered: (root.hoveredAddress === modelData.address) || miniMouse.containsMouse || miniCloseMouse.containsMouse
-                                            readonly property real boxW: Math.max(44, Math.min(previewCanvas.width - 4, modelData.rw * previewCanvas.width - 4))
-                                            readonly property real boxH: Math.max(34, Math.min(previewCanvas.height - 4, modelData.rh * previewCanvas.height - 4))
-                                            readonly property real boxX: Math.min(previewCanvas.width - boxW - 2, Math.max(2, modelData.rx * previewCanvas.width + 2))
-                                            readonly property real boxY: Math.min(previewCanvas.height - boxH - 2, Math.max(2, modelData.ry * previewCanvas.height + 2))
-                                            readonly property string resolvedIconPath: (modelData.icon && modelData.icon.length > 0) ? ("file://" + modelData.icon) : root.resolveDesktopIcon(modelData.class, modelData.initialClass)
-                                            readonly property real iconDim: Math.max(13, Math.min(20, Math.min(boxW - 10, boxH - 18)))
+                                        x: Math.round(boxX)
+                                        y: Math.round(boxY)
+                                        width: Math.round(boxW)
+                                        height: Math.round(boxH)
+                                        radius: 6
+                                        clip: true
+                                        z: isMiniHovered ? 50 : (modelData.active ? 20 : index + 1)
 
-                                            x: Math.round(boxX)
-                                            y: Math.round(boxY)
-                                            width: Math.round(boxW)
-                                            height: Math.round(boxH)
-                                            radius: 5
-                                            clip: true
-                                            z: isMiniHovered ? 50 : (modelData.active ? 20 : index + 1)
+                                        color: isMiniHovered
+                                            ? Theme.accentSurface
+                                            : (modelData.active
+                                                ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.22)
+                                                : (Theme.isBarTranslucent ? Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, Theme.isDark ? 0.44 : 0.56) : Theme.surface))
+                                        opacity: (root.isDragging && root.draggingWin && root.draggingWin.address === modelData.address) ? 0.35 : 1.0
+                                        border.width: 0
 
-                                            color: isMiniHovered
-                                                ? Theme.accentSurface
-                                                : (modelData.active
-                                                    ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.18)
-                                                    : (Theme.isBarTranslucent ? Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, Theme.isDark ? 0.44 : 0.56) : Theme.surface))
-                                            opacity: (root.isDragging && root.draggingWin && root.draggingWin.address === modelData.address) ? 0.35 : 1.0
-                                            border.width: (isMiniHovered || modelData.active) ? 1.5 : 1
-                                            border.color: (isMiniHovered || modelData.active) ? Theme.accent : Theme.surfaceBorder
+                                        Behavior on color { ColorAnimation { duration: 120 } }
 
-                                            Behavior on color { ColorAnimation { duration: 120 } }
-                                            Behavior on border.color { ColorAnimation { duration: 120 } }
+                                        // Texto do programa sempre exibido no topo da simulação da janela
+                                        Text {
+                                            id: miniTitleText
+                                            anchors.top: parent.top
+                                            anchors.left: parent.left
+                                            anchors.right: miniCloseBtn.left
+                                            anchors.topMargin: 3
+                                            anchors.leftMargin: 5
+                                            anchors.rightMargin: 3
+                                            text: winMini.modelData.title || winMini.modelData.class || ""
+                                            font.family: "JetBrainsMono Nerd Font"
+                                            font.pixelSize: 7
+                                            font.bold: true
+                                            elide: Text.ElideRight
+                                            color: winMini.isMiniHovered ? Theme.accent : Theme.fg
+                                        }
 
-                                            // Texto do programa sempre exibido no topo da simulação da janela
+                                        // Ícone centralizado da janela abaixo do texto superior
+                                        Item {
+                                            anchors.horizontalCenter: parent.horizontalCenter
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            anchors.verticalCenterOffset: 5
+                                            width: winMini.iconDim
+                                            height: winMini.iconDim
+
+                                            Image {
+                                                id: miniIconImg
+                                                anchors.fill: parent
+                                                source: winMini.resolvedIconPath
+                                                fillMode: Image.PreserveAspectFit
+                                                smooth: true
+                                                asynchronous: true
+                                                visible: status === Image.Ready
+                                            }
+
                                             Text {
-                                                id: miniTitleText
-                                                anchors.top: parent.top
-                                                anchors.left: parent.left
-                                                anchors.right: miniCloseBtn.left
-                                                anchors.topMargin: 3
-                                                anchors.leftMargin: 5
-                                                anchors.rightMargin: 3
-                                                text: winMini.modelData.title || winMini.modelData.class || ""
+                                                anchors.centerIn: parent
+                                                visible: !miniIconImg.visible
+                                                text: root.getFallbackGlyph(winMini.modelData.class)
+                                                font.family: "JetBrainsMono Nerd Font"
+                                                font.pixelSize: Math.round(winMini.iconDim * 0.82)
+                                                color: winMini.isMiniHovered ? Theme.accent : Theme.fg
+                                            }
+                                        }
+
+                                        MouseArea {
+                                            id: miniMouse
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            preventStealing: true
+                                            acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+                                            cursorShape: root.isDragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+                                            onEntered: {
+                                                root.hoveredAddress = winMini.modelData.address;
+                                                root.focusSection = "workspaces";
+                                                root.selectedWorkspaceIndex = wsCard.index;
+                                            }
+                                            onExited: {
+                                                if (root.hoveredAddress === winMini.modelData.address) {
+                                                    root.hoveredAddress = "";
+                                                }
+                                            }
+                                            onPressed: mouse => root.handleWindowPress(mouse, miniMouse, winMini.modelData, wsCard.modelData.name)
+                                            onPositionChanged: mouse => root.handleWindowMove(mouse, miniMouse)
+                                            onReleased: mouse => root.handleWindowRelease(mouse, winMini.modelData)
+                                        }
+
+                                        // Pequeno círculo de fechar idêntico ao botão da hyprbars no tema atual; exibe o ícone no hover (Exceção Regra 7.3)
+                                        Rectangle {
+                                            id: miniCloseBtn
+                                            anchors.top: parent.top
+                                            anchors.right: parent.right
+                                            anchors.topMargin: 2
+                                            anchors.rightMargin: 2
+                                            width: 12
+                                            height: 12
+                                            radius: 6
+                                            z: 80
+                                            color: Theme.dangerRed
+                                            scale: miniCloseMouse.containsMouse ? 1.12 : 1.0
+
+                                            Behavior on color { ColorAnimation { duration: 150 } }
+                                            Behavior on scale { NumberAnimation { duration: 120 } }
+
+                                            Text {
+                                                anchors.centerIn: parent
+                                                text: "󰅖"
                                                 font.family: "JetBrainsMono Nerd Font"
                                                 font.pixelSize: 8
                                                 font.bold: true
-                                                elide: Text.ElideRight
-                                                color: winMini.isMiniHovered ? Theme.accent : Theme.fg
-                                            }
+                                                color: Theme.dangerRedInk
+                                                opacity: miniCloseMouse.containsMouse ? 1.0 : 0.0
 
-                                            // Ícone centralizado da janela abaixo do texto superior
-                                            Item {
-                                                anchors.horizontalCenter: parent.horizontalCenter
-                                                anchors.verticalCenter: parent.verticalCenter
-                                                anchors.verticalCenterOffset: 5
-                                                width: winMini.iconDim
-                                                height: winMini.iconDim
-
-                                                Image {
-                                                    id: miniIconImg
-                                                    anchors.fill: parent
-                                                    source: winMini.resolvedIconPath
-                                                    fillMode: Image.PreserveAspectFit
-                                                    smooth: true
-                                                    asynchronous: true
-                                                    visible: status === Image.Ready
-                                                }
-
-                                                Text {
-                                                    anchors.centerIn: parent
-                                                    visible: !miniIconImg.visible
-                                                    text: root.getFallbackGlyph(winMini.modelData.class)
-                                                    font.family: "JetBrainsMono Nerd Font"
-                                                    font.pixelSize: Math.round(winMini.iconDim * 0.82)
-                                                    color: winMini.isMiniHovered ? Theme.accent : Theme.fg
-                                                }
+                                                Behavior on opacity { NumberAnimation { duration: 120 } }
                                             }
 
                                             MouseArea {
-                                                id: miniMouse
+                                                id: miniCloseMouse
                                                 anchors.fill: parent
                                                 hoverEnabled: true
-                                                preventStealing: true
-                                                acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
-                                                cursorShape: root.isDragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor
-                                                onEntered: root.hoveredAddress = winMini.modelData.address
+                                                cursorShape: Qt.PointingHandCursor
+                                                onEntered: {
+                                                    root.hoveredAddress = winMini.modelData.address;
+                                                    root.focusSection = "workspaces";
+                                                    root.selectedWorkspaceIndex = wsCard.index;
+                                                }
                                                 onExited: {
-                                                    if (root.hoveredAddress === winMini.modelData.address) {
+                                                    if (root.hoveredAddress === winMini.modelData.address && !miniMouse.containsMouse) {
                                                         root.hoveredAddress = "";
                                                     }
                                                 }
-                                                onPressed: mouse => root.handleWindowPress(mouse, miniMouse, winMini.modelData, wsCard.modelData.name)
-                                                onPositionChanged: mouse => root.handleWindowMove(mouse, miniMouse)
-                                                onReleased: mouse => root.handleWindowRelease(mouse, winMini.modelData)
-                                            }
-
-                                            // Pequeno círculo de fechar idêntico ao botão da hyprbars no tema atual; exibe o ícone no hover (Exceção Regra 7.3)
-                                            Rectangle {
-                                                id: miniCloseBtn
-                                                anchors.top: parent.top
-                                                anchors.right: parent.right
-                                                anchors.topMargin: 2
-                                                anchors.rightMargin: 2
-                                                width: 12
-                                                height: 12
-                                                radius: 6
-                                                z: 80
-                                                color: Theme.dangerRed
-                                                scale: miniCloseMouse.containsMouse ? 1.12 : 1.0
-
-                                                Behavior on color { ColorAnimation { duration: 150 } }
-                                                Behavior on scale { NumberAnimation { duration: 120 } }
-
-                                                Text {
-                                                    anchors.centerIn: parent
-                                                    text: "󰅖"
-                                                    font.family: "JetBrainsMono Nerd Font"
-                                                    font.pixelSize: 8
-                                                    font.bold: true
-                                                    color: Theme.dangerRedInk
-                                                    opacity: miniCloseMouse.containsMouse ? 1.0 : 0.0
-
-                                                    Behavior on opacity { NumberAnimation { duration: 120 } }
-                                                }
-
-                                                MouseArea {
-                                                    id: miniCloseMouse
-                                                    anchors.fill: parent
-                                                    hoverEnabled: true
-                                                    cursorShape: Qt.PointingHandCursor
-                                                    onEntered: root.hoveredAddress = winMini.modelData.address
-                                                    onExited: {
-                                                        if (root.hoveredAddress === winMini.modelData.address && !miniMouse.containsMouse) {
-                                                            root.hoveredAddress = "";
-                                                        }
-                                                    }
-                                                    onClicked: mouse => {
-                                                        mouse.accepted = true;
-                                                        root.closeWindow(winMini.modelData.address);
-                                                    }
+                                                onClicked: mouse => {
+                                                    mouse.accepted = true;
+                                                    root.closeWindow(winMini.modelData.address);
                                                 }
                                             }
                                         }
+                                    }
+                                }
+
+                                // Indicativo numérico semi-transparente no canto inferior direito (acende no hover/teclado)
+                                Rectangle {
+                                    id: wsNumberBadge
+                                    anchors.right: parent.right
+                                    anchors.bottom: parent.bottom
+                                    anchors.rightMargin: 6
+                                    anchors.bottomMargin: 6
+                                    z: 90
+                                    width: Math.max(18, wsNumText.implicitWidth + 10)
+                                    height: 18
+                                    radius: 6
+                                    border.width: 0
+                                    color: (wsCard.isSelectedVisual || wsCard.isDropTarget)
+                                        ? Theme.accent
+                                        : Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, Theme.isDark ? 0.50 : 0.62)
+                                    opacity: (wsCard.isSelectedVisual || wsCard.isDropTarget)
+                                        ? 1.0
+                                        : (wsCard.wsActive ? 0.85 : 0.48)
+
+                                    Behavior on color { ColorAnimation { duration: 140 } }
+                                    Behavior on opacity { NumberAnimation { duration: 140 } }
+
+                                    Text {
+                                        id: wsNumText
+                                        anchors.centerIn: parent
+                                        text: wsCard.wsBadgeLabel
+                                        font.family: "JetBrainsMono Nerd Font"
+                                        font.pixelSize: 9
+                                        font.bold: true
+                                        color: (wsCard.isSelectedVisual || wsCard.isDropTarget)
+                                            ? Theme.bg
+                                            : (wsCard.wsActive ? Theme.accent : Theme.fg)
+
+                                        Behavior on color { ColorAnimation { duration: 140 } }
                                     }
                                 }
                             }
@@ -1041,10 +1169,9 @@ Item {
         x: Math.round(Math.max(8, Math.min(root.width - width - 8, root.moveMenuX - width / 2)))
         y: Math.round(Math.max(8, Math.min(root.height - height - 8, root.moveMenuY)))
 
-        radius: 10
+        radius: 14
         color: Theme.surfaceSolid
-        border.width: 1
-        border.color: Theme.accent
+        border.width: 0
 
         MouseArea {
             anchors.fill: parent
@@ -1063,7 +1190,7 @@ Item {
                 Text {
                     text: I18n.t("moveToWorkspace") + ":"
                     font.family: "JetBrainsMono Nerd Font"
-                    font.pixelSize: 9
+                    font.pixelSize: 8
                     font.bold: true
                     color: Theme.muted
                     anchors.verticalCenter: parent.verticalCenter
@@ -1073,7 +1200,7 @@ Item {
                     elide: Text.ElideRight
                     text: root.moveMenuWin ? root.moveMenuWin.title : ""
                     font.family: "JetBrainsMono Nerd Font"
-                    font.pixelSize: 9
+                    font.pixelSize: 8
                     color: Theme.fg
                     anchors.verticalCenter: parent.verticalCenter
                 }
@@ -1091,10 +1218,9 @@ Item {
 
                         width: wsDestTxt.implicitWidth + 14
                         height: 24
-                        radius: 6
+                        radius: 8
                         color: isCurrentWs ? Theme.accentSurface : (destMouse.containsMouse ? Theme.surfaceHover : Theme.surface)
-                        border.width: 1
-                        border.color: (isCurrentWs || destMouse.containsMouse) ? Theme.accent : Theme.surfaceBorder
+                        border.width: 0
                         opacity: isCurrentWs ? 0.55 : 1.0
 
                         Text {
@@ -1102,7 +1228,7 @@ Item {
                             anchors.centerIn: parent
                             text: modelData.isMagic ? I18n.t("magicWorkspace") : modelData.label
                             font.family: "JetBrainsMono Nerd Font"
-                            font.pixelSize: 9
+                            font.pixelSize: 8
                             font.bold: true
                             color: (isCurrentWs || destMouse.containsMouse) ? Theme.accent : Theme.fg
                         }
@@ -1127,17 +1253,16 @@ Item {
                     readonly property string nextWs: root.getNextWorkspaceName()
                     width: nextWsTxt.implicitWidth + 14
                     height: 24
-                    radius: 6
+                    radius: 8
                     color: nextWsMouse.containsMouse ? Theme.accentSurface : Theme.surfaceHover
-                    border.width: 1
-                    border.color: nextWsMouse.containsMouse ? Theme.accent : Theme.surfaceBorder
+                    border.width: 0
 
                     Text {
                         id: nextWsTxt
                         anchors.centerIn: parent
                         text: "+" + parent.nextWs
                         font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: 9
+                        font.pixelSize: 8
                         font.bold: true
                         color: nextWsMouse.containsMouse ? Theme.accent : Theme.fg
                     }
@@ -1156,26 +1281,17 @@ Item {
                 }
             }
 
-            // Divisória sutil antes da ação de fechar janela
-            Rectangle {
-                width: parent.width
-                height: 1
-                color: Theme.surfaceBorder
-            }
-
             // Opção de fechar a janela selecionada (sem ícone "X" conforme Regra 7)
             Rectangle {
                 width: parent.width
                 height: 26
-                radius: 6
+                radius: 8
                 color: closeWinMouse.containsMouse
                     ? Qt.rgba(Theme.dangerRed.r, Theme.dangerRed.g, Theme.dangerRed.b, 0.18)
                     : Theme.surfaceHover
-                border.width: 1
-                border.color: closeWinMouse.containsMouse ? Theme.dangerRed : Theme.surfaceBorder
+                border.width: 0
 
                 Behavior on color { ColorAnimation { duration: 120 } }
-                Behavior on border.color { ColorAnimation { duration: 120 } }
 
                 Row {
                     anchors.centerIn: parent
@@ -1223,10 +1339,9 @@ Item {
         height: 26
         x: Math.round(root.dragGhostX - width / 2)
         y: Math.round(root.dragGhostY - height / 2)
-        radius: 8
+        radius: 10
         color: Theme.surfaceSolid
-        border.width: 1.5
-        border.color: Theme.accent
+        border.width: 0
         opacity: 0.92
 
         Row {

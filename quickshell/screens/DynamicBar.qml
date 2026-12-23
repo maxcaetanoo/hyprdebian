@@ -370,7 +370,26 @@ PanelWindow {
 
     // Estado da Tela de Bloqueio (acionado por IPC ou Super+L)
     property bool isLockActive: false
+    property bool hasPreloadedOverview: false
+    property bool isOverviewWorkspacesReady: false
+    property bool hasNotifiedHyprAutostart: false
     signal activityDetected()
+
+    Process {
+        id: hyprAutostartNotifyProc
+    }
+
+    function tryNotifyHyprAutostartReady(): void {
+        if (window.hasNotifiedHyprAutostart) return;
+        if (!window.isInitialized || !window.visible || !window.isOverviewWorkspacesReady) return;
+        window.hasNotifiedHyprAutostart = true;
+        hyprAutostartNotifyProc.command = [
+            "hyprctl",
+            "eval",
+            "_G.onQuickshellOverviewReady and _G.onQuickshellOverviewReady()"
+        ];
+        hyprAutostartNotifyProc.running = true;
+    }
 
     function safeCall(targetItem, methodName): void {
         if (targetItem && typeof targetItem[methodName] === "function") {
@@ -720,7 +739,14 @@ PanelWindow {
     Component.onCompleted: {
         Qt.callLater(() => {
             window.isInitialized = true;
+            window.tryNotifyHyprAutostartReady();
         });
+    }
+
+    onVisibleChanged: {
+        if (visible) {
+            window.tryNotifyHyprAutostartReady();
+        }
     }
 
     function handleHyprShortcutEvent(payload): void {
@@ -829,9 +855,11 @@ PanelWindow {
         target: Hyprland
 
         function onFocusedWorkspaceChanged() {
-            if (window.isInitialized) {
-                window.triggerWorkspaceShake();
+            if (!window.isInitialized) return;
+            if (!window.isLockActive && window.hasAnyActiveScreen) {
+                window.deactivateScreensExcept("");
             }
+            window.triggerWorkspaceShake();
         }
 
         function onRawEvent(event) {
@@ -1948,8 +1976,8 @@ PanelWindow {
             clip: true
             sourceFile: Qt.resolvedUrl("OverviewWorkspacesScreen.qml")
             asyncLoad: true
-            active: window.isOverviewWorkspacesActive || opacity > 0.01
-            visible: active || opacity > 0.01
+            active: window.isOverviewWorkspacesActive || opacity > 0.01 || !window.hasPreloadedOverview
+            visible: opacity > 0.01
             opacity: window.isOverviewWorkspacesActive ? 1.0 : 0.0
             scale: window.isOverviewWorkspacesActive ? 1.0 : 0.95
             transformOrigin: Item.Top
@@ -2546,6 +2574,11 @@ PanelWindow {
         function onJumpRequested(cmdArgs) {
             window.scheduleOverviewJump(cmdArgs);
         }
+        function onInitialLoadCompleted() {
+            window.isOverviewWorkspacesReady = true;
+            window.hasPreloadedOverview = true;
+            window.tryNotifyHyprAutostartReady();
+        }
     }
 
     Connections {
@@ -2554,6 +2587,11 @@ PanelWindow {
         function onItemChanged() {
             if (overviewWorkspacesBoundary.item) {
                 overviewWorkspacesBoundary.item.parentWindow = window;
+                if (overviewWorkspacesBoundary.item.isInitialLoadComplete) {
+                    window.isOverviewWorkspacesReady = true;
+                    window.hasPreloadedOverview = true;
+                    window.tryNotifyHyprAutostartReady();
+                }
             }
             if (window.isOverviewWorkspacesActive) {
                 if (overviewWorkspacesBoundary.status === Loader.Error) {
