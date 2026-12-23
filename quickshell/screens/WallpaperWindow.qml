@@ -138,6 +138,7 @@ Scope {
                 }
 
                 color: "#0a0a0f"
+                WlrLayershell.namespace: "qs-wallpaper"
                 WlrLayershell.layer: WlrLayer.Background
                 WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
                 exclusionMode: ExclusionMode.Ignore

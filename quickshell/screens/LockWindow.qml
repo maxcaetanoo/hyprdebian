@@ -144,19 +144,19 @@ Scope {
                     target: root
                     function onIsLockedChanged() {
                         if (root.isLocked) {
-                            lockWin.hasEnteredFrame = false;
                             let alreadyReady = root.wallpaperPath.length === 0
                                 || bgWallpaper.status === Image.Ready
                                 || bgWallpaper.status === Image.Error;
                             lockWin.isWallpaperReady = alreadyReady;
+                            lockWin.hasEnteredFrame = lockWin.visible && alreadyReady;
                             if (!alreadyReady) {
                                 wallpaperReadyTimeout.restart();
+                            } else if (lockWin.visible && !lockWin.hasEnteredFrame) {
+                                revealFallbackTimer.restart();
                             }
                         } else {
                             wallpaperReadyTimeout.stop();
                             revealFallbackTimer.stop();
-                            lockWin.hasEnteredFrame = false;
-                            lockWin.isWallpaperReady = false;
                         }
                     }
                 }
@@ -175,8 +175,10 @@ Scope {
                     if (visible && root.isLocked) {
                         revealFallbackTimer.restart();
                     } else if (!visible) {
+                        wallpaperReadyTimeout.stop();
                         revealFallbackTimer.stop();
                         lockWin.hasEnteredFrame = false;
+                        lockWin.isWallpaperReady = false;
                     }
                 }
 
@@ -206,9 +208,7 @@ Scope {
                     id: container
                     anchors.fill: parent
                     visible: root.isLocked || container.opacity > 0.01
-                    transformOrigin: Item.Center
                     opacity: (root.isLocked && lockWin.isWallpaperReady && lockWin.hasEnteredFrame) ? 1.0 : 0.0
-                    scale: (root.isLocked && lockWin.isWallpaperReady && lockWin.hasEnteredFrame) ? 1.0 : 1.04
 
                     Connections {
                         target: container.Window.window
@@ -223,15 +223,8 @@ Scope {
 
                     Behavior on opacity {
                         NumberAnimation {
-                            duration: 240
-                            easing.type: Easing.OutCubic
-                        }
-                    }
-
-                    Behavior on scale {
-                        NumberAnimation {
-                            duration: 280
-                            easing.type: Easing.OutCubic
+                            duration: 500
+                            easing.type: Easing.InOutCubic
                         }
                     }
 
@@ -244,7 +237,7 @@ Scope {
                         id: bgWallpaper
                         anchors.fill: parent
                         fillMode: Image.PreserveAspectCrop
-                        source: (root.isLocked && root.wallpaperPath.length > 0) ? ("file://" + root.wallpaperPath) : ""
+                        source: (lockWin.visible && root.wallpaperPath.length > 0) ? ("file://" + root.wallpaperPath) : ""
                         sourceSize.width: Math.max(1, Math.round(parent.width))
                         sourceSize.height: Math.max(1, Math.round(parent.height))
                         asynchronous: true
@@ -262,7 +255,7 @@ Scope {
                     // Relógio estilo iPhone com efeito de profundidade na tela de bloqueio
                     DepthClockOverlay {
                         wallpaperPath: root.wallpaperPath
-                        showClock: root.isLocked && DepthClockService.lockEnabled
+                        showClock: lockWin.visible && DepthClockService.lockEnabled
                         isWallpaperReady: lockWin.isWallpaperReady
                     }
 
