@@ -152,6 +152,12 @@ function M.setup(ctx)
     })
 
     hl.layer_rule({
+        name    = "qs-tray-menu-no-anim",
+        match   = { namespace = "^qs-tray-menu$" },
+        no_anim = true,
+    })
+
+    hl.layer_rule({
         name    = "qs-calendar-backdrop-no-anim",
         match   = { namespace = "^qs-calendar-backdrop$" },
         no_anim = true,
