@@ -28,34 +28,157 @@ PanelWindow {
 
     color: "transparent"
     exclusiveZone: -1
+    WlrLayershell.namespace: "qs-tray-menu"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
 
+    property bool isClosing: false
+
+    function closeImmediately(): void {
+        if (overlayWin.isClosing) return;
+        overlayWin.isClosing = true;
+        menuCard.visible = false;
+        overlayWin.visible = false;
+        Qt.callLater(() => overlayWin.closeRequested());
+    }
+
     // Pilha de navegação de submenus (Regra 8 do GEMINI.md)
     property var menuStack: []
+    property int selectedIndex: -1
     readonly property var currentMenu: (menuStack.length > 0) ? menuStack[menuStack.length - 1] : overlayWin.menuHandle
 
     onMenuHandleChanged: {
         menuStack = [];
+        selectedIndex = -1;
+        Qt.callLater(overlayWin.selectFirstEnabled);
+    }
+
+    onCurrentMenuChanged: {
+        selectedIndex = -1;
+        Qt.callLater(overlayWin.selectFirstEnabled);
     }
 
     QsMenuOpener {
         id: menuOpener
         menu: overlayWin.currentMenu
+        onChildrenChanged: {
+            Qt.callLater(overlayWin.selectFirstEnabled);
+        }
     }
 
-    // Tratamento de teclado: Esc volta um submenu ou fecha o menu sem afetar a bandeja por trás
+    function getMenuEntries(): var {
+        if (!menuOpener.children) return [];
+        return menuOpener.children.values ? menuOpener.children.values : menuOpener.children;
+    }
+
+    function isSelectableEntry(entry): bool {
+        return Boolean(entry && !entry.isSeparator && entry.enabled);
+    }
+
+    function selectFirstEnabled(): void {
+        let entries = overlayWin.getMenuEntries();
+        if (!entries || entries.length === 0) {
+            overlayWin.selectedIndex = -1;
+            return;
+        }
+        if (overlayWin.selectedIndex >= 0 && overlayWin.selectedIndex < entries.length && overlayWin.isSelectableEntry(entries[overlayWin.selectedIndex])) {
+            return;
+        }
+        for (let i = 0; i < entries.length; i++) {
+            if (overlayWin.isSelectableEntry(entries[i])) {
+                overlayWin.selectedIndex = i;
+                overlayWin.ensureEntryVisible(i);
+                return;
+            }
+        }
+        overlayWin.selectedIndex = -1;
+    }
+
+    function stepSelection(delta): void {
+        let entries = overlayWin.getMenuEntries();
+        if (!entries || entries.length === 0) return;
+        let len = entries.length;
+        let start = (overlayWin.selectedIndex >= 0 && overlayWin.selectedIndex < len)
+            ? overlayWin.selectedIndex
+            : (delta > 0 ? -1 : 0);
+        for (let offset = 1; offset <= len; offset++) {
+            let idx = (start + (delta * offset) + len * 2) % len;
+            if (overlayWin.isSelectableEntry(entries[idx])) {
+                overlayWin.selectedIndex = idx;
+                overlayWin.ensureEntryVisible(idx);
+                return;
+            }
+        }
+    }
+
+    function ensureEntryVisible(idx): void {
+        if (!menuScroll || idx < 0 || idx >= menuRepeater.count) return;
+        let item = menuRepeater.itemAt(idx);
+        if (!item) return;
+        let topY = item.y;
+        let bottomY = item.y + item.height;
+        if (topY < menuScroll.contentY) {
+            menuScroll.contentY = Math.max(0, topY);
+        } else if (bottomY > menuScroll.contentY + menuScroll.height) {
+            menuScroll.contentY = Math.max(0, bottomY - menuScroll.height);
+        }
+    }
+
+    function activateEntry(entry): void {
+        if (!entry || !entry.enabled) return;
+        if (entry.hasChildren) {
+            entry.opened();
+            let next = overlayWin.menuStack.slice();
+            next.push(entry);
+            overlayWin.menuStack = next;
+        } else {
+            entry.triggered();
+            overlayWin.closeImmediately();
+        }
+    }
+
+    // Tratamento de teclado completo: setas, Enter/Space, Right para submenu, Left/Backspace/Esc para voltar ou fechar
     Item {
         id: keyScope
         anchors.fill: parent
         focus: true
+        Keys.priority: Keys.BeforeItem
 
         Keys.onEscapePressed: {
             if (overlayWin.menuStack.length > 0) {
-                let next = overlayWin.menuStack.slice(0, -1);
-                overlayWin.menuStack = next;
+                overlayWin.menuStack = overlayWin.menuStack.slice(0, -1);
             } else {
-                overlayWin.closeRequested();
+                overlayWin.closeImmediately();
+            }
+        }
+
+        Keys.onPressed: event => {
+            if (event.key === Qt.Key_Down) {
+                overlayWin.stepSelection(1);
+                event.accepted = true;
+            } else if (event.key === Qt.Key_Up) {
+                overlayWin.stepSelection(-1);
+                event.accepted = true;
+            } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
+                let entries = overlayWin.getMenuEntries();
+                if (overlayWin.selectedIndex >= 0 && overlayWin.selectedIndex < entries.length) {
+                    overlayWin.activateEntry(entries[overlayWin.selectedIndex]);
+                }
+                event.accepted = true;
+            } else if (event.key === Qt.Key_Right) {
+                let entries = overlayWin.getMenuEntries();
+                if (overlayWin.selectedIndex >= 0 && overlayWin.selectedIndex < entries.length) {
+                    let e = entries[overlayWin.selectedIndex];
+                    if (e && e.enabled && e.hasChildren) {
+                        overlayWin.activateEntry(e);
+                    }
+                }
+                event.accepted = true;
+            } else if (event.key === Qt.Key_Left || event.key === Qt.Key_Backspace) {
+                if (overlayWin.menuStack.length > 0) {
+                    overlayWin.menuStack = overlayWin.menuStack.slice(0, -1);
+                }
+                event.accepted = true;
             }
         }
     }
@@ -66,7 +189,7 @@ PanelWindow {
     MouseArea {
         anchors.fill: parent
         acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
-        onPressed: overlayWin.closeRequested()
+        onPressed: overlayWin.closeImmediately()
     }
 
     readonly property real maxAvailableWidth: Math.max(220, overlayWin.width - 24)
@@ -79,9 +202,10 @@ PanelWindow {
     // Sombra de destaque sem shaders GPU (100% compatível com QT_QUICK_BACKEND=software e OpenGL)
     GlassOuterShadow {
         anchors.fill: menuCard
-        active: menuCard.opacity > 0.05
+        visible: !overlayWin.isClosing && menuCard.visible
+        active: !overlayWin.isClosing && menuCard.visible && menuCard.opacity > 0.05
         radius: menuCard.radius
-        opacity: menuCard.opacity
+        opacity: overlayWin.isClosing ? 0.0 : menuCard.opacity
         scale: menuCard.scale
         z: 0
     }
@@ -90,6 +214,7 @@ PanelWindow {
     Rectangle {
         id: menuCard
         z: 1
+        visible: !overlayWin.isClosing
 
         width: Math.min(overlayWin.contentImplicitWidth + 12, overlayWin.maxAvailableWidth)
         height: Math.min(overlayWin.contentImplicitHeight + 12, overlayWin.maxAvailableHeight)
@@ -97,10 +222,9 @@ PanelWindow {
         x: Math.round(Math.max(12, Math.min(overlayWin.anchorX, overlayWin.width - width - 12)))
         y: Math.round(Math.max(12, Math.min(overlayWin.anchorY, overlayWin.height - height - 12)))
 
-        radius: 12
+        radius: 14
         color: Theme.surface
-        border.width: 1
-        border.color: Theme.surfaceBorder
+        border.width: 0
 
         opacity: 0.0
         scale: 0.94
@@ -202,14 +326,17 @@ PanelWindow {
                     spacing: 2
 
                     Repeater {
+                        id: menuRepeater
                         model: menuOpener.children
 
                         delegate: Item {
                             id: entryDelegate
                             required property var modelData
+                            required property int index
 
                             readonly property bool isSep: modelData ? modelData.isSeparator : false
                             readonly property bool isEnabled: modelData ? modelData.enabled : false
+                            readonly property bool isHighlighted: (entryMouse.containsMouse || overlayWin.selectedIndex === index) && isEnabled
                             readonly property bool hasSub: modelData ? modelData.hasChildren : false
                             readonly property bool hasCheckOrRadio: modelData && (modelData.buttonType === QsMenuButtonType.CheckBox || modelData.buttonType === QsMenuButtonType.RadioButton)
                             readonly property bool hasIcon: modelData && modelData.icon && modelData.icon.length > 0 && entryIcon.status === Image.Ready
@@ -240,8 +367,8 @@ PanelWindow {
                             Rectangle {
                                 visible: !entryDelegate.isSep
                                 anchors.fill: parent
-                                radius: 7
-                                color: (entryMouse.containsMouse && entryDelegate.isEnabled)
+                                radius: 8
+                                color: entryDelegate.isHighlighted
                                     ? Theme.accentSurface
                                     : "transparent"
 
@@ -293,10 +420,10 @@ PanelWindow {
                                         width: Math.max(0, parent.width - (entryDelegate.showLeftSlot ? 22 : 0) - (entryDelegate.hasSub ? 18 : 0))
                                         text: (entryDelegate.modelData && entryDelegate.modelData.text) ? entryDelegate.modelData.text : ""
                                         font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: 11
+                                        font.pixelSize: 10
                                         elide: Text.ElideRight
                                         color: entryDelegate.isEnabled
-                                            ? (entryMouse.containsMouse ? Theme.accent : Theme.fg)
+                                            ? (entryDelegate.isHighlighted ? Theme.accent : Theme.fg)
                                             : Theme.muted
                                         opacity: entryDelegate.isEnabled ? 1.0 : 0.45
 
@@ -310,7 +437,7 @@ PanelWindow {
                                         text: "" // nf-fa-caret_right
                                         font.family: "JetBrainsMono Nerd Font"
                                         font.pixelSize: 12
-                                        color: entryMouse.containsMouse ? Theme.accent : Theme.muted
+                                        color: entryDelegate.isHighlighted ? Theme.accent : Theme.muted
 
                                         Behavior on color { ColorAnimation { duration: 150 } }
                                     }
@@ -323,19 +450,8 @@ PanelWindow {
                                     enabled: !entryDelegate.isSep && entryDelegate.isEnabled
                                     cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
 
-                                    onClicked: {
-                                        let entry = entryDelegate.modelData;
-                                        if (!entry || !entry.enabled) return;
-                                        if (entry.hasChildren) {
-                                            entry.opened();
-                                            let next = overlayWin.menuStack.slice();
-                                            next.push(entry);
-                                            overlayWin.menuStack = next;
-                                        } else {
-                                            entry.triggered();
-                                            overlayWin.closeRequested();
-                                        }
-                                    }
+                                    onEntered: overlayWin.selectedIndex = entryDelegate.index
+                                    onClicked: overlayWin.activateEntry(entryDelegate.modelData)
                                 }
                             }
                         }
