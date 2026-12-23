@@ -39,6 +39,9 @@ QtObject {
     property bool isBarPrefsLoaded: false
     readonly property color barGlassBg: Qt.rgba(bg.r, bg.g, bg.b, isDark ? 0.34 : 0.26)
     readonly property color barGlassCard: isDark ? Qt.rgba(fg.r, fg.g, fg.b, 0.05) : Qt.rgba(1.0, 1.0, 1.0, 0.18)
+    // Vidro fosco estilo iPhone 17 calibrado para manter contraste legível em notificações sobre fotos
+    readonly property color notifGlassBg: Qt.rgba(bg.r, bg.g, bg.b, isDark ? 0.64 : 0.74)
+    readonly property color notifGlassCard: isDark ? Qt.rgba(bg.r, bg.g, bg.b, 0.48) : Qt.rgba(1.0, 1.0, 1.0, 0.56)
     // Valores ópticos alinhados 1:1 com hyprbars (hyprland.lua): véu fosco uniforme + realces e borda de 1px sobre o vidro borrado
     readonly property color barGlassFrost: isDark ? Qt.rgba(fg.r, fg.g, fg.b, 0.035) : Qt.rgba(1.0, 1.0, 1.0, 0.10)
     readonly property color barGlassSpecularTop: isDark ? Qt.rgba(fg.r, fg.g, fg.b, 0.07) : Qt.rgba(1.0, 1.0, 1.0, 0.24)

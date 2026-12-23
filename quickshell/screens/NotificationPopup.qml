@@ -219,7 +219,7 @@ Scope {
         let rawUrgency = (notif.urgency !== undefined) ? Number(notif.urgency) : 1;
         let effectiveUrgency = forceUrgent ? 2 : rawUrgency;
         let rawTimeout = (notif.expireTimeout !== undefined) ? Number(notif.expireTimeout) : -1;
-        let willShowAsPopup = !NotificationHistory.isDndEnabled && !NotificationHistory.isMenuOpen;
+        let willShowAsPopup = !NotificationHistory.isDndEnabled && !NotificationHistory.isMenuOpen && !WidgetManager.isScreenLocked;
 
         NotificationHistory.addNotification({
             appName: notif.appName,
@@ -348,6 +348,7 @@ Scope {
         id: activePopupsModel
         objectProp: "id"
         values: {
+            if (WidgetManager.isScreenLocked) return [];
             let _histLoaded = NotificationHistory.isLoaded;
             let _hist = NotificationHistory.history;
             let _liveMap = NotificationHistory.liveNotifs || {};
@@ -594,6 +595,20 @@ Scope {
             notifWindow.setForcedUrgent(notif, forceUrgent);
             notifWindow.recordNotifToHistory(notif, forceUrgent);
 
+            // Na tela de bloqueio, nunca exibe popups normais no topo: as notificações vão para o rodapé discreto do LockWindow
+            if (WidgetManager.isScreenLocked) {
+                if (!NotificationHistory.isDndEnabled) {
+                    notifWindow.checkAndPlaySound(notif);
+                }
+                if (isTwingate || NotificationHistory.shouldKeepNotifAlive(notif)) {
+                    notifWindow.hidePopup(notif);
+                    notif.tracked = true;
+                } else {
+                    notif.dismiss();
+                }
+                return;
+            }
+
             // Se o modo Não Perturbe (DND) estiver ativo na Central de Controle:
             // NÃO exibe como popup na tela e NÃO toca som de alerta!
             if (NotificationHistory.isDndEnabled) {
@@ -736,15 +751,21 @@ Scope {
                 // Borda sutil estilo iOS Glass; destaque em Theme.powerOff para alertas críticos
                 readonly property bool isCritical: notifWindow.isEffectiveCritical(modelData)
 
-                color: Theme.isBarTranslucent ? Theme.barGlassBg : Theme.bg
+                color: Theme.isBarTranslucent ? Theme.notifGlassBg : Theme.bg
                 border.width: isCritical ? 1.5 : 1
                 border.color: isCritical
                     ? Theme.powerOff
-                    : (Theme.isDark ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(0, 0, 0, 0.08))
+                    : (Theme.isDark ? Qt.rgba(1, 1, 1, 0.18) : Qt.rgba(1, 1, 1, 0.52))
                 antialiasing: true
 
                 Behavior on color { ColorAnimation { duration: 180 } }
                 Behavior on border.color { ColorAnimation { duration: 180 } }
+
+                LiquidGlassOverlay {
+                    active: Theme.isBarTranslucent
+                    radius: cardItem.radius
+                    showRim: !cardItem.isCritical
+                }
 
                 // Nome real e limpo do aplicativo (ignora invólucros CLI como notify-send)
                 readonly property string rawAppName: (modelData && modelData.appName) ? modelData.appName.trim() : ""
@@ -946,6 +967,14 @@ Scope {
                     }
                 }
 
+                Component.onDestruction: {
+                    restoreCountdownDelayTimer.stop();
+                    expireTimer.stop();
+                    liquidDrainAnim.stop();
+                    enterAnim.stop();
+                    exitAnim.stop();
+                }
+
                 ParallelAnimation {
                     id: enterAnim
                     NumberAnimation {
@@ -1028,6 +1057,7 @@ Scope {
                     running: false
                     repeat: false
                     onTriggered: {
+                        if (!cardItem || typeof cardItem.dismissWithAnimation !== "function") return;
                         NotificationHistory.markNormalPopupCompleted(modelData);
                         cardItem.dismissWithAnimation(false);
                     }
