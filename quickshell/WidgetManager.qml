@@ -79,6 +79,10 @@ QtObject {
     property bool isLoaded: false
     property bool isGapsLoaded: false
     readonly property bool isReady: isLoaded && isGapsLoaded
+    property bool isBootTransitionPending: false
+    property bool isWallpaperReady: false
+    property bool isShellOverviewReady: false
+    property string activeWallpaperPath: ""
     property bool migratedFromLegacy: false
     property bool pendingSave: false
     property int stateVersion: 0
@@ -87,6 +91,78 @@ QtObject {
     property bool overlayActive: false
     property bool quickAccessExpanded: false
     property bool isScreenLocked: false
+
+    // Feedback discreto estilo notificação na tela de bloqueio (volume, brilho, microfone, mídia)
+    property bool lockMediaFeedbackVisible: false
+    property string lockMediaFeedbackKind: "volume"
+    property string lockMediaFeedbackGlyph: ""
+    property string lockMediaFeedbackTitle: ""
+    property string lockMediaFeedbackSubtitle: ""
+    property string lockMediaFeedbackArtUrl: ""
+    property int lockMediaFeedbackValue: 0
+    property bool lockMediaFeedbackMuted: false
+    property bool lockMediaFeedbackActive: true
+    property int lockMediaFeedbackRevision: 0
+
+    function triggerLockFeedback(kind, glyph, title, subtitle, artUrl, val, muted, active): void {
+        root.lockMediaFeedbackKind = kind || "volume";
+        root.lockMediaFeedbackGlyph = glyph || "";
+        root.lockMediaFeedbackTitle = title || "";
+        root.lockMediaFeedbackSubtitle = subtitle || "";
+        root.lockMediaFeedbackArtUrl = artUrl || "";
+        root.lockMediaFeedbackValue = val !== undefined ? val : 0;
+        root.lockMediaFeedbackMuted = !!muted;
+        root.lockMediaFeedbackActive = active !== undefined ? !!active : true;
+        root.lockMediaFeedbackRevision += 1;
+        root.lockMediaFeedbackVisible = true;
+    }
+
+    // Estado da pseudo-notificação persistente de música na tela de bloqueio (ativa quando há música tocando)
+    property bool hasLockMediaActive: false
+    property string lockScreenMediaTitle: ""
+    property string lockScreenMediaArtist: ""
+    property string lockScreenMediaArtUrl: ""
+    property bool lockScreenMediaPlaying: false
+    property bool pendingLockExpandMedia: false
+
+    function updateLockScreenMedia(avail, playing, title, artist, artUrl): void {
+        if (!avail) {
+            root.hasLockMediaActive = false;
+            root.lockScreenMediaPlaying = false;
+            root.lockScreenMediaTitle = "";
+            root.lockScreenMediaArtist = "";
+            root.lockScreenMediaArtUrl = "";
+            return;
+        }
+        root.lockScreenMediaTitle = title || "";
+        root.lockScreenMediaArtist = artist || "";
+        root.lockScreenMediaArtUrl = artUrl || "";
+        root.lockScreenMediaPlaying = !!playing;
+        if (playing) {
+            root.hasLockMediaActive = true;
+        }
+    }
+
+    function clearLockScreenMedia(): void {
+        root.hasLockMediaActive = false;
+        root.lockScreenMediaPlaying = false;
+        root.lockScreenMediaTitle = "";
+        root.lockScreenMediaArtist = "";
+        root.lockScreenMediaArtUrl = "";
+        root.pendingLockExpandMedia = false;
+    }
+
+    function clearLockFeedback(): void {
+        root.lockMediaFeedbackVisible = false;
+        root.lockMediaFeedbackArtUrl = "";
+    }
+
+    onIsScreenLockedChanged: {
+        if (!isScreenLocked) {
+            clearLockFeedback();
+            clearLockScreenMedia();
+        }
+    }
     property bool quickAccessModalEscapeActive: false
     property bool pinnedRevealed: false
     property bool gameModeEnabled: false

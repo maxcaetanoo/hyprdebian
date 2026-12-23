@@ -33,6 +33,7 @@ Scope {
     property string osdType: "volume" // "volume", "brightness", "microphone", "bluetooth", "wifi", "theme", "workspace", "media"
     property int osdValue: 50
     property bool osdMuted: false
+    property string pendingMediaAction: "toggle"
     property bool osdActive: true
     property string osdTitle: ""
     property string osdSubtitle: ""
@@ -137,6 +138,82 @@ Scope {
         }
     }
 
+    // Garante que o OSD normal permaneça oculto sempre que a tela estiver bloqueada
+    Connections {
+        target: WidgetManager
+        function onIsScreenLockedChanged() {
+            if (WidgetManager.isScreenLocked) {
+                root.isOsdVisible = false;
+                hideTimer.stop();
+            }
+        }
+    }
+
+    // Aguarda um pequeno intervalo após o comando MPRIS para ler o estado atualizado na tela de bloqueio
+    Timer {
+        id: mediaActionDelayTimer
+        interval: 130
+        repeat: false
+        onTriggered: {
+            if (!syncMediaActionProc.running) {
+                syncMediaActionProc.running = true;
+            }
+        }
+    }
+
+    Process {
+        id: syncMediaActionProc
+        command: [Theme.binDir + "/qs-media", "status"]
+        stdout: SplitParser {
+            onRead: data => {
+                if (!WidgetManager.isScreenLocked) return;
+                let action = root.pendingMediaAction;
+                let trimmed = (data || "").trim();
+                let parsed = null;
+                try {
+                    if (trimmed.length > 0) parsed = JSON.parse(trimmed);
+                } catch (e) {}
+
+                let actionGlyph = (action === "next") ? "󰒭" : (action === "prev" ? "󰒮" : "󰐎");
+                if (parsed && parsed.available === true) {
+                    let title = parsed.title ? String(parsed.title).trim() : "";
+                    let artist = parsed.artist ? String(parsed.artist).trim() : "";
+                    let art = parsed.artUrl ? String(parsed.artUrl).trim() : "";
+                    let isPlaying = String(parsed.status || "").toLowerCase() === "playing";
+                    let glyph = (action === "next") ? "󰒭" : (action === "prev" ? "󰒮" : (isPlaying ? "󰎈" : "󰏤"));
+                    let fallbackSub = (action === "next")
+                        ? I18n.t("next")
+                        : (action === "prev" ? I18n.t("previous") : (isPlaying ? I18n.t("play") : I18n.t("pause")));
+                    WidgetManager.triggerLockFeedback(
+                        "media",
+                        glyph,
+                        title.length > 0 ? title : I18n.t("media"),
+                        artist.length > 0 ? artist : fallbackSub,
+                        art,
+                        0,
+                        false,
+                        isPlaying
+                    );
+                    return;
+                }
+
+                let subtitle = (action === "next")
+                    ? I18n.t("next")
+                    : (action === "prev" ? I18n.t("previous") : (I18n.t("play") + " / " + I18n.t("pause")));
+                WidgetManager.triggerLockFeedback(
+                    "media",
+                    actionGlyph,
+                    I18n.t("media"),
+                    subtitle,
+                    "",
+                    0,
+                    false,
+                    action !== "toggle"
+                );
+            }
+        }
+    }
+
     // Monitoramento 100% orientado a eventos DBus exclusivo do Spotify para alerta de mudança de faixa (0 polls/s)
     Process {
         id: spotifyWatchProc
@@ -222,7 +299,21 @@ Scope {
     }
 
     // Funções de disparo do OSD
-    function showMediaTrack(title, artist, artUrl): void {
+    function showMediaTrack(title, artist, artUrl, isPlaying): void {
+        if (WidgetManager.isScreenLocked) {
+            let activeState = isPlaying !== undefined ? !!isPlaying : true;
+            WidgetManager.triggerLockFeedback(
+                "media",
+                "󰎈",
+                title || I18n.t("media"),
+                artist || "",
+                artUrl || "",
+                0,
+                false,
+                activeState
+            );
+            return;
+        }
         root.osdType = "media";
         root.osdActive = true;
         root.osdGlyph = "󰎈";
@@ -243,6 +334,7 @@ Scope {
             let artist = obj.artist ? String(obj.artist).trim() : "";
             let art = obj.artUrl ? String(obj.artUrl).trim() : "";
             let tid = obj.trackId ? String(obj.trackId).trim() : "";
+            let isPlaying = String(obj.status || "").toLowerCase() === "playing";
 
             if (!avail) {
                 root.hasSeenMediaBaseline = true;
@@ -263,7 +355,9 @@ Scope {
 
             if (key !== root.lastMediaTrackKey) {
                 root.lastMediaTrackKey = key;
-                root.showMediaTrack(title, artist, art);
+                root.showMediaTrack(title, artist, art, isPlaying);
+            } else if (WidgetManager.isScreenLocked && WidgetManager.lockMediaFeedbackVisible && WidgetManager.lockMediaFeedbackKind === "media" && art.length > 0 && WidgetManager.lockMediaFeedbackArtUrl !== art) {
+                WidgetManager.lockMediaFeedbackArtUrl = art;
             } else if (root.isOsdVisible && root.osdType === "media" && art.length > 0 && root.osdArtUrl !== art) {
                 // Atualiza capa se o Spotify emitir a URL logo após trocar os metadados da faixa
                 root.osdArtUrl = art;
@@ -272,9 +366,16 @@ Scope {
     }
 
     function showVolume(pct, muted): void {
+        let clampedPct = Math.max(0, Math.min(100, pct));
+        let isMuted = !!muted;
+        if (WidgetManager.isScreenLocked) {
+            let lockGlyph = (clampedPct === 0) ? "󰕿" : ((clampedPct < 50) ? "󰖀" : "󰕾");
+            WidgetManager.triggerLockFeedback("volume", lockGlyph, "", "", "", clampedPct, isMuted, !isMuted);
+            return;
+        }
         root.osdType = "volume";
-        root.osdValue = Math.max(0, Math.min(100, pct));
-        root.osdMuted = !!muted;
+        root.osdValue = clampedPct;
+        root.osdMuted = isMuted;
         if (root.osdMuted) {
             root.osdGlyph = "󰝟";
         } else if (root.osdValue === 0) {
@@ -289,27 +390,32 @@ Scope {
     }
 
     function showBrightness(pct): void {
-        root.osdType = "brightness";
-        root.osdValue = Math.max(1, Math.min(100, pct));
-        root.osdMuted = false;
-        if (root.osdValue < 33) {
-            root.osdGlyph = "󰃞";
-        } else if (root.osdValue < 66) {
-            root.osdGlyph = "󰃟";
-        } else {
-            root.osdGlyph = "󰃠";
+        let clampedPct = Math.max(1, Math.min(100, pct));
+        let glyph = (clampedPct < 33) ? "󰃞" : ((clampedPct < 66) ? "󰃟" : "󰃠");
+        if (WidgetManager.isScreenLocked) {
+            WidgetManager.triggerLockFeedback("brightness", glyph, "", "", "", clampedPct, false, true);
+            return;
         }
+        root.osdType = "brightness";
+        root.osdValue = clampedPct;
+        root.osdMuted = false;
+        root.osdGlyph = glyph;
         root.isOsdVisible = true;
         hideTimer.restart();
     }
 
     function showMicrophone(muted): void {
+        let isMuted = !!muted;
+        if (WidgetManager.isScreenLocked) {
+            WidgetManager.triggerLockFeedback("microphone", "󰍬", "", isMuted ? I18n.t("muted") : I18n.t("active"), "", 0, isMuted, !isMuted);
+            return;
+        }
         root.osdType = "microphone";
-        root.osdMuted = !!muted;
-        root.osdActive = !muted;
-        root.osdGlyph = muted ? "󰍭" : "󰍬";
+        root.osdMuted = isMuted;
+        root.osdActive = !isMuted;
+        root.osdGlyph = isMuted ? "󰍭" : "󰍬";
         root.osdTitle = I18n.t("microphone");
-        root.osdSubtitle = muted ? I18n.t("muted") : I18n.t("active");
+        root.osdSubtitle = isMuted ? I18n.t("muted") : I18n.t("active");
         root.isOsdVisible = true;
         hideTimer.restart();
     }
@@ -593,6 +699,12 @@ Scope {
         function media(title: string, artist: string, artUrl: string): void {
             root.showMediaTrack(title || "", artist || "", artUrl || "");
         }
+
+        function mediaAction(action: string): void {
+            if (!WidgetManager.isScreenLocked) return;
+            root.pendingMediaAction = (action === "next" || action === "prev") ? action : "toggle";
+            mediaActionDelayTimer.restart();
+        }
     }
 
     Component.onCompleted: {
@@ -630,8 +742,8 @@ Scope {
             // Máscara vazia: 100% transparente a cliques (click-through absoluto)
             mask: Region {}
 
-            // Desativa renderização quando não está na tela em foco ou totalmente invisível (economia de GPU Intel UHD 620)
-            visible: osdWin.isTargetScreen && (root.isOsdVisible || osdContainer.opacity > 0.001)
+            // Desativa renderização quando não está na tela em foco, está bloqueado ou totalmente invisível (economia de GPU Intel UHD 620)
+            visible: !WidgetManager.isScreenLocked && osdWin.isTargetScreen && (root.isOsdVisible || osdContainer.opacity > 0.001)
 
             // Sombra de Elevação Topo-Frontal Triangular Unificada (Sólido e Translucent — 0 FBOs)
             GlassOuterShadow {

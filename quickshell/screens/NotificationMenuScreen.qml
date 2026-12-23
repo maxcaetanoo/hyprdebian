@@ -1,8 +1,10 @@
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
+import Quickshell.Io
 import ".."
 import "../i18n"
+import "../components"
 
 Item {
     id: root
@@ -10,7 +12,14 @@ Item {
     property int focusAttempts: 0
     property int selectedIndex: 0
     property string expandedNotifId: ""
+    property bool isMediaExpanded: false
     property int loadedCount: initialBatchSize
+
+    // Estado leve da música atual (Spotify via qs-media watch) para a pseudo-notificação persistente
+    property bool mediaAvailable: false
+    property string mediaTitle: ""
+    property string mediaArtist: ""
+    property string mediaArtUrl: ""
 
     readonly property int initialBatchSize: 8
     readonly property int batchStep: 6
@@ -69,11 +78,15 @@ Item {
 
     function resetAndFocus() {
         NotificationHistory.openMenu();
-        selectedIndex = 0;
+        selectedIndex = (allHistory && allHistory.length > 0) ? 0 : -1;
         expandedNotifId = "";
+        isMediaExpanded = false;
         loadedCount = Math.min(allHistory.length, initialBatchSize);
         notifFlickable.contentY = 0;
         root.syncListModel();
+        if (!mediaWatchProc.running) {
+            mediaWatchProc.running = true;
+        }
         root.focusAttempts = 0;
         root.forceActiveFocus();
         if (!root.activeFocus) {
@@ -81,7 +94,23 @@ Item {
         }
     }
 
+    function applyCompactMediaJson(raw): void {
+        let trimmed = (raw || "").trim();
+        if (trimmed.length === 0) return;
+        try {
+            let obj = JSON.parse(trimmed);
+            root.mediaAvailable = (obj.available === true);
+            root.mediaTitle = obj.title ? String(obj.title) : "";
+            root.mediaArtist = obj.artist ? String(obj.artist) : "";
+            root.mediaArtUrl = obj.artUrl ? String(obj.artUrl) : "";
+        } catch (e) {}
+    }
+
     function ensureSelectedVisible() {
+        if (selectedIndex < 0) {
+            notifFlickable.contentY = 0;
+            return;
+        }
         if (!allHistory || allHistory.length === 0) return;
         let item = notifRepeater.itemAt(selectedIndex);
         if (!item) return;
@@ -99,21 +128,29 @@ Item {
     }
 
     function moveSelection(delta) {
-        if (!allHistory || allHistory.length === 0) return;
+        let minIdx = -1;
+        let maxIdx = (allHistory && allHistory.length > 0) ? (allHistory.length - 1) : -1;
         let next = selectedIndex + delta;
-        if (next < 0) next = 0;
-        if (next >= allHistory.length) next = allHistory.length - 1;
+        if (next < minIdx) next = minIdx;
+        if (next > maxIdx) next = maxIdx;
         selectedIndex = next;
-        if (next >= root.loadedCount - 2 && root.loadedCount < allHistory.length) {
+        if (next >= 0 && next >= root.loadedCount - 2 && root.loadedCount < allHistory.length) {
             root.loadMoreBatch(next + 4);
         }
         Qt.callLater(root.ensureSelectedVisible);
     }
 
     function toggleSelectedExpansion() {
+        if (selectedIndex === -1) {
+            root.expandedNotifId = "";
+            root.isMediaExpanded = !root.isMediaExpanded;
+            Qt.callLater(root.ensureSelectedVisible);
+            return;
+        }
         if (!allHistory || selectedIndex < 0 || selectedIndex >= allHistory.length) return;
         let item = allHistory[selectedIndex];
         if (!item) return;
+        root.isMediaExpanded = false;
         NotificationHistory.markCriticalInteracted(item.id);
         root.expandedNotifId = (root.expandedNotifId === item.id) ? "" : item.id;
         Qt.callLater(root.ensureSelectedVisible);
@@ -213,6 +250,17 @@ Item {
 
     ListModel {
         id: notifListModel
+    }
+
+    Process {
+        id: mediaWatchProc
+        command: [Theme.binDir + "/qs-media", "watch"]
+        running: root.visible
+        stdout: SplitParser {
+            onRead: data => {
+                root.applyCompactMediaJson(data);
+            }
+        }
     }
 
     // Componente sob demanda para visão expandida estilo iPhone (instanciado apenas no card expandido)
@@ -825,45 +873,11 @@ Item {
         }
 
         // ----------------------------------------------------------
-        // ESTADO VAZIO (Cartão Flutuante iOS)
-        // ----------------------------------------------------------
-        Rectangle {
-            visible: root.allHistory.length === 0
-            width: parent.width
-            height: 82
-            radius: 18
-            color: Theme.isBarTranslucent ? Theme.barGlassCard : Theme.surface
-            border.width: 1
-            border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.06)
-
-            Column {
-                anchors.centerIn: parent
-                spacing: 6
-
-                Text {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    text: "󰂚"
-                    font.family: "JetBrainsMono Nerd Font"
-                    font.pixelSize: 20
-                    color: Theme.muted
-                }
-
-                Text {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    text: I18n.t("noNotifications")
-                    font.family: "JetBrainsMono Nerd Font"
-                    font.pixelSize: 11
-                    color: Theme.muted
-                }
-            }
-        }
-
-        // ----------------------------------------------------------
-        // PILHA DE CARTÕES FLUTUANTES (CARREGAMENTO PROGRESSIVO NA ROLAGEM)
+        // PILHA DE CARTÕES FLUTUANTES (PSEUDO-NOTIFICAÇÃO DE MÚSICA + NOTIFICAÇÕES)
         // ----------------------------------------------------------
         Flickable {
             id: notifFlickable
-            visible: root.allHistory.length > 0
+            visible: true
             width: parent.width
             height: Math.min(root.maxViewportHeight, notifItemsCol.implicitHeight)
             contentWidth: width
@@ -883,6 +897,103 @@ Item {
                 id: notifItemsCol
                 width: notifFlickable.width
                 spacing: 8
+
+                // Pseudo-notificação persistente da música atual (sempre presente na central)
+                Item {
+                    id: mediaPseudoItem
+                    width: notifItemsCol.width
+                    height: root.isMediaExpanded
+                        ? Math.max(108, mediaExpandedLoader.item ? mediaExpandedLoader.item.implicitHeight : 140)
+                        : 60
+
+                    Behavior on height { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+
+                    Rectangle {
+                        id: mediaCardBg
+                        anchors.fill: parent
+                        radius: 18
+                        clip: true
+                        color: (root.isMediaExpanded || root.selectedIndex === -1)
+                            ? (Theme.isBarTranslucent
+                                ? Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, Theme.isDark ? 0.58 : 0.68)
+                                : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.10))
+                            : (mediaCardHover.hovered
+                                ? (Theme.isBarTranslucent
+                                    ? Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, Theme.isDark ? 0.54 : 0.64)
+                                    : Theme.surfaceHover)
+                                : (Theme.isBarTranslucent ? Theme.notifGlassCard : Theme.surface))
+                        border.width: 1
+                        border.color: (root.selectedIndex === -1 && !root.isMediaExpanded)
+                            ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.50)
+                            : (Theme.isDark ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(1, 1, 1, 0.45))
+
+                        Behavior on color { ColorAnimation { duration: 140 } }
+                        Behavior on border.color { ColorAnimation { duration: 140 } }
+
+                        // Modo compacto: apenas imagem, título e artista
+                        Item {
+                            anchors.fill: parent
+                            visible: !root.isMediaExpanded
+
+                            MediaPseudoMiniRow {
+                                anchors.fill: parent
+                                anchors.leftMargin: 12
+                                anchors.rightMargin: 12
+                                available: root.mediaAvailable
+                                title: root.mediaTitle
+                                artist: root.mediaArtist
+                                artUrl: root.mediaArtUrl
+                            }
+                        }
+
+                        // Modo expandido: todas as funcionalidades da MediaScreen carregadas sob demanda
+                        Loader {
+                            id: mediaExpandedLoader
+                            anchors.top: parent.top
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            active: root.isMediaExpanded
+                            visible: active && status === Loader.Ready
+                            source: Qt.resolvedUrl("MediaScreen.qml")
+                            onLoaded: {
+                                if (item) {
+                                    item.embeddedMode = true;
+                                    item.syncStatus();
+                                }
+                            }
+                        }
+
+                        Connections {
+                            target: mediaExpandedLoader.item
+                            ignoreUnknownSignals: true
+                            function onCloseRequested() {
+                                root.closeRequested();
+                            }
+                        }
+
+                        HoverHandler {
+                            id: mediaCardHover
+                            onHoveredChanged: {
+                                if (hovered) {
+                                    root.selectedIndex = -1;
+                                }
+                            }
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            z: -1
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                root.forceActiveFocus();
+                                root.selectedIndex = -1;
+                                root.expandedNotifId = "";
+                                root.isMediaExpanded = !root.isMediaExpanded;
+                                Qt.callLater(root.ensureSelectedVisible);
+                            }
+                        }
+                    }
+                }
 
                 Repeater {
                     id: notifRepeater
@@ -942,19 +1053,19 @@ Item {
                             clip: true
                             color: (isExpanded || isSelected)
                                 ? (Theme.isBarTranslucent
-                                    ? Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, Theme.isDark ? 0.11 : 0.28)
+                                    ? Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, Theme.isDark ? 0.58 : 0.68)
                                     : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.10))
                                 : (delegateHover.hovered
                                     ? (Theme.isBarTranslucent
-                                        ? Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, Theme.isDark ? 0.08 : 0.22)
+                                        ? Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, Theme.isDark ? 0.54 : 0.64)
                                         : Theme.surfaceHover)
-                                    : (Theme.isBarTranslucent ? Theme.barGlassCard : Theme.surface))
+                                    : (Theme.isBarTranslucent ? Theme.notifGlassCard : Theme.surface))
                             border.width: isCritical ? 1.5 : 1
                             border.color: isCritical
                                 ? Theme.powerOff
                                 : (isSelected && !isExpanded
                                     ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.50)
-                                    : (Theme.isDark ? Qt.rgba(1, 1, 1, 0.09) : Qt.rgba(0, 0, 0, 0.07)))
+                                    : (Theme.isDark ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(1, 1, 1, 0.45)))
 
                             Behavior on color { ColorAnimation { duration: 140 } }
                             Behavior on border.color { ColorAnimation { duration: 140 } }
@@ -1136,6 +1247,7 @@ Item {
                                 onClicked: {
                                     root.forceActiveFocus();
                                     root.selectedIndex = itemDelegate.itemIdx;
+                                    root.isMediaExpanded = false;
                                     NotificationHistory.markCriticalInteracted(itemDelegate.entryId);
                                     root.expandedNotifId = (root.expandedNotifId === itemDelegate.entryId) ? "" : itemDelegate.entryId;
                                     Qt.callLater(root.ensureSelectedVisible);
@@ -1143,6 +1255,40 @@ Item {
                             }
                         }
                     }
+                }
+            }
+        }
+
+        // ----------------------------------------------------------
+        // ESTADO VAZIO (Abaixo da pseudo-notificação persistente de música)
+        // ----------------------------------------------------------
+        Rectangle {
+            visible: root.allHistory.length === 0
+            width: parent.width
+            height: 82
+            radius: 18
+            color: Theme.isBarTranslucent ? Theme.notifGlassCard : Theme.surface
+            border.width: 1
+            border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(1, 1, 1, 0.42)
+
+            Column {
+                anchors.centerIn: parent
+                spacing: 6
+
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: "󰂚"
+                    font.family: "JetBrainsMono Nerd Font"
+                    font.pixelSize: 20
+                    color: Theme.muted
+                }
+
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: I18n.t("noNotifications")
+                    font.family: "JetBrainsMono Nerd Font"
+                    font.pixelSize: 11
+                    color: Theme.muted
                 }
             }
         }

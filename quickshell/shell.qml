@@ -108,7 +108,7 @@ ShellRoot {
         command: [
             "sh",
             "-c",
-            "p=$(cat '" + Theme.cacheDir + "/power_profile' 2>/dev/null | tr -d ' \\r\\n'); [ -z \"$p\" ] && p=1; t=$(cat '" + Theme.cacheDir + "/bar_translucent' 2>/dev/null | tr -d ' \\r\\n'); [ -z \"$t\" ] && t=1; h=$(cat '" + Theme.cacheDir + "/bar_autohide' 2>/dev/null | tr -d ' \\r\\n'); [ -z \"$h\" ] && h=0; g=$(cat '" + Theme.cacheDir + "/game_mode' 2>/dev/null | tr -d ' \\r\\n'); [ -z \"$g\" ] && g=0; printf '%s %s %s %s\\n' \"$p\" \"$t\" \"$h\" \"$g\""
+            "p=$(cat '" + Theme.cacheDir + "/power_profile' 2>/dev/null | tr -d ' \\r\\n'); [ -z \"$p\" ] && p=1; t=$(cat '" + Theme.cacheDir + "/bar_translucent' 2>/dev/null | tr -d ' \\r\\n'); [ -z \"$t\" ] && t=1; h=$(cat '" + Theme.cacheDir + "/bar_autohide' 2>/dev/null | tr -d ' \\r\\n'); [ -z \"$h\" ] && h=0; g=$(cat '" + Theme.cacheDir + "/game_mode' 2>/dev/null | tr -d ' \\r\\n'); [ -z \"$g\" ] && g=0; b=$(cat '" + Theme.cacheDir + "/autostart_pending' 2>/dev/null | tr -d ' \\r\\n'); [ -z \"$b\" ] && b=0; printf '%s %s %s %s %s\\n' \"$p\" \"$t\" \"$h\" \"$g\" \"$b\""
         ]
         stdout: SplitParser {
             onRead: data => {
@@ -117,9 +117,13 @@ ShellRoot {
                 let isTrans = (parts.length > 1) ? (parts[1] === "1" || parts[1] === "true") : true;
                 let isAutoHide = (parts.length > 2) ? (parts[2] === "1" || parts[2] === "true") : false;
                 let isGameMode = (parts.length > 3) ? (parts[3] === "1" || parts[3] === "true") : false;
+                let isBootPending = (parts.length > 4) ? (parts[4] === "1" || parts[4] === "true") : false;
                 Theme.syncPowerSaverState(isEco, isTrans);
                 Theme.setBarAutoHide(isAutoHide);
                 WidgetManager.gameModeEnabled = isGameMode;
+                if (isBootPending) {
+                    WidgetManager.isBootTransitionPending = true;
+                }
             }
         }
         onExited: {
@@ -409,6 +413,15 @@ ShellRoot {
         moduleName: "WallpaperWindow.qml"
         sourceFile: Qt.resolvedUrl("screens/WallpaperWindow.qml")
         errorIndex: 0
+    }
+
+    // Cortina de transição suave do SDDM para a área de trabalho (carregada apenas no boot até o shell ficar pronto)
+    ShellModuleBoundary {
+        id: startupTransitionBoundary
+        moduleName: "StartupTransitionWindow.qml"
+        sourceFile: Qt.resolvedUrl("screens/StartupTransitionWindow.qml")
+        active: WidgetManager.isBootTransitionPending
+        errorIndex: 17
     }
 
     // Janela de Bloqueio em Camada Overlay (Isolada por ShellModuleBoundary)
@@ -1009,6 +1022,11 @@ ShellRoot {
         function onClicked() {
             if (dynamicBarBoundary.item && dynamicBarBoundary.item.isLockActive && typeof dynamicBarBoundary.item.focusLock === "function") {
                 dynamicBarBoundary.item.focusLock();
+            }
+        }
+        function onFullUnlockRequested() {
+            if (dynamicBarBoundary.item && dynamicBarBoundary.item.isLockActive && typeof dynamicBarBoundary.item.unlockLockScreen === "function") {
+                dynamicBarBoundary.item.unlockLockScreen();
             }
         }
     }

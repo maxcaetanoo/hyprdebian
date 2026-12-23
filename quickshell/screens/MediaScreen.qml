@@ -12,6 +12,9 @@ Item {
 
     signal closeRequested()
 
+    property bool embeddedMode: false
+    property real embeddedWidth: 336
+
     // Estado exclusivo do player org.mpris.MediaPlayer2.spotify (ignora qualquer outro aplicativo)
     property bool available: false
     property string playbackStatus: "Stopped"
@@ -34,15 +37,27 @@ Item {
     property bool isDraggingSeek: false
 
     // Dimensões intrínsecas calculadas dinamicamente pelo conteúdo (Regra 2)
-    implicitWidth: 410
-    implicitHeight: mainCol.implicitHeight + 32
+    implicitWidth: embeddedMode ? embeddedWidth : 410
+    implicitHeight: mainCol.implicitHeight + (embeddedMode ? 28 : 32)
 
-    focus: true
+    focus: !embeddedMode
 
-    function resetAndFocus(): void {
-        root.forceActiveFocus();
+    function syncStatus(): void {
         if (!statusSyncProc.running) {
             statusSyncProc.running = true;
+        }
+    }
+
+    function resetAndFocus(): void {
+        if (!embeddedMode) {
+            root.forceActiveFocus();
+        }
+        root.syncStatus();
+    }
+
+    Component.onCompleted: {
+        if (embeddedMode) {
+            root.syncStatus();
         }
     }
 
@@ -209,9 +224,9 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
-        anchors.leftMargin: 20
-        anchors.rightMargin: 20
-        anchors.topMargin: 16
+        anchors.leftMargin: root.embeddedMode ? 14 : 20
+        anchors.rightMargin: root.embeddedMode ? 14 : 20
+        anchors.topMargin: root.embeddedMode ? 14 : 16
         spacing: 10
 
         // 1. ESTÉTICA IPHONE DYNAMIC ISLAND: Capa grande arredondada + Nome da música e Artista
