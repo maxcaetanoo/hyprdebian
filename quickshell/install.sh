@@ -1,0 +1,690 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# install.sh — Instalador Universal x86_64 do Ecossistema Quickshell + Hyprland
+#
+# Compatível com qualquer computador Linux x86_64 (Debian/Ubuntu, Arch, Fedora)
+# e qualquer usuário (zero caminhos fixos). Provisiona automaticamente:
+#   - Dependências de compilação e runtime (apt-get / pacman / dnf / zypper)
+#   - Todos os backends nativos em C (~/.local/bin/qs-*), libmacfinder.so e
+#     plugin libhyprbars.so (Liquid Glass, Z-order estilo Windows, resize pela
+#     borda externa da moldura e alternância Tiling/Flutuante)
+#   - Fonte JetBrainsMono Nerd Font (se ausente)
+#   - Serviço systemd do usuário (qs-tray.service com %h)
+#   - Pywal + Kvantum (KvMacFinderPywal) + Dolphin (Sonoma Finder + Kitty +
+#     StatusBar FullWidth + Seleção branca nos modos Claro e Escuro)
+#   - Suporte biométrico condicional (fprintd + pam_qs_fprint.so + PAM paralelo
+#     no terminal, lockscreen e SDDM) instalado apenas se houver leitor digital
+#   - Cache centralizado em ~/.cache/quickshell/ com idioma padrão en-US
+# ==============================================================================
+
+set -e
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+QS_DIR="${HOME}/.config/quickshell"
+ASSETS_DIR="${QS_DIR}/assets"
+[[ -d "${ASSETS_DIR}" ]] || ASSETS_DIR="${SCRIPT_DIR}/assets"
+BIN_DIR="${HOME}/.local/bin"
+SRC_DIR="${BIN_DIR}/src"
+LIB_DIR="${HOME}/.local/lib"
+QS_CACHE_DIR="${HOME}/.cache/quickshell"
+WAL_CACHE_DIR="${HOME}/.cache/wal"
+
+usage() {
+    cat <<'EOF'
+Uso: ./install.sh [OPÇÕES]
+
+Opções:
+  --no-sudo               Pula a instalação de pacotes do sistema via sudo
+  --ensure-user-config    Executa apenas o provisionamento rápido e idempotente
+                          de configurações de usuário (sem sudo, usado pelo shell)
+  --force                 Ignora aviso de arquitetura diferente de x86_64
+  -h, --help              Exibe esta ajuda
+EOF
+}
+
+USE_SUDO=1
+ENSURE_ONLY=0
+FORCE_ARCH=0
+
+for arg in "$@"; do
+    case "$arg" in
+        --no-sudo) USE_SUDO=0 ;;
+        --ensure-user-config) ENSURE_ONLY=1 ;;
+        --force) FORCE_ARCH=1 ;;
+        -h|--help) usage; exit 0 ;;
+        *)
+            echo "Opção desconhecida: $arg" >&2
+            usage >&2
+            exit 1
+            ;;
+    esac
+done
+
+has_kvantum_plugin() {
+    local p
+    for p in \
+        "/usr/lib/x86_64-linux-gnu/qt6/plugins/styles/libkvantum.so" \
+        "/usr/lib/qt6/plugins/styles/libkvantum.so" \
+        "/usr/lib64/qt6/plugins/styles/libkvantum.so" \
+        "${LIB_DIR}/qt6/plugins/styles/libkvantum.so"; do
+        [[ -f "$p" ]] && return 0
+    done
+    return 1
+}
+
+ensure_kvantum_plugin_rootless() {
+    if has_kvantum_plugin; then
+        return 0
+    fi
+
+    if ! command -v apt >/dev/null 2>&1 || ! command -v dpkg-deb >/dev/null 2>&1; then
+        return 0
+    fi
+
+    local tmp_deb_dir="${QS_CACHE_DIR}/tmp_kvantum_deb"
+    mkdir -p "$tmp_deb_dir" "$LIB_DIR"
+    (
+        cd "$tmp_deb_dir"
+        apt download qt6-style-kvantum libkf6style6 >/dev/null 2>&1 || true
+        for deb in ./*.deb; do
+            [[ -f "$deb" ]] || continue
+            dpkg-deb -x "$deb" "$tmp_deb_dir/extracted" 2>/dev/null || true
+        done
+        if [[ -d "$tmp_deb_dir/extracted/usr/lib/x86_64-linux-gnu" ]]; then
+            mkdir -p "${LIB_DIR}/qt6/plugins/styles"
+            cp -af "$tmp_deb_dir/extracted/usr/lib/x86_64-linux-gnu/qt6/plugins/styles/"*.so "${LIB_DIR}/qt6/plugins/styles/" 2>/dev/null || true
+            cp -af "$tmp_deb_dir/extracted/usr/lib/x86_64-linux-gnu/libKF6Style.so"* "${LIB_DIR}/" 2>/dev/null || true
+        fi
+    )
+    rm -rf "$tmp_deb_dir"
+}
+
+ensure_user_config() {
+    mkdir -p \
+        "$BIN_DIR" \
+        "$LIB_DIR" \
+        "$QS_CACHE_DIR" \
+        "$WAL_CACHE_DIR" \
+        "${HOME}/.config/wal/templates" \
+        "${HOME}/.config/Kvantum" \
+        "${HOME}/.config/systemd/user" \
+        "${HOME}/.local/share/Kvantum/WhiteSur" \
+        "${HOME}/.local/share/Kvantum/WhiteSurDark" \
+        "${HOME}/.local/share/kxmlgui5/dolphin" \
+        "${HOME}/.local/share/dbus-1/services" \
+        "${HOME}/.local/share/color-schemes"
+
+    # 1. Idioma padrão obrigatório em cache (en-US conforme Regra 3) e modo Liquid Glass ativo por padrão
+    if [[ ! -f "${QS_CACHE_DIR}/locale" ]]; then
+        printf 'en-US' > "${QS_CACHE_DIR}/locale"
+    fi
+    if [[ ! -f "${QS_CACHE_DIR}/bar_translucent" ]]; then
+        printf '1' > "${QS_CACHE_DIR}/bar_translucent"
+    fi
+
+    # 2. Templates do Pywal (kdeglobals com Kitty + seleção branca, e colors-hyprland.lua)
+    if [[ -f "${ASSETS_DIR}/wal/kdeglobals" ]]; then
+        cp -f "${ASSETS_DIR}/wal/kdeglobals" "${HOME}/.config/wal/templates/kdeglobals"
+    fi
+    if [[ -f "${ASSETS_DIR}/wal/colors-hyprland.lua" ]] && [[ ! -f "${HOME}/.config/wal/templates/colors-hyprland.lua" ]]; then
+        cp -f "${ASSETS_DIR}/wal/colors-hyprland.lua" "${HOME}/.config/wal/templates/colors-hyprland.lua"
+    fi
+
+    # 3. Templates base WhiteSur / WhiteSurDark do Kvantum
+    if [[ -d "${ASSETS_DIR}/kvantum/WhiteSur" ]]; then
+        for f in WhiteSur.kvconfig WhiteSur.svg; do
+            if [[ -f "${ASSETS_DIR}/kvantum/WhiteSur/${f}" ]] && [[ ! -f "${HOME}/.local/share/Kvantum/WhiteSur/${f}" ]]; then
+                cp -f "${ASSETS_DIR}/kvantum/WhiteSur/${f}" "${HOME}/.local/share/Kvantum/WhiteSur/${f}"
+            fi
+        done
+    fi
+    if [[ -d "${ASSETS_DIR}/kvantum/WhiteSurDark" ]]; then
+        for f in WhiteSurDark.kvconfig WhiteSurDark.svg; do
+            if [[ -f "${ASSETS_DIR}/kvantum/WhiteSurDark/${f}" ]] && [[ ! -f "${HOME}/.local/share/Kvantum/WhiteSurDark/${f}" ]]; then
+                cp -f "${ASSETS_DIR}/kvantum/WhiteSurDark/${f}" "${HOME}/.local/share/Kvantum/WhiteSurDark/${f}"
+            fi
+        done
+    fi
+
+    # 4. Configuração do Dolphin (Sonoma Finder + Barra de Status FullWidth + Sem Konsole)
+    if [[ ! -f "${HOME}/.config/dolphinrc" ]] && [[ -f "${ASSETS_DIR}/dolphin/dolphinrc" ]]; then
+        cp -f "${ASSETS_DIR}/dolphin/dolphinrc" "${HOME}/.config/dolphinrc"
+    fi
+    if [[ -f "${HOME}/.config/dolphinrc" ]]; then
+        sed -i \
+            -e '/^State=/d' \
+            -e '/^ColorScheme=/d' \
+            -e 's/^ShowStatusBar=.*/ShowStatusBar=FullWidth/' \
+            "${HOME}/.config/dolphinrc" 2>/dev/null || true
+        if ! grep -q '^ShowStatusBar=' "${HOME}/.config/dolphinrc" 2>/dev/null; then
+            sed -i '/^\[General\]/a ShowStatusBar=FullWidth' "${HOME}/.config/dolphinrc" 2>/dev/null || true
+        fi
+        if ! grep -q '^HomeUrl=' "${HOME}/.config/dolphinrc" 2>/dev/null; then
+            sed -i "/^\[General\]/a HomeUrl=file://${HOME}" "${HOME}/.config/dolphinrc" 2>/dev/null || true
+        fi
+    fi
+    if [[ -f "${HOME}/.local/state/dolphinstaterc" ]]; then
+        sed -i '/^State=/d' "${HOME}/.local/state/dolphinstaterc" 2>/dev/null || true
+    fi
+
+    # 5. Layout da barra de ferramentas estilo Finder (dolphinui.rc)
+    if [[ ! -f "${HOME}/.local/share/kxmlgui5/dolphin/dolphinui.rc" ]] && [[ -f "${ASSETS_DIR}/dolphin/dolphinui.rc" ]]; then
+        cp -f "${ASSETS_DIR}/dolphin/dolphinui.rc" "${HOME}/.local/share/kxmlgui5/dolphin/dolphinui.rc"
+    fi
+
+    # 6. Override do serviço D-Bus do FileManager1 apontando para o wrapper em ~/.local/bin/dolphin
+    local dbus_svc="${HOME}/.local/share/dbus-1/services/org.kde.dolphin.FileManager1.service"
+    local expected_exec="Exec=${BIN_DIR}/dolphin --daemon"
+    if [[ ! -f "$dbus_svc" ]] || ! grep -qF "$expected_exec" "$dbus_svc" 2>/dev/null; then
+        cat > "$dbus_svc" <<EOF
+[D-BUS Service]
+Name=org.freedesktop.FileManager1
+${expected_exec}
+SystemdService=plasma-dolphin.service
+EOF
+    fi
+
+    # 7. Serviço systemd do usuário para o daemon da bandeja (portável com %h)
+    local tray_svc="${HOME}/.config/systemd/user/qs-tray.service"
+    local expected_tray="ExecStart=%h/.local/bin/qs-tray daemon"
+    if [[ ! -f "$tray_svc" ]] || ! grep -qF "$expected_tray" "$tray_svc" 2>/dev/null; then
+        cat > "$tray_svc" <<'EOF'
+[Unit]
+Description=Quickshell System Tray & Spotify Guardian Daemon (C Backend)
+After=dbus.socket
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/qs-tray daemon
+Restart=always
+RestartSec=1s
+
+[Install]
+WantedBy=default.target
+EOF
+    fi
+
+    # 8. Compilação automática sob demanda da libmacfinder.so, qs-fontconfig e do plugin libhyprbars.so
+    # (GNU Make valida timestamps em <5ms e recompila automaticamente se o fonte for mais novo)
+    if [[ ! -f "${LIB_DIR}/libmacfinder.so" ]] && [[ -f "${SRC_DIR}/qs-macfinder.c" ]]; then
+        if command -v cc >/dev/null 2>&1; then
+            cc -O2 -march=native -s -Wall -Wextra -I"${SRC_DIR}" -fPIC -shared "${SRC_DIR}/qs-macfinder.c" -ldl \
+                -o "${LIB_DIR}/libmacfinder.so.tmp" && mv -f "${LIB_DIR}/libmacfinder.so.tmp" "${LIB_DIR}/libmacfinder.so"
+        fi
+    fi
+    if [[ ! -x "${BIN_DIR}/qs-fontconfig" ]] && [[ -f "${SRC_DIR}/qs-fontconfig.c" ]]; then
+        if command -v cc >/dev/null 2>&1; then
+            cc -O2 -march=native -s -Wall -Wextra -I"${SRC_DIR}" "${SRC_DIR}/qs-fontconfig.c" \
+                -o "${BIN_DIR}/qs-fontconfig.tmp" && mv -f "${BIN_DIR}/qs-fontconfig.tmp" "${BIN_DIR}/qs-fontconfig"
+        fi
+    fi
+    if [[ -x "${BIN_DIR}/qs-fontconfig" ]]; then
+        "${BIN_DIR}/qs-fontconfig" sync --quiet >/dev/null 2>&1 || true
+    fi
+    if [[ -f "${SRC_DIR}/hyprbars/Makefile" ]]; then
+        if command -v g++ >/dev/null 2>&1 && command -v pkg-config >/dev/null 2>&1 && \
+           pkg-config --exists hyprland cairo 2>/dev/null; then
+            make -C "${SRC_DIR}/hyprbars" LIB_DIR="$LIB_DIR" >/dev/null 2>&1 || true
+        fi
+    fi
+
+    # 9. Garantir plugin Qt6 Kvantum disponível (pacote de sistema ou fallback local)
+    ensure_kvantum_plugin_rootless
+
+    # 10. Gerar tema KvMacFinderPywal e sincronizar kdeglobals caso ainda não existam
+    if [[ -x "${BIN_DIR}/wal-theme" ]]; then
+        if [[ ! -f "${WAL_CACHE_DIR}/colors.json" ]]; then
+            local init_mode="dark"
+            [[ -f "${QS_CACHE_DIR}/mode" ]] && init_mode=$(tr -d ' \r\n' < "${QS_CACHE_DIR}/mode")
+            "${BIN_DIR}/wal-theme" "$init_mode" >/dev/null 2>&1 || true
+        elif [[ ! -f "${HOME}/.config/Kvantum/KvMacFinderPywal/KvMacFinderPywal.kvconfig" ]] || \
+             [[ ! -f "${HOME}/.config/kdeglobals" ]]; then
+            "${BIN_DIR}/wal-theme" --refresh-kvantum >/dev/null 2>&1 || true
+        fi
+    fi
+}
+
+if [[ "$ENSURE_ONLY" -eq 1 ]]; then
+    ensure_user_config
+    exit 0
+fi
+
+# Verificação de arquitetura x86_64
+ARCH="$(uname -m)"
+if [[ "$ARCH" != "x86_64" && "$FORCE_ARCH" -ne 1 ]]; then
+    echo "⚠️  Arquitetura detectada: ${ARCH}. Este instalador foi otimizado para x86_64." >&2
+    echo "   Use --force se desejar continuar mesmo assim." >&2
+    exit 1
+fi
+
+echo "🚀 Iniciando instalação do ecossistema Quickshell + Hyprland (${ARCH})..."
+
+# 0. Sincronizar repositório caso install.sh seja executado de um diretório clonado
+if [[ "$SCRIPT_DIR" != "$QS_DIR" ]]; then
+    echo "📂 Instalando arquivos QML em ${QS_DIR}..."
+    mkdir -p "$QS_DIR"
+    if command -v rsync >/dev/null 2>&1; then
+        rsync -a --exclude='.git' "${SCRIPT_DIR}/" "${QS_DIR}/"
+    else
+        cp -af "${SCRIPT_DIR}/." "${QS_DIR}/"
+        rm -rf "${QS_DIR}/.git"
+    fi
+    ASSETS_DIR="${QS_DIR}/assets"
+fi
+
+# 1. Instalação multi-distro de dependências do sistema (Debian/Ubuntu, Arch, Fedora)
+install_system_packages() {
+    if [[ "$USE_SUDO" -ne 1 ]] || ! command -v sudo >/dev/null 2>&1; then
+        echo "⏭️  Pulando instalação de pacotes do sistema (--no-sudo ou sudo indisponível)."
+        return 0
+    fi
+
+    local has_intel_gpu=0
+    if grep -qi '0x8086' /sys/class/drm/card*/device/vendor 2>/dev/null; then
+        has_intel_gpu=1
+    fi
+
+    if command -v apt-get >/dev/null 2>&1; then
+        echo "📦 Distro Debian/Ubuntu detectada — verificando pacotes via apt-get..."
+        local pkgs=(
+            build-essential pkg-config wayland-protocols libwayland-dev libwayland-bin
+            libsystemd-dev libpng-dev zlib1g-dev libpam0g-dev libcairo2-dev hyprland-dev
+            libpixman-1-dev libdrm-dev libinput-dev libudev-dev libxkbcommon-dev
+            python3 python3-pip curl jq unzip fontconfig
+            kitty dolphin qt6-style-kvantum kde-cli-tools
+            wl-clipboard grim slurp fzf fuzzel psmisc
+            libnotify-bin libglib2.0-bin xdg-utils
+            playerctl brightnessctl ddcutil network-manager-gnome wpasupplicant rfkill
+            blueman bluez pulseaudio-utils pipewire-bin sound-theme-freedesktop ffmpeg wf-recorder
+        )
+        if [[ "$has_intel_gpu" -eq 1 ]]; then
+            pkgs+=(intel-media-va-driver vainfo)
+        fi
+        local missing=()
+        local pkg
+        for pkg in "${pkgs[@]}"; do
+            if ! dpkg -s "$pkg" >/dev/null 2>&1 && apt-cache show "$pkg" >/dev/null 2>&1; then
+                missing+=("$pkg")
+            fi
+        done
+        if [[ "${#missing[@]}" -gt 0 ]]; then
+            echo "📥 Instalando pacotes ausentes: ${missing[*]}"
+            sudo apt-get update -qq
+            sudo apt-get install -y "${missing[@]}"
+        fi
+    elif command -v pacman >/dev/null 2>&1; then
+        echo "📦 Distro Arch Linux detectada — verificando pacotes via pacman..."
+        local pkgs=(
+            base-devel pkgconf wayland-protocols wayland systemd-libs
+            libpng zlib pam cairo hyprland pixman libdrm libinput libxkbcommon
+            python python-pip curl jq unzip fontconfig
+            kitty dolphin kvantum kde-cli-tools
+            wl-clipboard grim slurp fzf fuzzel
+            playerctl brightnessctl ddcutil network-manager-applet
+            blueman libpulse ffmpeg wf-recorder ttf-jetbrains-mono-nerd
+        )
+        if [[ "$has_intel_gpu" -eq 1 ]]; then
+            pkgs+=(intel-media-driver libva-utils)
+        fi
+        local missing=()
+        local pkg
+        for pkg in "${pkgs[@]}"; do
+            if ! pacman -Qi "$pkg" >/dev/null 2>&1 && pacman -Si "$pkg" >/dev/null 2>&1; then
+                missing+=("$pkg")
+            fi
+        done
+        if [[ "${#missing[@]}" -gt 0 ]]; then
+            echo "📥 Instalando pacotes ausentes: ${missing[*]}"
+            sudo pacman -Sy --needed --noconfirm "${missing[@]}"
+        fi
+    elif command -v dnf >/dev/null 2>&1; then
+        echo "📦 Distro Fedora detectada — verificando pacotes via dnf..."
+        local pkgs=(
+            gcc gcc-c++ make pkgconf-pkg-config wayland-protocols-devel wayland-devel
+            systemd-devel libpng-devel zlib-devel pam-devel cairo-devel hyprland-devel
+            pixman-devel libdrm-devel libinput-devel libxkbcommon-devel
+            python3 python3-pip curl jq unzip fontconfig
+            kitty dolphin kvantum kde-cli-tools
+            wl-clipboard grim slurp fzf fuzzel
+            playerctl brightnessctl ddcutil network-manager-applet
+            blueman pulseaudio-utils ffmpeg
+        )
+        if [[ "$has_intel_gpu" -eq 1 ]]; then
+            pkgs+=(intel-media-driver libva-utils)
+        fi
+        local missing=()
+        local pkg
+        for pkg in "${pkgs[@]}"; do
+            if ! rpm -q "$pkg" >/dev/null 2>&1; then
+                missing+=("$pkg")
+            fi
+        done
+        if [[ "${#missing[@]}" -gt 0 ]]; then
+            echo "📥 Instalando pacotes ausentes: ${missing[*]}"
+            sudo dnf install -y --skip-unavailable "${missing[@]}"
+        fi
+    elif command -v zypper >/dev/null 2>&1; then
+        echo "📦 Distro openSUSE detectada — verificando pacotes via zypper..."
+        local pkgs=(
+            gcc gcc-c++ make pkg-config wayland-protocols-devel wayland-devel
+            systemd-devel libpng16-devel zlib-devel pam-devel cairo-devel hyprland-devel
+            pixman-devel libdrm-devel libinput-devel libxkbcommon-devel
+            python3 python3-pip curl jq unzip fontconfig
+            kitty dolphin kvantum-manager kvantum-qt6 kde-cli-tools6
+            wl-clipboard grim slurp fzf fuzzel psmisc
+            libnotify-tools glib2-tools xdg-utils
+            playerctl brightnessctl ddcutil NetworkManager wpa_supplicant util-linux
+            blueman bluez pulseaudio-utils pipewire-tools sound-theme-freedesktop ffmpeg wf-recorder
+        )
+        if [[ "$has_intel_gpu" -eq 1 ]]; then
+            pkgs+=(intel-media-driver libva-utils)
+        fi
+        local missing=()
+        local pkg
+        for pkg in "${pkgs[@]}"; do
+            if ! rpm -q "$pkg" >/dev/null 2>&1; then
+                missing+=("$pkg")
+            fi
+        done
+        if [[ "${#missing[@]}" -gt 0 ]]; then
+            echo "📥 Instalando pacotes ausentes: ${missing[*]}"
+            sudo zypper --non-interactive install --no-recommends "${missing[@]}" || true
+        fi
+    else
+        echo "⚠️  Gerenciador de pacotes não reconhecido (suportados: apt-get, pacman, dnf, zypper)."
+        echo "   Consulte o README.md para instalar as dependências manualmente."
+    fi
+}
+
+install_system_packages
+
+# 2. Garantir Pywal (wal) instalado para troca dinâmica de cores
+if ! command -v wal >/dev/null 2>&1; then
+    if command -v pip3 >/dev/null 2>&1; then
+        echo "🎨 Instalando pywal16 no ambiente do usuário..."
+        pip3 install --user --break-system-packages pywal16 >/dev/null 2>&1 || \
+            pip3 install --user pywal16 >/dev/null 2>&1 || true
+    fi
+fi
+
+# 3. Garantir JetBrainsMono Nerd Font (usada em todo o shell.qml e subtelas)
+install_nerd_font() {
+    if command -v fc-list >/dev/null 2>&1 && fc-list : family | grep -qi "JetBrainsMono Nerd Font"; then
+        return 0
+    fi
+    if ! command -v curl >/dev/null 2>&1 || ! command -v unzip >/dev/null 2>&1; then
+        echo "⚠️  Fonte JetBrainsMono Nerd Font ausente (instale curl + unzip ou o pacote da distro)."
+        return 0
+    fi
+    echo "🔤 Baixando e instalando JetBrainsMono Nerd Font..."
+    local font_dir="${HOME}/.local/share/fonts/JetBrainsMonoNerdFont"
+    local tmp_zip="${QS_CACHE_DIR}/JetBrainsMonoNerdFont.zip"
+    mkdir -p "$font_dir" "$QS_CACHE_DIR"
+    if curl -fsSL "https://github.com/ryanoasis/nerd-fonts/releases/latest/download/JetBrainsMono.zip" -o "$tmp_zip"; then
+        unzip -oq "$tmp_zip" -d "$font_dir"
+        rm -f "$tmp_zip"
+        command -v fc-cache >/dev/null 2>&1 && fc-cache -f "$font_dir" >/dev/null 2>&1 || true
+    else
+        echo "⚠️  Não foi possível baixar a JetBrainsMono Nerd Font (verifique sua conexão)."
+    fi
+}
+
+install_nerd_font
+
+# 4. Garantir ~/.local/bin no PATH do usuário
+ensure_local_bin_in_path() {
+    local line='export PATH="$HOME/.local/bin:$PATH"'
+    local rc
+    for rc in "${HOME}/.profile" "${HOME}/.bashrc"; do
+        if [[ -f "$rc" ]]; then
+            if ! grep -q '\.local/bin' "$rc" 2>/dev/null; then
+                printf '\n# Quickshell native C backends\n%s\n' "$line" >> "$rc"
+            fi
+        elif [[ "$rc" == "${HOME}/.profile" ]]; then
+            printf '# Quickshell native C backends\n%s\n' "$line" > "$rc"
+        fi
+    done
+    export PATH="${BIN_DIR}:${PATH}"
+}
+
+ensure_local_bin_in_path
+
+# 5. Compilação otimizada de todos os binários C e bibliotecas em ~/.local/bin/src
+if [[ -x "${BIN_DIR}/install.sh" ]]; then
+    echo "🔨 Compilando backends nativos em C via ~/.local/bin/install.sh --build-only..."
+    "${BIN_DIR}/install.sh" --build-only
+elif [[ -f "${SRC_DIR}/Makefile" ]]; then
+    echo "🔨 Compilando backends nativos em C (-O2 -march=native -s -Wall -Wextra) e libmacfinder.so..."
+    make -B -C "$SRC_DIR" BIN_DIR="$BIN_DIR" LIB_DIR="$LIB_DIR" install
+    if [[ -f "${SRC_DIR}/hyprbars/Makefile" ]] && command -v g++ >/dev/null 2>&1 && \
+       command -v pkg-config >/dev/null 2>&1 && pkg-config --exists hyprland cairo 2>/dev/null; then
+        echo "🪟 Compilando plugin libhyprbars.so (Liquid Glass + Z-order estilo Windows + resize externo)..."
+        make -B -C "${SRC_DIR}/hyprbars" LIB_DIR="$LIB_DIR" || true
+    fi
+else
+    echo "⚠️  Diretório de fontes C não encontrado em ${SRC_DIR}."
+    echo "   Certifique-se de clonar/copiar os binários e fontes para ~/.local/bin/src antes de compilar."
+fi
+
+# Hot-reload imediato do plugin libhyprbars.so caso o instalador rode dentro de uma sessão Hyprland ativa
+HYPRBARS_SO="${LIB_DIR}/hyprland/plugins/libhyprbars.so"
+if [[ -f "$HYPRBARS_SO" ]] && [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]] && command -v hyprctl >/dev/null 2>&1; then
+    echo "🔄 Recarregando plugin libhyprbars.so na sessão Hyprland ativa..."
+    hyprctl plugin unload "$HYPRBARS_SO" >/dev/null 2>&1 || true
+    hyprctl plugin load "$HYPRBARS_SO" >/dev/null 2>&1 || true
+    hyprctl reload >/dev/null 2>&1 || true
+fi
+
+chmod +x "${BIN_DIR}/dolphin" "${BIN_DIR}/wal-theme" "${QS_DIR}/install.sh" 2>/dev/null || true
+
+# 6. Provisionamento completo das configurações de usuário, Kvantum, Pywal, Dolphin e qs-tray.service
+echo "🎨 Configurando temas Pywal, Kvantum, Dolphin (Sonoma Finder + Kitty) e serviços..."
+ensure_user_config
+
+if [[ -x "${BIN_DIR}/qs-fontconfig" ]]; then
+    echo "🔤 Provisionando regras de suavização e hinting do Fontconfig (qs-fontconfig)..."
+    "${BIN_DIR}/qs-fontconfig" sync || true
+fi
+
+if [[ -x "${BIN_DIR}/wal-theme" ]]; then
+    "${BIN_DIR}/wal-theme" --refresh-kvantum || true
+fi
+
+    # 7. Habilitar serviço systemd de usuário qs-tray.service (se sessão systemd ativa)
+if command -v systemctl >/dev/null 2>&1 && systemctl --user status >/dev/null 2>&1; then
+    systemctl --user daemon-reload >/dev/null 2>&1 || true
+    systemctl --user enable --now qs-tray.service >/dev/null 2>&1 || true
+fi
+
+detect_fingerprint_usb_ids() {
+    local dev vid pid usb_id
+    for dev in /sys/bus/usb/devices/*; do
+        [[ -f "${dev}/idVendor" && -f "${dev}/idProduct" ]] || continue
+        vid="$(tr '[:upper:]' '[:lower:]' < "${dev}/idVendor" 2>/dev/null | tr -d ' \r\n')"
+        pid="$(tr '[:upper:]' '[:lower:]' < "${dev}/idProduct" 2>/dev/null | tr -d ' \r\n')"
+        [[ -n "$vid" && -n "$pid" && "$vid" != "1d6b" ]] || continue
+        usb_id="${vid}:${pid}"
+        case "$usb_id" in
+            06cb:009a|06cb:009b|06cb:00bd|06cb:00be|06cb:00da|06cb:00df|06cb:00f9|06cb:00fc|06cb:00ff|\
+            138a:*|27c6:5*|27c6:6*|10a5:*|08ff:*|147e:*|04f3:0c*|0bda:58*|2808:*|0483:2015|0483:2016|1c7a:*|1162:*)
+                return 0
+                ;;
+        esac
+        local hwdb_file
+        for hwdb_file in /lib/udev/hwdb.d/60-autosuspend-libfprint-2.hwdb /usr/lib/udev/hwdb.d/60-autosuspend-libfprint-2.hwdb; do
+            if [[ -r "$hwdb_file" ]] && grep -qi "^usb:v${vid}p${pid}" "$hwdb_file"; then
+                return 0
+            fi
+        done
+        local rules_file
+        for rules_file in /lib/udev/rules.d/70-libfprint-2.rules /usr/lib/udev/rules.d/70-libfprint-2.rules; do
+            if [[ -r "$rules_file" ]] && grep -qiE "(${vid}.*${pid}|${pid}.*${vid})" "$rules_file"; then
+                return 0
+            fi
+        done
+    done
+    return 1
+}
+
+detect_fingerprint_sensor() {
+    # 1. Dispositivo já exposto no D-Bus biométrico (fprintd ou open-fprintd)
+    if command -v gdbus >/dev/null 2>&1; then
+        local dbus_dev=""
+        dbus_dev="$(gdbus call --system --dest net.reactivated.Fprint \
+            --object-path /net/reactivated/Fprint/Manager \
+            --method net.reactivated.Fprint.Manager.GetDefaultDevice 2>/dev/null || true)"
+        if [[ "$dbus_dev" == *"/net/reactivated/Fprint/Device/"* ]]; then
+            return 0
+        fi
+    fi
+
+    # 2. Barramento USB via sysfs / regras do libfprint
+    if detect_fingerprint_usb_ids; then
+        return 0
+    fi
+
+    # 3. Descrição explícita via lsusb (cobre modelos novos presentes na base usb.ids)
+    if command -v lsusb >/dev/null 2>&1; then
+        if lsusb 2>/dev/null | grep -qiE "fingerprint|validity.*sensor|biometric"; then
+            return 0
+        fi
+    fi
+
+    # 4. Sensores SPI embutidos via ACPI (notebooks Elan)
+    local acpi_mod=""
+    for acpi_mod in /sys/bus/acpi/devices/*/modalias; do
+        [[ -r "$acpi_mod" ]] || continue
+        if grep -qiE "acpi:(ELAN7001|ELAN70A1)" "$acpi_mod" 2>/dev/null; then
+            return 0
+        fi
+    done
+
+    return 1
+}
+
+has_synaptics_metallica_sensor() {
+    local dev vid pid
+    for dev in /sys/bus/usb/devices/*; do
+        [[ -f "${dev}/idVendor" && -f "${dev}/idProduct" ]] || continue
+        vid="$(tr '[:upper:]' '[:lower:]' < "${dev}/idVendor" 2>/dev/null | tr -d ' \r\n')"
+        pid="$(tr '[:upper:]' '[:lower:]' < "${dev}/idProduct" 2>/dev/null | tr -d ' \r\n')"
+        if [[ "${vid}:${pid}" == "06cb:009a" ]]; then
+            return 0
+        fi
+    done
+    return 1
+}
+
+install_fingerprint_support() {
+    if ! detect_fingerprint_sensor; then
+        echo "⏭️  Nenhum sensor de impressão digital detectado — pulando instalação biométrica e PAM."
+        return 0
+    fi
+
+    echo "👆 Sensor de impressão digital detectado — provisionando suporte biométrico..."
+
+    if [[ "$USE_SUDO" -ne 1 ]] || ! command -v sudo >/dev/null 2>&1; then
+        echo "⏭️  --no-sudo ativo ou sudo indisponível: pulei pacotes do sistema e PAM biométrico."
+        if [[ -f "${SRC_DIR}/pam_qs_fprint.c" ]] && [[ -f "${SRC_DIR}/Makefile" ]]; then
+            make -B -C "$SRC_DIR" BIN_DIR="$BIN_DIR" LIB_DIR="$LIB_DIR" pam >/dev/null 2>&1 || true
+        fi
+        return 0
+    fi
+
+    if command -v apt-get >/dev/null 2>&1; then
+        local fp_pkgs=(fprintd libpam-fprintd usbutils)
+        local fp_missing=()
+        local pkg
+        for pkg in "${fp_pkgs[@]}"; do
+            if ! dpkg -s "$pkg" >/dev/null 2>&1 && apt-cache show "$pkg" >/dev/null 2>&1; then
+                fp_missing+=("$pkg")
+            fi
+        done
+        if [[ "${#fp_missing[@]}" -gt 0 ]]; then
+            echo "📥 Instalando pacotes biométricos: ${fp_missing[*]}"
+            sudo apt-get install -y "${fp_missing[@]}"
+        fi
+    elif command -v pacman >/dev/null 2>&1; then
+        local fp_pkgs=(fprintd usbutils)
+        local fp_missing=()
+        local pkg
+        for pkg in "${fp_pkgs[@]}"; do
+            if ! pacman -Qi "$pkg" >/dev/null 2>&1 && pacman -Si "$pkg" >/dev/null 2>&1; then
+                fp_missing+=("$pkg")
+            fi
+        done
+        if [[ "${#fp_missing[@]}" -gt 0 ]]; then
+            sudo pacman -Sy --needed --noconfirm "${fp_missing[@]}"
+        fi
+    elif command -v dnf >/dev/null 2>&1; then
+        local fp_pkgs=(fprintd fprintd-pam usbutils)
+        local fp_missing=()
+        local pkg
+        for pkg in "${fp_pkgs[@]}"; do
+            rpm -q "$pkg" >/dev/null 2>&1 || fp_missing+=("$pkg")
+        done
+        if [[ "${#fp_missing[@]}" -gt 0 ]]; then
+            sudo dnf install -y --skip-unavailable "${fp_missing[@]}"
+        fi
+    elif command -v zypper >/dev/null 2>&1; then
+        local fp_pkgs=(fprintd fprintd-pam usbutils)
+        local fp_missing=()
+        local pkg
+        for pkg in "${fp_pkgs[@]}"; do
+            rpm -q "$pkg" >/dev/null 2>&1 || fp_missing+=("$pkg")
+        done
+        if [[ "${#fp_missing[@]}" -gt 0 ]]; then
+            sudo zypper --non-interactive install --no-recommends "${fp_missing[@]}" || true
+        fi
+    fi
+
+    if has_synaptics_metallica_sensor; then
+        if ! systemctl list-unit-files 2>/dev/null | grep -q "open-fprintd"; then
+            echo "⚠️  Sensor Synaptics 06cb:009a detectado: ele requer os pacotes python3-validity e open-fprintd para responder no D-Bus."
+        fi
+    fi
+
+    if [[ -f "${SRC_DIR}/pam_qs_fprint.c" ]] && [[ -f "${SRC_DIR}/Makefile" ]]; then
+        echo "🔐 Compilando módulo PAM paralelo (pam_qs_fprint.so)..."
+        make -B -C "$SRC_DIR" BIN_DIR="$BIN_DIR" LIB_DIR="$LIB_DIR" pam
+        if [[ -x "${SRC_DIR}/install-pam-qs-fprint.sh" ]]; then
+            echo "🛡️  Instalando módulo PAM paralelo no sistema (sudo)..."
+            sudo "${SRC_DIR}/install-pam-qs-fprint.sh"
+        fi
+    fi
+
+    if [[ -x "${BIN_DIR}/qs-sddm" ]] && [[ -d "/usr/share/sddm/themes/quickshell-dynamic" ]]; then
+        "${BIN_DIR}/qs-sddm" sync >/dev/null 2>&1 || true
+    fi
+}
+
+install_fingerprint_support
+
+# 8. Verificação final de binários essenciais (Hyprland e Quickshell)
+echo ""
+echo "🔎 Verificação rápida do ambiente:"
+for cmd in hyprland quickshell kitty dolphin wal qs-calendar qs-fontconfig; do
+    if command -v "$cmd" >/dev/null 2>&1; then
+        echo "   ✓ ${cmd}: $(command -v "$cmd")"
+    else
+        echo "   ⚠ ${cmd}: não encontrado no PATH (instale conforme README.md)"
+    fi
+done
+if [[ -f "${LIB_DIR}/hyprland/plugins/libhyprbars.so" ]]; then
+    echo "   ✓ libhyprbars.so: ${LIB_DIR}/hyprland/plugins/libhyprbars.so"
+else
+    echo "   ⚠ libhyprbars.so: não compilado (verifique g++ e hyprland-dev/cairo)"
+fi
+if detect_fingerprint_sensor; then
+    if [[ -f /usr/lib/x86_64-linux-gnu/security/pam_qs_fprint.so ]] || \
+       [[ -f /usr/lib64/security/pam_qs_fprint.so ]] || \
+       [[ -f /usr/lib/security/pam_qs_fprint.so ]]; then
+        echo "   ✓ pam_qs_fprint.so: autenticação paralela senha/digital ativa no PAM"
+    else
+        echo "   ⚠ pam_qs_fprint.so: sensor detectado, mas módulo PAM não instalado no sistema"
+    fi
+fi
+
+echo ""
+echo "✅ Ecossistema Quickshell configurado com sucesso para $(whoami) em $(uname -m)!"
+echo "💡 Para aplicar agora no Hyprland, pressione SUPER + R ou execute: qs-session reload"

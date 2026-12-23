@@ -1,0 +1,45 @@
+pragma Singleton
+import QtQuick
+
+QtObject {
+    id: root
+
+    readonly property string mode: "dark"
+    readonly property string cursorTheme: "Bibata-Modern-Ice"
+    readonly property bool isBarTranslucent: true
+
+    readonly property color bg: "#161309"
+    readonly property color rawFg: "#c4c4c1"
+    readonly property bool isDark: (bg.r * 0.299 + bg.g * 0.587 + bg.b * 0.114) < 0.5
+    readonly property color fg: isBarTranslucent
+        ? (isDark ? mixOpaque(rawFg, Qt.rgba(1.0, 1.0, 1.0, 1.0), 0.80) : mixOpaque(rawFg, Qt.rgba(0.043, 0.043, 0.063, 1.0), 0.65))
+        : rawFg
+    readonly property color accent: "#9d9464"
+
+    readonly property color barGlassBg: Qt.rgba(bg.r, bg.g, bg.b, isDark ? 0.34 : 0.26)
+    readonly property color barGlassFrost: isDark ? Qt.rgba(fg.r, fg.g, fg.b, 0.035) : Qt.rgba(1.0, 1.0, 1.0, 0.10)
+    readonly property color barGlassRim: isDark ? Qt.rgba(fg.r, fg.g, fg.b, 0.18) : Qt.rgba(1.0, 1.0, 1.0, 0.52)
+    readonly property color barGlassSheenLine: isDark ? Qt.rgba(fg.r, fg.g, fg.b, 0.14) : Qt.rgba(1.0, 1.0, 1.0, 0.56)
+    readonly property color barGlassSpecularBottom: isDark ? Qt.rgba(accent.r, accent.g, accent.b, 0.05) : Qt.rgba(1.0, 1.0, 1.0, 0.12)
+    readonly property real barGlassRimWidth: 1
+
+    readonly property color surface: isBarTranslucent ? barGlassBg : bg
+    readonly property color surfaceBorder: Qt.rgba(fg.r, fg.g, fg.b, 0.14)
+    readonly property color surfaceHover: Qt.rgba(fg.r, fg.g, fg.b, 0.08)
+    readonly property color muted: isBarTranslucent
+        ? (isDark ? mixOpaque(fg, bg, 0.16) : mixOpaque(fg, bg, 0.30))
+        : mixOpaque(fg, bg, 0.42)
+    readonly property color powerOff: "#f38ba8"
+    readonly property color reboot: "#a6e3a1"
+    readonly property color suspend: "#89b4fa"
+
+    function mixOpaque(c1, c2, ratio) {
+        let t = Math.max(0.0, Math.min(1.0, ratio));
+        return Qt.rgba(
+            c1.r + (c2.r - c1.r) * t,
+            c1.g + (c2.g - c1.g) * t,
+            c1.b + (c2.b - c1.b) * t,
+            1.0
+        );
+    }
+}

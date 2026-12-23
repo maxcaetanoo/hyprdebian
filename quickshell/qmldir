@@ -1,0 +1,7 @@
+singleton Theme 1.0 Theme.qml
+singleton I18n 1.0 i18n/I18n.qml
+singleton CCLayout 1.0 CCLayout.qml
+singleton NotificationHistory 1.0 NotificationHistory.qml
+singleton WidgetManager 1.0 WidgetManager.qml
+singleton StickyNotesStore 1.0 StickyNotesStore.qml
+singleton DepthClockService 1.0 DepthClockService.qml
