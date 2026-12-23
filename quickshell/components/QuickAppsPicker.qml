@@ -88,7 +88,7 @@ Item {
 
     SmoothRect {
         anchors.fill: parent
-        color: Theme.isBarTranslucent ? Theme.barGlassBg : Theme.bg
+        color: Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, 1.0)
         radius: 18
 
         Behavior on color { ColorAnimation { duration: 180 } }
