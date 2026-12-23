@@ -433,6 +433,103 @@ function M.setup(ctx)
         end
     end
 
+    local ensureWsFocusTimer = nil
+
+    local function getCurrentMonitorTargetWorkspace()
+        local okM, mon = pcall(hl.get_active_monitor)
+        if not okM or not mon then
+            return nil, nil
+        end
+        local okSw, sw = pcall(function() return mon.active_special_workspace end)
+        if okSw and sw and sw.name and sw.name ~= "" then
+            return nil, sw.name
+        end
+        local aw = mon.active_workspace
+        if aw and aw.id and aw.id > 0 then
+            return aw.id, nil
+        end
+        return nil, nil
+    end
+
+    local function windowMatchesTargetWorkspace(win, targetWsId, targetWsName)
+        if not win or not win.workspace then
+            return false
+        end
+        if targetWsName and targetWsName ~= "" then
+            return win.workspace.name == targetWsName
+        end
+        if targetWsId and targetWsId > 0 then
+            return win.workspace.id == targetWsId
+        end
+        return false
+    end
+
+    local function getActiveWindowInCurrentWorkspace()
+        local targetWsId, targetWsName = getCurrentMonitorTargetWorkspace()
+        if not targetWsId and not targetWsName then
+            return hl.get_active_window()
+        end
+
+        local okAct, activeWin = pcall(hl.get_active_window)
+        if okAct and activeWin and activeWin.address and activeWin.mapped and not activeWin.hidden
+            and windowMatchesTargetWorkspace(activeWin, targetWsId, targetWsName) then
+            return activeWin
+        end
+
+        local okWins, windows = pcall(hl.get_windows)
+        if not okWins or type(windows) ~= "table" then
+            return nil
+        end
+
+        local bestWin = nil
+        local bestHist = math.huge
+        for _, w in ipairs(windows) do
+            if w and w.address and w.mapped and not w.hidden
+                and windowMatchesTargetWorkspace(w, targetWsId, targetWsName) then
+                local okHist, hist = pcall(function() return w.focus_history_id end)
+                local rank = (okHist and type(hist) == "number") and hist or math.huge
+                if not bestWin or rank < bestHist then
+                    bestWin = w
+                    bestHist = rank
+                end
+            end
+        end
+        return bestWin
+    end
+
+    ctx.getActiveWindowInCurrentWorkspace = getActiveWindowInCurrentWorkspace
+
+    local function scheduleEnsureCurrentWorkspaceWindowFocus(delayMs)
+        if ensureWsFocusTimer then
+            pcall(function() ensureWsFocusTimer:set_enabled(false) end)
+            ensureWsFocusTimer = nil
+        end
+        local ok, t = pcall(hl.timer, function()
+            ensureWsFocusTimer = nil
+            local targetWsId, targetWsName = getCurrentMonitorTargetWorkspace()
+            if not targetWsId and not targetWsName then
+                return
+            end
+            local okAct, activeWin = pcall(hl.get_active_window)
+            if okAct and activeWin and activeWin.address
+                and windowMatchesTargetWorkspace(activeWin, targetWsId, targetWsName) then
+                return
+            end
+            local targetWin = getActiveWindowInCurrentWorkspace()
+            if targetWin and targetWin.address then
+                pcall(function()
+                    hl.dispatch(hl.dsp.focus({ window = "address:" .. tostring(targetWin.address) }))
+                end)
+            end
+        end, {
+            timeout = delayMs or 85,
+            type    = "oneshot",
+        })
+        if ok and t then
+            ensureWsFocusTimer = t
+        end
+    end
+
     ctx.scheduleApplyDisplayLayout = scheduleApplyDisplayLayout
     _G.scheduleApplyDisplayLayout  = scheduleApplyDisplayLayout
     scheduleApplyDisplayLayout(450)
@@ -444,6 +541,7 @@ function M.setup(ctx)
 
     hl.on("workspace.active", function()
         captureMultiMonitorCursorState()
+        scheduleEnsureCurrentWorkspaceWindowFocus(85)
     end)
 
     hl.on("workspace.created", function()

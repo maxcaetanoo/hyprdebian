@@ -380,12 +380,17 @@ function M.setup(ctx)
     end)
 
     local closeWindowBind = hl.bind(mainMod .. " + Q", function()
-        local win = hl.get_active_window()
-        if win and (win.class == "Spotify" or win.initial_class == "Spotify") then
+        local win = ctx.getActiveWindowInCurrentWorkspace
+            and ctx.getActiveWindowInCurrentWorkspace()
+            or hl.get_active_window()
+        if not win or not win.address then
+            return
+        end
+        if win.class == "Spotify" or win.initial_class == "Spotify" then
             hl.dispatch(hl.dsp.exec_cmd("qs-tray hide"))
             return
         end
-        hl.dispatch(hl.dsp.window.close())
+        hl.dispatch(hl.dsp.window.close({ window = "address:" .. tostring(win.address) }))
     end)
     local _ = closeWindowBind
 
