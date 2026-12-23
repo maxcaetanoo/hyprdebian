@@ -863,7 +863,9 @@ Item {
                             }
 
                             Text {
-                                text: (instData.name && instData.name.length > 0) ? instData.name : I18n.t("taskTimer")
+                                text: (instData.name && instData.name.length > 0)
+                                    ? instData.name
+                                    : (activeTimerCard.instType === "simple" ? I18n.t("simpleTimer") : I18n.t("taskTimer"))
                                 font.family: "JetBrainsMono Nerd Font"
                                 font.pixelSize: 12
                                 font.bold: true
@@ -878,14 +880,18 @@ Item {
                                 }
                             }
 
-                            // Tempo restante visível na linha compacta quando recolhido
+                            // Tempo restante (ou Início -> Término no Timer Simples concluído) visível na linha compacta quando recolhido
                             Text {
                                 visible: !activeTimerCard.isExpanded
-                                text: instData.remaining_str || "00:00:00"
+                                text: (activeTimerCard.instType === "simple" && activeTimerCard.instCompleted)
+                                    ? ((instData.start_time_str || "--:--:--") + " → " + (instData.end_time_str || "--:--:--"))
+                                    : (instData.remaining_str || "00:00:00")
                                 font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: 12
+                                font.pixelSize: (activeTimerCard.instType === "simple" && activeTimerCard.instCompleted) ? 10 : 12
                                 font.bold: true
-                                color: activeTimerCard.instPhase === "pause" ? Theme.lock : Theme.accent
+                                color: (activeTimerCard.instType === "simple" && activeTimerCard.instCompleted)
+                                    ? Theme.muted
+                                    : (activeTimerCard.instPhase === "pause" ? Theme.lock : Theme.accent)
 
                                 MouseArea {
                                     anchors.fill: parent
@@ -949,7 +955,7 @@ Item {
 
                             // Botão rápido Pausar/Retomar no modo compacto
                             Rectangle {
-                                visible: !activeTimerCard.isExpanded
+                                visible: !activeTimerCard.isExpanded && !(activeTimerCard.instType === "simple" && activeTimerCard.instCompleted)
                                 width: 24
                                 height: 22
                                 radius: 6
@@ -969,6 +975,31 @@ Item {
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: root.runCommand(["toggle", timerId])
+                                }
+                            }
+
+                            // Botão rápido Repetir no modo compacto quando o Timer Simples estiver concluído
+                            Rectangle {
+                                visible: !activeTimerCard.isExpanded && activeTimerCard.instType === "simple" && activeTimerCard.instCompleted
+                                width: 24
+                                height: 22
+                                radius: 6
+                                color: compactRepeatMouse.containsMouse ? Theme.accentSurface : "transparent"
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "󰑐"
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: 11
+                                    color: compactRepeatMouse.containsMouse ? Theme.accent : Theme.fg
+                                }
+
+                                MouseArea {
+                                    id: compactRepeatMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.runCommand(["reset", timerId])
                                 }
                             }
 
@@ -1058,6 +1089,7 @@ Item {
 
                             // Mostrador Principal de Tempo Decorrido e Tempo Total
                             RowLayout {
+                                visible: !(activeTimerCard.instType === "simple" && activeTimerCard.instCompleted)
                                 width: parent.width
                                 spacing: 8
 
@@ -1575,8 +1607,9 @@ Item {
                                 rowSpacing: 6
                                 columnSpacing: 8
 
-                                // 1. Alertas
+                                // 1. Alertas (apenas Timer de Tarefas)
                                 Rectangle {
+                                    visible: activeTimerCard.instType === "task"
                                     width: (parent.width - 8) / 2
                                     height: 40
                                     radius: 8
@@ -1605,8 +1638,9 @@ Item {
                                     }
                                 }
 
-                                // 2. Pausas
+                                // 2. Pausas (apenas Timer de Tarefas)
                                 Rectangle {
+                                    visible: activeTimerCard.instType === "task"
                                     width: (parent.width - 8) / 2
                                     height: 40
                                     radius: 8
@@ -1717,6 +1751,7 @@ Item {
 
                             // Botões de Controle do Timer Ativo (Pausar/Retomar, Reiniciar, Parar)
                             Row {
+                                visible: !(activeTimerCard.instType === "simple" && activeTimerCard.instCompleted)
                                 width: parent.width
                                 spacing: 8
 
@@ -1823,6 +1858,87 @@ Item {
 
                                     MouseArea {
                                         id: stopBtnMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: root.runCommand(["stop", timerId])
+                                    }
+                                }
+                            }
+
+                            // Botões de Conclusão Exclusivos do Timer Simples (Repetir e Finalizar)
+                            Row {
+                                visible: activeTimerCard.instType === "simple" && activeTimerCard.instCompleted
+                                width: parent.width
+                                spacing: 8
+
+                                // Repetir
+                                Rectangle {
+                                    width: (parent.width - 8) / 2
+                                    height: 32
+                                    radius: 9
+                                    color: simpleRepeatMouse.containsMouse ? Theme.accent : Theme.accentSurface
+
+                                    Behavior on color { ColorAnimation { duration: 150 } }
+
+                                    Row {
+                                        anchors.centerIn: parent
+                                        spacing: 6
+                                        Text {
+                                            text: "󰑐"
+                                            font.family: "JetBrainsMono Nerd Font"
+                                            font.pixelSize: 12
+                                            color: simpleRepeatMouse.containsMouse ? Theme.bg : Theme.accent
+                                        }
+                                        Text {
+                                            text: I18n.t("repeatTimer")
+                                            font.family: "JetBrainsMono Nerd Font"
+                                            font.pixelSize: 11
+                                            font.bold: true
+                                            color: simpleRepeatMouse.containsMouse ? Theme.bg : Theme.accent
+                                        }
+                                    }
+
+                                    MouseArea {
+                                        id: simpleRepeatMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: root.runCommand(["reset", timerId])
+                                    }
+                                }
+
+                                // Finalizar
+                                Rectangle {
+                                    width: (parent.width - 8) / 2
+                                    height: 32
+                                    radius: 9
+                                    color: simpleFinishMouse.containsMouse
+                                        ? Qt.rgba(Theme.powerOff.r, Theme.powerOff.g, Theme.powerOff.b, 0.22)
+                                        : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.07)
+
+                                    Behavior on color { ColorAnimation { duration: 150 } }
+
+                                    Row {
+                                        anchors.centerIn: parent
+                                        spacing: 6
+                                        Text {
+                                            text: "󰓛"
+                                            font.family: "JetBrainsMono Nerd Font"
+                                            font.pixelSize: 12
+                                            color: simpleFinishMouse.containsMouse ? Theme.powerOff : Theme.fg
+                                        }
+                                        Text {
+                                            text: I18n.t("finishTimer")
+                                            font.family: "JetBrainsMono Nerd Font"
+                                            font.pixelSize: 11
+                                            font.bold: true
+                                            color: simpleFinishMouse.containsMouse ? Theme.powerOff : Theme.fg
+                                        }
+                                    }
+
+                                    MouseArea {
+                                        id: simpleFinishMouse
                                         anchors.fill: parent
                                         hoverEnabled: true
                                         cursorShape: Qt.PointingHandCursor
