@@ -600,7 +600,14 @@ QtObject {
         "polkitFingerprintRetry": "Digital não reconhecida — tente novamente ou digite a senha",
         "polkitFingerprintExhausted": "Leitor pausado — clique em 󰈷 ou digite a senha",
         "polkitCancel": "Cancelar",
-        "polkitAuthenticate": "Autenticar"
+        "polkitAuthenticate": "Autenticar",
+        "lockScreenAction": "Bloquear Tela",
+        "suspend": "Suspender",
+        "powerMenu": "Energia",
+        "quickApps": "Acesso Rápido",
+        "quickAppsAdd": "Adicionar",
+        "quickAppsSearchPlaceholder": "Buscar programa...",
+        "quickAppsBack": "Voltar"
     }
 
     readonly property var en_US: {
@@ -1196,7 +1203,14 @@ QtObject {
         "polkitFingerprintRetry": "Fingerprint not matched — try again or type password",
         "polkitFingerprintExhausted": "Reader paused — click 󰈷 or type your password",
         "polkitCancel": "Cancel",
-        "polkitAuthenticate": "Authenticate"
+        "polkitAuthenticate": "Authenticate",
+        "lockScreenAction": "Lock Screen",
+        "suspend": "Suspend",
+        "powerMenu": "Power",
+        "quickApps": "Quick Apps",
+        "quickAppsAdd": "Add App",
+        "quickAppsSearchPlaceholder": "Search app...",
+        "quickAppsBack": "Back"
     }
 
     function formatFullDateTime(timestamp) {

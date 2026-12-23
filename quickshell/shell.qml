@@ -547,13 +547,13 @@ ShellRoot {
         }
     }
 
-    // Fundo Overlay do Widget Game Bar sobre as janelas (Carregado em segundo plano via Loader e descarregado ao fechar - Regra 1.2)
+    // Botão Flutuante AssistiveTouch e Overlay do Game Bar (seletor de apps carregado sob demanda via Loader)
     ShellModuleBoundary {
         id: widgetGameBarBoundary
         moduleName: "WidgetGameBar.qml"
         sourceFile: Qt.resolvedUrl("screens/WidgetGameBar.qml")
-        asyncLoad: true
-        active: root.overlaySessionActive
+        asyncLoad: false
+        active: true
         errorIndex: 5
     }
 
@@ -906,6 +906,12 @@ ShellRoot {
             WidgetManager.closeOverlay();
         }
 
+        function toggleQuickAccess(): void {
+            if (!WidgetManager.isScreenLocked) {
+                WidgetManager.quickAccessExpanded = !WidgetManager.quickAccessExpanded;
+            }
+        }
+
         function revealPinned(): void {
             WidgetManager.revealPinned();
         }
@@ -925,6 +931,7 @@ ShellRoot {
         function status(): string {
             return JSON.stringify({
                 overlayActive: WidgetManager.overlayActive,
+                quickAccessExpanded: WidgetManager.quickAccessExpanded,
                 pinnedRevealed: WidgetManager.pinnedRevealed,
                 activeChosenWidgetId: WidgetManager.activeChosenWidgetId,
                 activeWorkspaceHasWindows: WidgetManager.activeWorkspaceHasWindows,
@@ -972,6 +979,13 @@ ShellRoot {
                 widgets: WidgetManager.widgetStates
             });
         }
+    }
+
+    Binding {
+        target: WidgetManager
+        property: "isScreenLocked"
+        value: Boolean(dynamicBarBoundary.item && dynamicBarBoundary.item.isLockActive)
+        when: dynamicBarBoundary.item !== null
     }
 
     // Bindings e conexões seguros entre módulos independentes (sem acoplamento direto em erro)

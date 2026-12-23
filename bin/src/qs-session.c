@@ -306,7 +306,7 @@ static void stop_quickshell_cleanly(void) {
 
 int main(int argc, char *argv[]) {
     if (argc < 2) {
-        fprintf(stderr, "Uso: %s <shutdown|reboot|logout|lock|reload|kill-quickshell>\n", argv[0]);
+        fprintf(stderr, "Uso: %s <shutdown|reboot|suspend|logout|lock|reload|kill-quickshell>\n", argv[0]);
         return 1;
     }
 
@@ -329,6 +329,9 @@ int main(int argc, char *argv[]) {
     } else if (strcmp(action, "reboot") == 0) {
         // Prioriza reinicialização padrão da sessão ativa (sem exigir senha admin Polkit) com fallback -i
         return run_detached("systemctl reboot || systemctl reboot -i");
+    } else if (strcmp(action, "suspend") == 0) {
+        // Prioriza suspensão padrão da sessão ativa (sem exigir senha admin Polkit) com fallback -i
+        return run_detached("systemctl suspend || systemctl suspend -i");
     } else if (strcmp(action, "logout") == 0) {
         // Garante assinatura do Hyprland para comunicação do hyprctl
         ensure_hyprland_signature();
