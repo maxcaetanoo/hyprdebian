@@ -18,6 +18,10 @@ Scope {
     property bool isRecoveringMissingTemp: false
     readonly property string activeWallpaperPath: pendingWallpaper.length > 0 ? pendingWallpaper : currentWallpaper
 
+    onActiveWallpaperPathChanged: {
+        WidgetManager.activeWallpaperPath = root.activeWallpaperPath;
+    }
+
     function applyWallpaper(path) {
         if (!path || path.length === 0 || path === activeWallpaperPath) return;
 
@@ -175,12 +179,13 @@ Scope {
                     sourceSize.width: Math.max(1, Math.round(parent.width))
                     sourceSize.height: Math.max(1, Math.round(parent.height))
                     source: root.primarySource
-                    opacity: root.showingPrimary ? 1.0 : 0.0
+                    opacity: (root.showingPrimary && status === Image.Ready) ? 1.0 : 0.0
                     visible: opacity > 0.01
 
                     onStatusChanged: {
                         if (status === Image.Ready) {
                             wallpaperWin.hasLoadedInitialWallpaper = true;
+                            WidgetManager.isWallpaperReady = true;
                         } else if (status === Image.Error && root.currentWallpaper.startsWith("/tmp/") && !root.isRecoveringMissingTemp) {
                             root.isRecoveringMissingTemp = true;
                             readerProc.running = false;
@@ -211,6 +216,7 @@ Scope {
                     onStatusChanged: {
                         if (status === Image.Ready) {
                             wallpaperWin.hasLoadedInitialWallpaper = true;
+                            WidgetManager.isWallpaperReady = true;
                         } else if (status === Image.Error && root.currentWallpaper.startsWith("/tmp/") && !root.isRecoveringMissingTemp) {
                             root.isRecoveringMissingTemp = true;
                             readerProc.running = false;

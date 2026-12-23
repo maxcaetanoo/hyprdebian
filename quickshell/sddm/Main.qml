@@ -35,6 +35,11 @@ Item {
     property bool isFingerprintListening: false
     property bool isAutoBootListen: false
     property bool isFingerprintError: false
+    property bool isFingerprintExhausted: false
+    property int fingerprintFailCount: 0
+    readonly property int maxFingerprintFailures: 4
+    property bool currentRoundSawMismatch: false
+    property bool currentRoundTimedOut: false
     property bool pendingPasswordSubmit: false
     property bool hasSessionLoggedIn: false
     property bool isUserMenuOpen: false
@@ -74,7 +79,7 @@ Item {
 
     Behavior on biometricRingProgress {
         enabled: root.isBiometricExpanded
-        NumberAnimation { duration: 300; easing.type: Easing.InOutCubic }
+        NumberAnimation { duration: 180; easing.type: Easing.InOutCubic }
     }
 
     // Rastreador das sessões disponíveis via Instantiator
@@ -108,7 +113,6 @@ Item {
     }
 
     function stopBiometricTimers(): void {
-        biometricExpandTimer.stop();
         biometricHoldTimer.stop();
         biometricCollapseTimer.stop();
         biometricErrorResetTimer.stop();
@@ -125,16 +129,20 @@ Item {
     function triggerBiometricSuccess(): void {
         if (root.biometricOutcome === "success") return;
         root.stopBiometricTimers();
+        fprintRearmTimer.stop();
+        bootFprintRearmTimer.stop();
         hiddenInput.text = "";
         root.isAuthenticating = false;
         root.isError = false;
+        root.fingerprintFailCount = 0;
+        root.isFingerprintExhausted = false;
         root.viewMode = "password";
         root.isUserMenuOpen = false;
         root.isSessionMenuOpen = false;
         root.biometricOutcome = "success";
-        root.biometricRingProgress = 0.0;
-        root.biometricStage = "expanding";
-        biometricExpandTimer.restart();
+        root.biometricStage = "filling";
+        root.biometricRingProgress = 1.0;
+        biometricHoldTimer.restart();
     }
 
     function triggerBiometricFeedback(isErrorState: bool): void {
@@ -163,6 +171,10 @@ Item {
         hiddenInput.text = "";
         root.isAuthenticating = false;
         root.isError = false;
+        root.isFingerprintExhausted = false;
+        root.fingerprintFailCount = 0;
+        root.currentRoundSawMismatch = false;
+        root.currentRoundTimedOut = false;
         root.isUserMenuOpen = false;
         root.isSessionMenuOpen = false;
         hiddenInput.forceActiveFocus();
@@ -195,6 +207,14 @@ Item {
         if (root.isAuthenticating || root.isFingerprintListening) return;
         if (hiddenInput.text.length > 0) return;
 
+        fprintRearmTimer.stop();
+        bootFprintRearmTimer.stop();
+        if (!isAuto && root.isFingerprintExhausted) {
+            root.fingerprintFailCount = 0;
+            root.isFingerprintExhausted = false;
+        }
+        root.currentRoundSawMismatch = false;
+        root.currentRoundTimedOut = false;
         root.isError = false;
         root.isFingerprintError = false;
         root.isAutoBootListen = isAuto;
@@ -266,18 +286,6 @@ Item {
     }
 
     Timer {
-        id: biometricExpandTimer
-        interval: 190
-        repeat: false
-        onTriggered: {
-            if (root.biometricOutcome !== "success") return;
-            root.biometricStage = "filling";
-            root.biometricRingProgress = 1.0;
-            biometricHoldTimer.restart();
-        }
-    }
-
-    Timer {
         id: biometricHoldTimer
         interval: 420
         repeat: false
@@ -317,6 +325,36 @@ Item {
         }
     }
 
+    // Rearma a digital automaticamente após falha até completar 1 tentativa + 3 novas tentativas (4 ao todo)
+    Timer {
+        id: fprintRearmTimer
+        interval: 550
+        repeat: false
+        onTriggered: {
+            if (!root.hasSessionLoggedIn
+                && root.viewMode === "password"
+                && hiddenInput.text.length === 0
+                && root.fingerprintFailCount < root.maxFingerprintFailures) {
+                root.startFingerprintLogin(false);
+            }
+        }
+    }
+
+    // Rearma a escuta silenciosa quando expirar o timeout de inatividade sem toque no sensor
+    Timer {
+        id: bootFprintRearmTimer
+        interval: 350
+        repeat: false
+        onTriggered: {
+            if (!root.hasSessionLoggedIn
+                && root.viewMode === "password"
+                && hiddenInput.text.length === 0
+                && !root.isFingerprintExhausted) {
+                root.startFingerprintLogin(true);
+            }
+        }
+    }
+
     // Conexões com os sinais do SDDM
     Connections {
         target: (typeof sddm !== "undefined") ? sddm : null
@@ -325,7 +363,14 @@ Item {
         function onInformationMessage(message) {
             if (!root.isFingerprintListening || root.pendingPasswordSubmit || !message) return;
             let low = String(message).toLowerCase();
-            if (low.includes("failed") || low.includes("not recognized") || low.includes("não reconhecida") || low.includes("exhausted") || low.includes("esgotad")) {
+            if (low.includes("timed out") || low.includes("tempo esgotado") || low.includes("timeout")) {
+                root.currentRoundTimedOut = true;
+            } else if (low.includes("failed") || low.includes("not recognized") || low.includes("não reconhecida") || low.includes("mismatch") || low.includes("no match")) {
+                root.currentRoundSawMismatch = true;
+                root.fingerprintFailCount++;
+                root.triggerBiometricFeedback(true);
+            } else if (low.includes("exhausted") || low.includes("esgotad")) {
+                root.currentRoundSawMismatch = true;
                 root.triggerBiometricFeedback(true);
             } else if (low.includes("again") || low.includes("novamente") || low.includes("too fast") || low.includes("too short") || low.includes("not centered") || low.includes("remove your finger")) {
                 root.triggerBiometricFeedback(false);
@@ -334,7 +379,6 @@ Item {
 
         function onLoginFailed() {
             if (root.isFingerprintListening) {
-                let wasAuto = root.isAutoBootListen;
                 root.isFingerprintListening = false;
                 root.isAutoBootListen = false;
 
@@ -348,8 +392,25 @@ Item {
 
                 root.pendingPasswordSubmit = false;
                 root.isAuthenticating = false;
-                if (!wasAuto && hiddenInput.text.length === 0) {
+
+                if (root.currentRoundTimedOut && !root.currentRoundSawMismatch && hiddenInput.text.length === 0) {
+                    bootFprintRearmTimer.restart();
+                    hiddenInput.forceActiveFocus();
+                    return;
+                }
+
+                if (!root.currentRoundSawMismatch) {
+                    root.fingerprintFailCount++;
+                }
+
+                if (hiddenInput.text.length === 0) {
                     root.triggerBiometricFeedback(true);
+                }
+
+                if (root.fingerprintFailCount < root.maxFingerprintFailures && hiddenInput.text.length === 0) {
+                    fprintRearmTimer.restart();
+                } else {
+                    root.isFingerprintExhausted = true;
                 }
                 hiddenInput.forceActiveFocus();
                 return;
@@ -366,6 +427,8 @@ Item {
             let usedFingerprint = (root.isFingerprintListening || hiddenInput.text.length === 0) && !root.pendingPasswordSubmit;
             root.hasSessionLoggedIn = true;
             bootFingerprintTimer.stop();
+            fprintRearmTimer.stop();
+            bootFprintRearmTimer.stop();
             root.isFingerprintListening = false;
             root.isAutoBootListen = false;
             root.pendingPasswordSubmit = false;
@@ -653,6 +716,10 @@ Item {
         inputMethodHints: Qt.ImhHiddenText | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
 
         onTextChanged: {
+            if (hiddenInput.text.length > 0) {
+                fprintRearmTimer.stop();
+                bootFprintRearmTimer.stop();
+            }
             if (root.biometricStage === "error") {
                 root.resetBiometricVisual();
             }
@@ -815,6 +882,24 @@ Item {
                                 loops: Animation.Infinite
                                 NumberAnimation { to: 0.35; duration: 300; easing.type: Easing.InOutQuad }
                                 NumberAnimation { to: 1.0; duration: 300; easing.type: Easing.InOutQuad }
+                            }
+                        }
+
+                        // Indicador sutil de digital ativa enquanto o leitor biométrico escuta (oculta ao digitar senha)
+                        Text {
+                            visible: root.isFingerprintListening && root.passwordLength === 0 && !root.isFingerprintExhausted && !root.hasSessionLoggedIn
+                            text: "󰈷"
+                            font.family: nerdFontRegular.name
+                            font.pixelSize: 14
+                            renderType: Text.CurveRendering
+                            color: Theme.accent
+                            anchors.verticalCenter: parent.verticalCenter
+
+                            SequentialAnimation on opacity {
+                                running: root.isFingerprintListening && root.passwordLength === 0 && !root.isFingerprintExhausted && !root.hasSessionLoggedIn
+                                loops: Animation.Infinite
+                                NumberAnimation { to: 0.35; duration: 900; easing.type: Easing.InOutSine }
+                                NumberAnimation { to: 0.95; duration: 900; easing.type: Easing.InOutSine }
                             }
                         }
 
@@ -1215,6 +1300,8 @@ Item {
                                 root.selectedUsername = model.name;
                                 root.selectedUserIndex = index;
                                 root.isUserMenuOpen = false;
+                                root.fingerprintFailCount = 0;
+                                root.isFingerprintExhausted = false;
                                 hiddenInput.forceActiveFocus();
                             }
                         }
@@ -1234,6 +1321,9 @@ Item {
         anchors.horizontalCenter: parent.horizontalCenter
         width: sessionPill.width
         height: sessionPill.height
+        opacity: root.hasSessionLoggedIn ? 0.0 : 1.0
+
+        Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
 
         // Menu flutuante de sessões (abre para cima)
         Item {

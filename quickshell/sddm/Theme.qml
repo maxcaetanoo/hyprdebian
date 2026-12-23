@@ -8,13 +8,13 @@ QtObject {
     readonly property string cursorTheme: "Bibata-Modern-Ice"
     readonly property bool isBarTranslucent: true
 
-    readonly property color bg: "#161309"
-    readonly property color rawFg: "#c4c4c1"
+    readonly property color bg: "#120916"
+    readonly property color rawFg: "#c3c1c4"
     readonly property bool isDark: (bg.r * 0.299 + bg.g * 0.587 + bg.b * 0.114) < 0.5
     readonly property color fg: isBarTranslucent
         ? (isDark ? mixOpaque(rawFg, Qt.rgba(1.0, 1.0, 1.0, 1.0), 0.80) : mixOpaque(rawFg, Qt.rgba(0.043, 0.043, 0.063, 1.0), 0.65))
         : rawFg
-    readonly property color accent: "#9d9464"
+    readonly property color accent: "#dc455b"
 
     readonly property color barGlassBg: Qt.rgba(bg.r, bg.g, bg.b, isDark ? 0.34 : 0.26)
     readonly property color barGlassFrost: isDark ? Qt.rgba(fg.r, fg.g, fg.b, 0.035) : Qt.rgba(1.0, 1.0, 1.0, 0.10)
