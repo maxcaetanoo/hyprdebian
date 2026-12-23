@@ -321,6 +321,9 @@ Cada um dos três diretórios centrais (`@[quickshell]`, `@[hypr]`, `@[bin]`) po
    - É terminantemente proibido criar commits monolíticos aglomerando múltiplos recursos ou arquivos não correlatos. Cada commit deve representar uma única unidade lógica e independente de trabalho.
 6. **Regra 10.6 - Recarga Obrigatória do Hyprland e Quickshell ao Efetuar Commits**:
    - Sempre que efetuar commits no ecossistema (`@[quickshell]`, `@[hypr]` ou `@[bin]`), recarregar obrigatoriamente o Hyprland e reiniciar o Quickshell juntos via `qs-session reload` (eliminando instâncias duplicadas/órfãs e preservando integralmente o `qs-timer`) e validar que ambos subiram limpos sem erros.
+7. **Regra 10.7 - Push Obrigatório Pós-Commit e Alerta de Merge / Conflitos**:
+   - Sempre que efetuar commits após autorização do usuário (Regra 10.1), executar obrigatoriamente o `git push` para o remoto configurado — sincronizando também o monorepo unificado (`~/Projects/hyprdebian` ➔ `git@github.com:maxcaetanoo/hyprdebian.git`) quando as alterações pertencerem a `@[quickshell]`, `@[hypr]` ou `@[bin]`.
+   - Caso o `push` ou a integração exija **merge**, `pull`/rebase por histórico divergente no remoto, resolução de conflitos ou merge entre branches com pendências, **nunca** sobrescrever histórico com `--force`: parar e **alertar imediatamente o usuário** explicando exatamente o que precisa ser mesclado/resolvido.
 
 ---
 
