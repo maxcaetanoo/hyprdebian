@@ -27,6 +27,8 @@ Scope {
     property string pendingSubmenuMode: "main"
     property bool isAppPickerOpen: false
     property bool isHubDragging: false
+    property bool isHubCacheLoaded: false
+    property bool isQuickAppsLoaded: false
     property real dragStartCenterX: 0
     property real dragStartCenterY: 0
     property real savedHubNx: 0.96
@@ -39,6 +41,10 @@ Scope {
     property int hoveredCircleIndex: -1
     property var quickApps: []
 
+    readonly property bool isHubReady: gameBarScope.isHubCacheLoaded
+        && gameBarScope.isQuickAppsLoaded
+        && WidgetManager.isReady
+        && Theme.isBarPrefsLoaded
     readonly property bool isRingActive: gameBarScope.isQuickAccessExpanded
         || gameBarScope.isClosingRing
         || gameBarScope.isAppPickerOpen
@@ -773,6 +779,9 @@ Scope {
                 } catch (e) {}
             }
         }
+        onExited: {
+            gameBarScope.isHubCacheLoaded = true;
+        }
     }
 
     Process {
@@ -790,6 +799,9 @@ Scope {
                     }
                 } catch (e) {}
             }
+        }
+        onExited: {
+            gameBarScope.isQuickAppsLoaded = true;
         }
     }
 
@@ -1119,7 +1131,13 @@ Scope {
 
                 readonly property real expandPad: gameBarScope.ringRadius + (gameBarScope.optionSize / 2) + 16
                 readonly property real bottomTooltipReserve: 38
-                readonly property var bounds: gameBarScope.computeCenterBounds(quickAccessWin.width, quickAccessWin.height)
+                readonly property real effectiveWinW: (quickAccessWin.width > 0)
+                    ? quickAccessWin.width
+                    : ((monitorScope.modelData && monitorScope.modelData.width > 0) ? monitorScope.modelData.width : WidgetManager.screenWidth)
+                readonly property real effectiveWinH: (quickAccessWin.height > 0)
+                    ? quickAccessWin.height
+                    : ((monitorScope.modelData && monitorScope.modelData.height > 0) ? monitorScope.modelData.height : WidgetManager.screenHeight)
+                readonly property var bounds: gameBarScope.computeCenterBounds(quickAccessWin.effectiveWinW, quickAccessWin.effectiveWinH)
                 readonly property var collapsedCenter: gameBarScope.resolveBarClearance(
                     bounds.cx,
                     bounds.cy,
@@ -1164,7 +1182,7 @@ Scope {
                     ? WlrKeyboardFocus.Exclusive
                     : WlrKeyboardFocus.None
 
-                visible: monitorScope.isPrimaryFocusHost && !WidgetManager.isScreenLocked
+                visible: gameBarScope.isHubReady && monitorScope.isPrimaryFocusHost && !WidgetManager.isScreenLocked
 
                 mask: Region {
                     Region {
@@ -1222,20 +1240,28 @@ Scope {
                     property real animCenterX: gameBarScope.isQuickAccessExpanded ? quickAccessWin.expandedCenter.x : quickAccessWin.collapsedCenter.x
                     property real animCenterY: gameBarScope.isQuickAccessExpanded ? quickAccessWin.expandedCenter.y : quickAccessWin.collapsedCenter.y
 
-                    Connections {
-                        target: quickAccessWin
-                        function onWidthChanged() {
-                            if (quickAccessWin.width > 0 && !hubScene.hasInitializedGeo) {
-                                Qt.callLater(() => { hubScene.hasInitializedGeo = true; });
-                            }
+                    function syncGeoInitialization(): void {
+                        if (!quickAccessWin.visible) {
+                            hubScene.hasInitializedGeo = false;
+                            return;
+                        }
+                        if (quickAccessWin.width > 0 && quickAccessWin.height > 0 && !hubScene.hasInitializedGeo) {
+                            Qt.callLater(() => {
+                                if (quickAccessWin.visible && quickAccessWin.width > 0 && quickAccessWin.height > 0) {
+                                    hubScene.hasInitializedGeo = true;
+                                }
+                            });
                         }
                     }
 
-                    Component.onCompleted: {
-                        if (quickAccessWin.width > 0 && quickAccessWin.height > 0) {
-                            Qt.callLater(() => { hubScene.hasInitializedGeo = true; });
-                        }
+                    Connections {
+                        target: quickAccessWin
+                        function onVisibleChanged() { hubScene.syncGeoInitialization(); }
+                        function onWidthChanged() { hubScene.syncGeoInitialization(); }
+                        function onHeightChanged() { hubScene.syncGeoInitialization(); }
                     }
+
+                    Component.onCompleted: hubScene.syncGeoInitialization()
 
                     Behavior on animCenterX {
                         enabled: hubScene.hasInitializedGeo && !gameBarScope.isHubDragging
