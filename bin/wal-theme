@@ -1,0 +1,1029 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# wal-theme: Gerenciador Inteligente de Temas Pywal
+# Suporte a Pareamento Claro/Escuro Dinâmico (Inversão BG <-> FG para mesmo tema)
+# Visualização com Círculos da Nerd Font & Tema Atual no Topo
+# ==============================================================================
+
+set -e
+
+CACHE_DIR="${HOME}/.cache/wal"
+QS_CACHE_DIR="${HOME}/.cache/quickshell"
+MODE_FILE="${CACHE_DIR}/current_mode"
+ACTIVE_FILE="${CACHE_DIR}/active_theme_name"
+QS_THEME_FILE="${QS_CACHE_DIR}/theme"
+QS_MODE_FILE="${QS_CACHE_DIR}/mode"
+QS_WALLPAPER_FILE="${QS_CACHE_DIR}/current_wallpaper"
+DEFAULT_DARK_THEME="base16-nord"
+DEFAULT_LIGHT_THEME="tokyonight-day"
+
+mkdir -p "$CACHE_DIR" "$QS_CACHE_DIR" "${HOME}/.config/wal/templates"
+
+# Auto-provisionamento dos templates do Pywal a partir de ~/.config/quickshell/assets/wal
+if [[ -d "${HOME}/.config/quickshell/assets/wal" ]]; then
+    for tpl_f in kdeglobals colors-hyprland.lua; do
+        if [[ -f "${HOME}/.config/quickshell/assets/wal/${tpl_f}" ]] && [[ ! -f "${HOME}/.config/wal/templates/${tpl_f}" ]]; then
+            cp -f "${HOME}/.config/quickshell/assets/wal/${tpl_f}" "${HOME}/.config/wal/templates/${tpl_f}"
+        fi
+    done
+fi
+
+# Função em Python para resolver ou criar o par Claro/Escuro do tema atual
+resolve_counterpart() {
+    local theme="$1"
+    local target_mode="$2"
+
+    python3 -c "
+import pywal, os, json, sys
+
+theme_name = '$theme'
+target_mode = '$target_mode'
+target_light = (target_mode == 'light')
+
+if theme_name == 'wallpaper':
+    print('wallpaper')
+    sys.exit(0)
+
+KNOWN_PAIRS = {
+    'tokyonight': 'tokyonight-day',
+    'tokyonight-day': 'tokyonight',
+    'catppuccin-mocha': 'catppuccin-latte',
+    'catppuccin-latte': 'catppuccin-mocha',
+    'rose-pine': 'rose-pine-dawn',
+    'rose-pine-dawn': 'rose-pine',
+}
+
+def hex_to_rgb(h):
+    h = h.lstrip('#')
+    return tuple(int(h[i:i+2], 16) for i in (0, 2, 4))
+
+def rgb_to_hex(r, g, b):
+    return f'#{int(round(r)):02X}{int(round(g)):02X}{int(round(b)):02X}'
+
+def luminance(r, g, b):
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+def adjust_for_light_bg(hex_str):
+    try:
+        r, g, b = hex_to_rgb(hex_str)
+        lum = luminance(r, g, b)
+        if lum > 170:
+            factor = 150.0 / lum
+            r = min(255, max(0, r * factor))
+            g = min(255, max(0, g * factor))
+            b = min(255, max(0, b * factor))
+        return rgb_to_hex(r, g, b)
+    except Exception:
+        return hex_str
+
+def theme_exists(name, is_light):
+    bri = 'light' if is_light else 'dark'
+    t_name = f'{name}.json'
+    user_f = os.path.join(pywal.theme.CONF_DIR, 'colorschemes', bri, t_name)
+    mod_f = os.path.join(pywal.theme.MODULE_DIR, 'colorschemes', bri, t_name)
+    return os.path.isfile(user_f) or os.path.isfile(mod_f)
+
+# 1. Par conhecido explicitamente
+if theme_name in KNOWN_PAIRS:
+    cand = KNOWN_PAIRS[theme_name]
+    if theme_exists(cand, target_light):
+        print(cand)
+        sys.exit(0)
+
+# 2. Variação com sufixo
+if target_light:
+    for suffix in ['-light', '-day', '-dawn', '-latte']:
+        cand = theme_name.replace('-dark', '') + suffix
+        if theme_exists(cand, True):
+            print(cand)
+            sys.exit(0)
+else:
+    for suffix in ['', '-dark', '-night', '-mocha']:
+        cand = theme_name.replace('-light', '').replace('-day', '') + suffix
+        if theme_exists(cand, False):
+            print(cand)
+            sys.exit(0)
+
+# 3. Mesmo nome existente nativamente no modo de destino
+if theme_exists(theme_name, target_light):
+    print(theme_name)
+    sys.exit(0)
+
+# 4. Inversão inteligente de BG e FG do mesmo tema
+src_light = not target_light
+try:
+    src_data = pywal.theme.file(theme_name, light=src_light)
+    sp = src_data['special']
+    cl = src_data['colors']
+
+    new_bg = sp['foreground']
+    new_fg = sp['background']
+
+    new_colors = {
+        'color0': new_bg,
+        'color7': new_fg,
+        'color8': '#768390' if target_light else '#4b5563',
+        'color15': cl.get('color8', new_fg),
+    }
+
+    for i in range(1, 7):
+        c = cl.get(f'color{i}', '#888888')
+        if target_light:
+            c = adjust_for_light_bg(c)
+        new_colors[f'color{i}'] = c
+        new_colors[f'color{i+8}'] = c
+
+    inv_theme = {
+        'special': {
+            'background': new_bg,
+            'foreground': new_fg,
+            'cursor': new_fg,
+        },
+        'colors': new_colors
+    }
+
+    bri = 'light' if target_light else 'dark'
+    out_dir = os.path.join(pywal.theme.CONF_DIR, 'colorschemes', bri)
+    os.makedirs(out_dir, exist_ok=True)
+    with open(os.path.join(out_dir, f'{theme_name}.json'), 'w') as f:
+        json.dump(inv_theme, f, indent=2)
+
+    print(theme_name)
+except Exception:
+    # Fallback
+    print(theme_name)
+"
+}
+
+# Função em Python para listar temas com círculos Nerd Font e tema atual no topo
+list_themes() {
+    python3 -c "
+import pywal, os, sys
+
+try:
+    sys.stdout.reconfigure(line_buffering=True)
+except Exception:
+    pass
+
+circle = '\uF111'
+def hex_to_ansi(hex_str):
+    try:
+        h = hex_str.lstrip('#')
+        r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+        return f'\033[38;2;{r};{g};{b}m{circle}\033[0m'
+    except Exception:
+        return circle
+
+active_name = ''
+active_file = os.path.expanduser('~/.cache/quickshell/theme')
+if not os.path.exists(active_file):
+    active_file = os.path.expanduser('~/.cache/wal/active_theme_name')
+if os.path.exists(active_file):
+    with open(active_file) as f:
+        active_name = f.read().strip()
+
+mode_file = os.path.expanduser('~/.cache/quickshell/mode')
+if not os.path.exists(mode_file):
+    mode_file = os.path.expanduser('~/.cache/wal/current_mode')
+active_mode = 'dark'
+if os.path.exists(mode_file):
+    with open(mode_file) as f:
+        active_mode = f.read().strip()
+
+def get_all_theme_names(is_light):
+    bri = 'light' if is_light else 'dark'
+    names = set()
+    mod_dir = os.path.join(pywal.theme.MODULE_DIR, 'colorschemes', bri)
+    if os.path.isdir(mod_dir):
+        for f in os.scandir(mod_dir):
+            if f.name.endswith('.json'):
+                names.add(f.name[:-5])
+    user_dir = os.path.join(pywal.theme.CONF_DIR, 'colorschemes', bri)
+    if os.path.isdir(user_dir):
+        for f in os.scandir(user_dir):
+            if f.name.endswith('.json'):
+                names.add(f.name[:-5])
+    return sorted(list(names))
+
+dark_themes = get_all_theme_names(False)
+light_themes = get_all_theme_names(True)
+
+curated_dark = ['base16-nord', 'tokyonight', 'catppuccin-mocha', 'rose-pine', 'dracula', 'base16-gruvbox-dark-medium', 'base16-onedark', 'base16-monokai']
+curated_light = ['tokyonight-day', 'catppuccin-latte', 'rose-pine-dawn', 'base16-solarized', 'base16-github', 'base16-one']
+
+def format_theme(name, is_light, is_current=False):
+    if name == 'wallpaper':
+        colors = []
+        if is_current:
+            c_file = os.path.expanduser('~/.cache/wal/colors.json')
+            if os.path.exists(c_file):
+                try:
+                    with open(c_file) as f:
+                        data = json.load(f)
+                        sp = data.get('special', {})
+                        cl = data.get('colors', {})
+                        colors = [sp.get('background', '#000000'), sp.get('foreground', '#ffffff')] + [cl.get(f'color{i}', '#888888') for i in range(1, 7)]
+                except Exception:
+                    pass
+        if not colors:
+            c_file = os.path.expanduser('~/.cache/quickshell/wallpaper_colors.json')
+            if not os.path.exists(c_file):
+                c_file = os.path.expanduser('~/.cache/wal/colors.json')
+            if os.path.exists(c_file):
+                try:
+                    with open(c_file) as f:
+                        data = json.load(f)
+                        sp = data.get('special', {})
+                        cl = data.get('colors', {})
+                        colors = [sp.get('background', '#000000'), sp.get('foreground', '#ffffff')] + [cl.get(f'color{i}', '#888888') for i in range(1, 7)]
+                except Exception:
+                    pass
+        if not colors:
+            colors = ['#1a1b26', '#c0caf5', '#f7768e', '#9ece6a', '#e0af68', '#7aa2f7', '#bb9af7', '#7dcfff']
+        circles = ' '.join(hex_to_ansi(c) for c in colors)
+        tag = '[LIGHT]' if is_light else '[DARK] '
+        if is_current:
+            return f'⭐ [ATUAL] {tag} {name:<26} {circles}'
+        icon = '☀️' if is_light else '🌙'
+        return f'{icon} {tag} {name:<26} {circles}'
+
+    try:
+        data = pywal.theme.file(name, light=is_light)
+        sp = data.get('special', {})
+        cl = data.get('colors', {})
+        colors = [sp.get('background', '#000000'), sp.get('foreground', '#ffffff')] + [cl.get(f'color{i}', '#888888') for i in range(1, 7)]
+        circles = ' '.join(hex_to_ansi(c) for c in colors)
+    except Exception:
+        circles = ''
+    tag = '[LIGHT]' if is_light else '[DARK] '
+    if is_current:
+        return f'⭐ [ATUAL] {tag} {name:<26} {circles}'
+    icon = '☀️' if is_light else '🌙'
+    return f'{icon} {tag} {name:<26} {circles}'
+
+def safe_print(s):
+    try:
+        print(s)
+    except BrokenPipeError:
+        devnull = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(devnull, sys.stdout.fileno())
+        sys.exit(0)
+
+# 1. Exibir o tema ativo no topo absoluto da lista
+if active_name:
+    is_l = (active_mode == 'light')
+    safe_print(format_theme(active_name, is_l, is_current=True))
+
+# 2. Tema do Papel de Parede (Wallpaper) em destaque se não for o ativo
+if active_name != 'wallpaper':
+    safe_print(format_theme('wallpaper', active_mode == 'light', is_current=False))
+
+# 3. Temas Populares Curados
+for name in curated_dark:
+    if name != active_name and name in dark_themes:
+        safe_print(format_theme(name, False))
+for name in curated_light:
+    if name != active_name and name in light_themes:
+        safe_print(format_theme(name, True))
+
+# 3. Todos os temas restantes
+for name in dark_themes:
+    if name != active_name and name not in curated_dark:
+        safe_print(format_theme(name, False))
+for name in light_themes:
+    if name != active_name and name not in curated_light:
+        safe_print(format_theme(name, True))
+"
+}
+
+# Função em Python para gerar o tema macOS Sonoma / Big Sur (Golden Gate) Finder (WhiteSur Kvantum SVG + kvconfig) com a paleta Pywal 60-30-10
+sync_dolphin_macos_theme() {
+    python3 -c "
+import json, os, re
+
+home = os.path.expanduser('~')
+colors_file = os.path.join(home, '.cache/wal/colors.json')
+mode_file = os.path.join(home, '.cache/quickshell/mode')
+accent_file = os.path.join(home, '.cache/quickshell/accent')
+
+mode = 'dark'
+if os.path.isfile(mode_file):
+    with open(mode_file) as f:
+        m = f.read().strip().lower()
+        if m in ('dark', 'light'):
+            mode = m
+
+accent_key = 'color4'
+if os.path.isfile(accent_file):
+    with open(accent_file) as f:
+        ak = f.read().strip()
+        if ak:
+            accent_key = ak
+
+bg = '#1e222a' if mode == 'dark' else '#f5f6f8'
+fg = '#eceff4' if mode == 'dark' else '#1f2328'
+c0 = '#252a34' if mode == 'dark' else '#e8eaee'
+c7 = '#d8dee9' if mode == 'dark' else '#4c566a'
+c8 = '#4c566a' if mode == 'dark' else '#8c959f'
+accent = '#5e81ac'
+
+if os.path.isfile(colors_file):
+    try:
+        with open(colors_file) as f:
+            data = json.load(f)
+        sp = data.get('special', {})
+        cl = data.get('colors', {})
+        bg = sp.get('background', bg)
+        fg = sp.get('foreground', fg)
+        c0 = cl.get('color0', c0)
+        c7 = cl.get('color7', c7)
+        c8 = cl.get('color8', c8)
+        accent = cl.get(accent_key, cl.get('color4', accent))
+    except Exception:
+        pass
+
+def hex_to_rgb(h):
+    h = h.lstrip('#')
+    if len(h) != 6:
+        return (128, 128, 128)
+    return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
+
+def rgb_to_hex(r, g, b):
+    return f'#{max(0, min(255, int(round(r)))):02x}{max(0, min(255, int(round(g)))):02x}{max(0, min(255, int(round(b)))):02x}'
+
+def blend(h1, h2, t):
+    r1, g1, b1 = hex_to_rgb(h1)
+    r2, g2, b2 = hex_to_rgb(h2)
+    return rgb_to_hex(r1 + (r2 - r1) * t, g1 + (g2 - g1) * t, b1 + (b2 - b1) * t)
+
+def lum(h):
+    r, g, b = hex_to_rgb(h)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+is_light = (mode == 'light')
+
+# Superfícies 60-30-10 inspiradas no macOS Sonoma / Big Sur (Golden Gate) Finder
+base_col = bg
+alt_base_col = blend(bg, fg, 0.03)
+sidebar_col = blend(bg, fg, 0.065 if not is_light else 0.055)
+win_col = blend(bg, fg, 0.045 if not is_light else 0.035)
+inact_win_col = blend(bg, fg, 0.03 if not is_light else 0.02)
+toolbar_col = blend(bg, fg, 0.045 if not is_light else 0.035)
+btn_col = blend(bg, fg, 0.11 if not is_light else 0.075)
+btn_hover_col = blend(bg, fg, 0.16 if not is_light else 0.12)
+border_col = blend(bg, fg, 0.15 if not is_light else 0.14)
+muted_txt = blend(fg, bg, 0.35)
+disabled_txt = blend(fg, bg, 0.55)
+accent_dark = blend(accent, '#000000', 0.16)
+accent_light = blend(accent, '#ffffff', 0.20)
+sel_accent = blend(accent, '#000000', 0.22) if lum(accent) > 185 else accent
+sel_accent_dark = blend(sel_accent, '#000000', 0.14)
+hi_txt = '#ffffff'
+
+tpl_name = 'WhiteSur' if is_light else 'WhiteSurDark'
+tpl_dir = os.path.join(home, '.local/share/Kvantum', tpl_name)
+asset_tpl_dir = os.path.join(home, '.config/quickshell/assets/kvantum', tpl_name)
+if not os.path.isfile(os.path.join(tpl_dir, f'{tpl_name}.kvconfig')) and os.path.isdir(asset_tpl_dir):
+    import shutil
+    os.makedirs(tpl_dir, exist_ok=True)
+    for fn in os.listdir(asset_tpl_dir):
+        shutil.copy2(os.path.join(asset_tpl_dir, fn), os.path.join(tpl_dir, fn))
+out_dir = os.path.join(home, '.config/Kvantum/KvMacFinderPywal')
+os.makedirs(out_dir, exist_ok=True)
+
+with open(os.path.join(home, '.config/Kvantum/kvantum.kvconfig'), 'w') as f:
+    f.write('[General]\ntheme=KvMacFinderPywal\n')
+
+# 1. Transformar SVG WhiteSur (macOS Big Sur / Sonoma) preservando pílulas arredondadas de 10px
+svg_src = os.path.join(tpl_dir, f'{tpl_name}.svg')
+svg_dst = os.path.join(out_dir, 'KvMacFinderPywal.svg')
+if os.path.isfile(svg_src):
+    with open(svg_src) as f:
+        svg_text = f.read()
+
+    if not is_light:
+        direct_map = {
+            '#1a1a1a': base_col,
+            '#1e1e1e': base_col,
+            '#202020': base_col,
+            '#242424': win_col,
+            '#252525': win_col,
+            '#262626': blend(bg, fg, 0.04),
+            '#282828': blend(bg, fg, 0.05),
+            '#2d2d2d': toolbar_col,
+            '#31363b': sidebar_col,
+            '#323232': sidebar_col,
+            '#333333': sidebar_col,
+            '#343031': sidebar_col,
+            '#353535': sidebar_col,
+            '#363636': toolbar_col,
+            '#383838': btn_col,
+            '#383a42': btn_col,
+            '#393939': btn_col,
+            '#3e3e3e': btn_col,
+            '#464646': btn_col,
+            '#505050': btn_hover_col,
+            '#656565': btn_col,
+            '#696969': btn_hover_col,
+            '#737373': btn_hover_col,
+        }
+    else:
+        direct_map = {
+            '#f5f5f5': win_col,
+            '#f6f6f6': base_col,
+            '#f2f2f2': toolbar_col,
+            '#f0f0f0': sidebar_col,
+            '#eeeeee': btn_col,
+            '#ececec': btn_col,
+            '#e6e6e6': btn_hover_col,
+            '#d2d2d2': border_col,
+            '#d1d1d1': border_col,
+            '#cbcbcb': border_col,
+            '#c8c8c8': border_col,
+        }
+
+    def map_svg_hex(m):
+        h = m.group(0).lower()
+        # Preserva #ffffff e #000000 usados nas camadas translúcidas (opacity:0.08..0.20) do WhiteSur
+        if h in ('#ffffff', '#000000', '#f35059', '#31e84c', '#17cf33', '#f8c636', '#dea708', '#b74aff'):
+            return h
+        if h in direct_map:
+            return direct_map[h]
+        r, g, b = hex_to_rgb(h)
+        # Tons azuis nativos do WhiteSur -> mapeados para o Accent 10% do Pywal
+        if b > r + 18 and b >= g:
+            orig_l = lum(h) / 255.0
+            if orig_l > 0.62:
+                return accent_light
+            elif orig_l < 0.35:
+                return accent_dark
+            return accent
+        return h
+
+    svg_out = re.sub(r'#[0-9a-fA-F]{6}\b', map_svg_hex, svg_text)
+
+    # Aplica a cor Accent 10% do Pywal nas pílulas arredondadas de seleção do Finder (itemview-pressed / itemview-toggled)
+    pill_opacity = '0.95' if is_light else '0.90'
+    def colorize_itemview_selection(match):
+        tag = match.group(0)
+        tag = re.sub(r'fill:#[0-9a-fA-F]{6}', f'fill:{sel_accent}', tag)
+        tag = re.sub(r'opacity:0\.[0-9]+', f'opacity:{pill_opacity}', tag)
+        return tag
+
+    svg_out = re.sub(r'<[^>]*id=\"(?:itemview|buttons)-(?:pressed|toggled)[^\"]*\"[^>]*>', colorize_itemview_selection, svg_out)
+
+    with open(svg_dst, 'w') as f:
+        f.write(svg_out)
+
+# 2. Transformar kvconfig do WhiteSur para macOS Sonoma / Big Sur Finder
+kv_src = os.path.join(tpl_dir, f'{tpl_name}.kvconfig')
+kv_dst = os.path.join(out_dir, 'KvMacFinderPywal.kvconfig')
+if os.path.isfile(kv_src):
+    with open(kv_src) as f:
+        kv_lines = f.readlines()
+
+    overrides_general = {
+        'translucent_windows': 'false',
+        'blurring': 'false',
+        'popup_blurring': 'false',
+        'group_toolbar_buttons': 'false',
+        'merge_menubar_with_toolbar': 'true',
+        'remove_extra_frames': 'true',
+        'transient_scrollbar': 'true',
+        'scroll_arrows': 'false',
+        'scroll_width': '10',
+        'toolbar_icon_size': '22',
+        'small_icon_size': '16',
+        'large_icon_size': '32',
+        'button_icon_size': '16',
+        'toolbar_interior_spacing': '4',
+        'layout_spacing': '4',
+        'layout_margin': '6',
+        'tree_branch_line': 'false',
+        'respect_DE': 'true',
+        'animate_states': 'true',
+        'click_behavior': '0',
+    }
+    overrides_colors = {
+        'window.color': win_col,
+        'inactive.window.color': inact_win_col,
+        'base.color': base_col,
+        'inactive.base.color': base_col,
+        'alt.base.color': alt_base_col,
+        'inactive.alt.base.color': alt_base_col,
+        'button.color': btn_col,
+        'light.color': border_col,
+        'mid.light.color': btn_hover_col,
+        'dark.color': blend(bg, '#000000', 0.22),
+        'mid.color': border_col,
+        'highlight.color': sel_accent,
+        'inactive.highlight.color': sel_accent_dark,
+        'tooltip.base.color': sidebar_col,
+        'text.color': fg,
+        'inactive.text.color': muted_txt,
+        'window.text.color': fg,
+        'inactive.window.text.color': muted_txt,
+        'button.text.color': fg,
+        'disabled.text.color': disabled_txt,
+        'tooltip.text.color': fg,
+        'highlight.text.color': hi_txt,
+        'inactive.highlight.text.color': hi_txt,
+        'link.color': accent,
+        'link.visited.color': accent_light,
+    }
+    overrides_hacks = {
+        'transparent_dolphin_view': 'false',
+        'transparent_pcmanfm_sidepane': 'false',
+        'transparent_pcmanfm_view': 'false',
+        'blur_translucent': 'false',
+        'single_top_toolbar': 'true',
+        'respect_darkness': 'false' if is_light else 'true',
+    }
+
+    sec = ''
+    sec_keys = set()
+    out_lines = []
+
+    fg_toggle_secs = ('ToolbarButton', 'Tab', 'RadioButton', 'CheckBox', 'ToolboxTab', 'GroupBox', 'HeaderSection', 'ComboBox', 'ToolbarComboBox', 'LineEdit', 'IndicatorSpinBox')
+    hi_toggle_secs = ('PanelButtonCommand', 'PanelButtonTool', 'ItemView', 'Progressbar')
+
+    def flush_section_defaults(sec_name, seen, out):
+        if sec_name in hi_toggle_secs:
+            for req_k in ('text.press.color', 'text.press.inactive.color', 'text.toggle.color', 'text.toggle.inactive.color', 'highlight.text.color', 'inactive.highlight.text.color'):
+                if req_k not in seen:
+                    out.append(f'{req_k}={hi_txt}\n')
+        elif sec_name in fg_toggle_secs:
+            for req_k, req_v in (('text.press.color', fg), ('text.press.inactive.color', muted_txt), ('text.toggle.color', fg), ('text.toggle.inactive.color', muted_txt)):
+                if req_k not in seen:
+                    out.append(f'{req_k}={req_v}\n')
+        elif sec_name == 'MenuItem':
+            for req_k in ('text.focus.color', 'text.focus.inactive.color', 'highlight.text.color'):
+                if req_k not in seen:
+                    out.append(f'{req_k}={hi_txt}\n')
+
+    for line in kv_lines:
+        s = line.strip()
+        if s.startswith('[') and s.endswith(']'):
+            flush_section_defaults(sec, sec_keys, out_lines)
+            sec = s[1:-1]
+            sec_keys = set()
+            out_lines.append(line)
+            continue
+        if '=' in s and not s.startswith('#'):
+            k, v = s.split('=', 1)
+            k = k.strip()
+            sec_keys.add(k)
+            if sec == '%General' and k in overrides_general:
+                out_lines.append(f'{k}={overrides_general[k]}\n')
+                continue
+            if sec == 'GeneralColors' and k in overrides_colors:
+                out_lines.append(f'{k}={overrides_colors[k]}\n')
+                continue
+            if sec == 'Hacks' and k in overrides_hacks:
+                out_lines.append(f'{k}={overrides_hacks[k]}\n')
+                continue
+            if k in ('text.normal.color', 'text.focus.color', 'text.focus.inactive.color'):
+                if sec in ('MenuItem',):
+                    out_lines.append(f'{k}={fg if k == \"text.normal.color\" else hi_txt}\n')
+                    continue
+                out_lines.append(f'{k}={muted_txt if k == \"text.focus.inactive.color\" else fg}\n')
+                continue
+            if k in ('text.normal.inactive.color',):
+                out_lines.append(f'{k}={muted_txt}\n')
+                continue
+            if k in ('text.press.color', 'text.press.inactive.color', 'text.toggle.color', 'text.toggle.inactive.color'):
+                if sec in hi_toggle_secs:
+                    out_lines.append(f'{k}={hi_txt}\n')
+                    continue
+                if sec in fg_toggle_secs:
+                    out_lines.append(f'{k}={muted_txt if \"inactive\" in k else fg}\n')
+                    continue
+            if k in ('highlight.text.color', 'inactive.highlight.text.color') and sec in hi_toggle_secs + ('MenuItem',):
+                out_lines.append(f'{k}={hi_txt}\n')
+                continue
+            if k == 'text.shadow':
+                out_lines.append('text.shadow=false\n')
+                continue
+        out_lines.append(line)
+    flush_section_defaults(sec, sec_keys, out_lines)
+
+    with open(kv_dst, 'w') as f:
+        f.writelines(out_lines)
+
+# 3. Sincronizar kdeglobals com as cores 60-30-10 e o Accent 10% ativo para atualização em tempo real no Dolphin
+kdeg_file = os.path.join(home, '.cache/wal/kdeglobals')
+if os.path.isfile(kdeg_file):
+    try:
+        with open(kdeg_file) as f:
+            kdeg_text = f.read()
+        def to_rgb_str(h):
+            r, g, b = hex_to_rgb(h)
+            return f'{r},{g},{b}'
+        acc_rgb = to_rgb_str(accent)
+        sel_acc_rgb = to_rgb_str(sel_accent)
+        hi_txt_rgb = to_rgb_str(hi_txt)
+        bg_rgb = to_rgb_str(base_col)
+        win_rgb = to_rgb_str(win_col)
+        fg_rgb = to_rgb_str(fg)
+        kdeg_lines = []
+        cur_sec = ''
+        for line in kdeg_text.splitlines(True):
+            st = line.strip()
+            if st.startswith('[') and st.endswith(']'):
+                cur_sec = st[1:-1]
+                kdeg_lines.append(line)
+                continue
+            if '=' in st and not st.startswith('#'):
+                k, _ = st.split('=', 1)
+                k = k.strip()
+                if cur_sec in ('ColorEffects:Inactive', 'ColorEffects:Disabled') and k == 'ChangeSelectionColor':
+                    kdeg_lines.append('ChangeSelectionColor=false\n')
+                    continue
+                if cur_sec == 'Colors:Selection':
+                    if k in ('BackgroundNormal', 'BackgroundAlternate', 'DecorationFocus', 'ForegroundLink'):
+                        kdeg_lines.append(f'{k}={sel_acc_rgb}\n')
+                        continue
+                    if k in ('ForegroundNormal', 'ForegroundActive', 'ForegroundInactive'):
+                        kdeg_lines.append(f'{k}={hi_txt_rgb}\n')
+                        continue
+                elif cur_sec in ('Colors:View', 'Colors:Window', 'Colors:Button', 'Colors:Tooltip', 'Colors:Complementary'):
+                    if k in ('DecorationFocus', 'ForegroundActive', 'ForegroundLink'):
+                        kdeg_lines.append(f'{k}={acc_rgb}\n')
+                        continue
+                    if cur_sec == 'Colors:View' and k in ('BackgroundNormal', 'BackgroundAlternate'):
+                        kdeg_lines.append(f'{k}={bg_rgb}\n')
+                        continue
+                    if cur_sec == 'Colors:Window' and k in ('BackgroundNormal', 'BackgroundAlternate'):
+                        kdeg_lines.append(f'{k}={win_rgb}\n')
+                        continue
+                    if k == 'ForegroundNormal':
+                        kdeg_lines.append(f'{k}={fg_rgb}\n')
+                        continue
+            kdeg_lines.append(line)
+        with open(kdeg_file, 'w') as f:
+            f.writelines(kdeg_lines)
+    except Exception:
+        pass
+"
+}
+
+# Recarga rápida do Kvantum e do Dolphin ao trocar a cor de destaque (Accent 10%)
+if [[ "$1" == "--refresh-kvantum" ]]; then
+    sync_dolphin_macos_theme
+    if command -v kwriteconfig6 >/dev/null 2>&1; then
+        kwriteconfig6 --file kdeglobals --group KDE --key widgetStyle kvantum 2>/dev/null || true
+        kwriteconfig6 --file kdeglobals --group KDE --key SingleClick false 2>/dev/null || true
+    fi
+    if command -v gdbus >/dev/null 2>&1; then
+        gdbus emit --session --object-path /kdeglobals --signal org.kde.kconfig.notify.ConfigChanged \
+            "{'KDE': @aay [b'widgetStyle'], 'General': @aay [b'ColorScheme'], 'Colors:View': @aay [], 'Colors:Window': @aay [], 'Colors:Button': @aay [], 'Colors:Selection': @aay []}" 2>/dev/null || true
+    fi
+    if command -v dbus-send >/dev/null 2>&1; then
+        dbus-send --type=signal /KGlobalSettings org.kde.KGlobalSettings.notifyChange int32:0 int32:0 2>/dev/null || true
+        dbus-send --type=signal /KGlobalSettings org.kde.KGlobalSettings.notifyChange int32:2 int32:0 2>/dev/null || true
+    fi
+    if command -v busctl >/dev/null 2>&1; then
+        for svc in $(busctl --user list 2>/dev/null | awk '$1 ~ /^org\.kde\.dolphin-/ {print $1}'); do
+            busctl --user call "$svc" /dolphin/Dolphin_1/actions/view_redisplay org.qtproject.Qt.QAction trigger 2>/dev/null || true
+        done
+    fi
+    exit 0
+fi
+
+# Se o usuário pedir para apenas listar os temas
+if [[ "$1" == "list" || "$1" == "--list" ]]; then
+    list_themes
+    exit 0
+fi
+
+CURRENT_MODE="dark"
+if [[ -f "$QS_MODE_FILE" ]]; then
+    CURRENT_MODE=$(cat "$QS_MODE_FILE")
+elif [[ -f "$MODE_FILE" ]]; then
+    CURRENT_MODE=$(cat "$MODE_FILE")
+fi
+
+CURRENT_THEME="$DEFAULT_DARK_THEME"
+if [[ -f "$QS_THEME_FILE" ]]; then
+    CURRENT_THEME=$(cat "$QS_THEME_FILE")
+elif [[ -f "$ACTIVE_FILE" ]]; then
+    CURRENT_THEME=$(cat "$ACTIVE_FILE")
+fi
+
+# Se nenhum parâmetro foi passado, abre o menu interativo
+if [[ $# -eq 0 ]]; then
+    SELECTED=""
+    
+    if [[ -t 0 ]]; then
+        if command -v fzf >/dev/null 2>&1; then
+            SELECTED=$(list_themes | fzf --ansi \
+                                         --prompt="🎨 Tema > " \
+                                         --header="Use as setas/digite para filtrar | Enter para ativar | ESC para cancelar" \
+                                         --height=60% --reverse --border)
+        else
+            echo "🎨 Temas disponíveis (digite o número correspondente):"
+            themes=()
+            while IFS= read -r line; do
+                themes+=("$line")
+            done < <(list_themes)
+            
+            select item in "${themes[@]}" "Cancelar"; do
+                if [[ "$item" == "Cancelar" || -z "$item" ]]; then
+                    echo "Operação cancelada."
+                    exit 0
+                fi
+                SELECTED="$item"
+                break
+            done
+        fi
+    elif command -v fuzzel >/dev/null 2>&1 && [[ -n "$WAYLAND_DISPLAY" ]]; then
+        SELECTED=$(list_themes | fuzzel --dmenu -p "🎨 Selecionar Tema: " -l 15 -w 55)
+    else
+        echo "Nenhum terminal interativo detectado. Temas disponíveis:"
+        list_themes
+        exit 0
+    fi
+
+    # Se o usuário cancelou a seleção
+    if [[ -z "$SELECTED" ]]; then
+        echo "Nenhum tema selecionado."
+        exit 0
+    fi
+
+    # Extrai o modo e o nome do tema
+    if [[ "$SELECTED" =~ \[(LIGHT|DARK)\][[:space:]]+([a-zA-Z0-9_\-]+) ]]; then
+        TARGET_MODE="${BASH_REMATCH[1],,}"
+        TARGET_INPUT="${BASH_REMATCH[2]}"
+    else
+        TARGET_MODE="dark"
+        TARGET_INPUT="$SELECTED"
+    fi
+else
+    TARGET_MODE="$1"
+    TARGET_INPUT="$2"
+fi
+
+# Tratamento inteligente de TOGGLE e mudança de modo para o tema atual
+if [[ "$TARGET_MODE" == "toggle" ]]; then
+    if [[ "$CURRENT_MODE" == "dark" ]]; then
+        TARGET_MODE="light"
+    else
+        TARGET_MODE="dark"
+    fi
+    if [[ "$CURRENT_THEME" == "wallpaper" ]]; then
+        TARGET_INPUT="wallpaper"
+    else
+        TARGET_INPUT=$(resolve_counterpart "$CURRENT_THEME" "$TARGET_MODE")
+    fi
+elif [[ -z "$TARGET_INPUT" ]]; then
+    # Se passou apenas 'wal-theme light' ou 'wal-theme dark' sem nome de tema
+    if [[ "$TARGET_MODE" != "$CURRENT_MODE" ]]; then
+        if [[ "$CURRENT_THEME" == "wallpaper" ]]; then
+            TARGET_INPUT="wallpaper"
+        else
+            TARGET_INPUT=$(resolve_counterpart "$CURRENT_THEME" "$TARGET_MODE")
+        fi
+    else
+        TARGET_INPUT="$CURRENT_THEME"
+    fi
+fi
+
+# Define fallback se ainda estiver vazio
+if [[ -z "$TARGET_INPUT" ]]; then
+    if [[ "$TARGET_MODE" == "light" ]]; then
+        TARGET_INPUT="$DEFAULT_LIGHT_THEME"
+    else
+        TARGET_INPUT="$DEFAULT_DARK_THEME"
+    fi
+fi
+
+echo "🎨 Ativando Tema: ${TARGET_INPUT} (${TARGET_MODE^^})"
+
+if [[ "$TARGET_INPUT" == "wallpaper" ]]; then
+    WP_PATH=""
+    if [[ -f "$QS_WALLPAPER_FILE" ]]; then
+        WP_PATH=$(head -n 1 "$QS_WALLPAPER_FILE" | tr -d '\r\n')
+    fi
+    if [[ -z "$WP_PATH" || ! -f "$WP_PATH" ]] && [[ -f "${QS_CACHE_DIR}/last_saved_wallpaper" ]]; then
+        WP_PATH=$(head -n 1 "${QS_CACHE_DIR}/last_saved_wallpaper" | tr -d '\r\n')
+    fi
+    if [[ -z "$WP_PATH" || ! -f "$WP_PATH" ]] && [[ -f "${QS_CACHE_DIR}/wallpaper" ]]; then
+        WP_PATH=$(head -n 1 "${QS_CACHE_DIR}/wallpaper" | tr -d '\r\n')
+    fi
+    if [[ -z "$WP_PATH" || ! -f "$WP_PATH" ]] && [[ -f "${CACHE_DIR}/wal" ]]; then
+        WP_PATH=$(head -n 1 "${CACHE_DIR}/wal" | tr -d '\r\n')
+    fi
+    if [[ -z "$WP_PATH" || ! -f "$WP_PATH" ]]; then
+        WP_PATH=$(find "${QS_CACHE_DIR}/wallpapers/saved" -type f \( -name "*.jpg" -o -name "*.png" -o -name "*.jpeg" -o -name "*.webp" \) 2>/dev/null | head -n 1)
+    fi
+
+    if [[ -n "$WP_PATH" && -f "$WP_PATH" ]]; then
+        if [[ "$TARGET_MODE" == "light" ]]; then
+            wal -l -i "$WP_PATH" -t -s -e --backend colorthief
+        else
+            wal -i "$WP_PATH" -t -s -e --backend colorthief
+        fi
+        echo "wallpaper" > "$ACTIVE_FILE"
+        echo "wallpaper" > "$QS_THEME_FILE"
+        cp -f "${CACHE_DIR}/colors.json" "${QS_CACHE_DIR}/wallpaper_colors.json" 2>/dev/null || true
+    else
+        echo "⚠️ Nenhum papel de parede encontrado para gerar tema." >&2
+        TARGET_INPUT="$DEFAULT_DARK_THEME"
+        wal --theme "$TARGET_INPUT" -t -s -e
+        echo "$TARGET_INPUT" > "$ACTIVE_FILE"
+        echo "$TARGET_INPUT" > "$QS_THEME_FILE"
+    fi
+    echo "$TARGET_MODE" > "$MODE_FILE"
+    echo "$TARGET_MODE" > "$QS_MODE_FILE"
+elif [[ "$TARGET_MODE" == "light" ]]; then
+    if [[ -f "$TARGET_INPUT" ]]; then
+        wal -l -i "$TARGET_INPUT" -t -s -e --backend colorthief
+        echo "$(basename "$TARGET_INPUT")" > "$ACTIVE_FILE"
+        echo "$(basename "$TARGET_INPUT")" > "$QS_THEME_FILE"
+    else
+        wal -l --theme "$TARGET_INPUT" -t -s -e
+        echo "$TARGET_INPUT" > "$ACTIVE_FILE"
+        echo "$TARGET_INPUT" > "$QS_THEME_FILE"
+    fi
+    echo "light" > "$MODE_FILE"
+    echo "light" > "$QS_MODE_FILE"
+else
+    if [[ -f "$TARGET_INPUT" ]]; then
+        wal -i "$TARGET_INPUT" -t -s -e --backend colorthief
+        echo "$(basename "$TARGET_INPUT")" > "$ACTIVE_FILE"
+        echo "$(basename "$TARGET_INPUT")" > "$QS_THEME_FILE"
+    else
+        wal --theme "$TARGET_INPUT" -t -s -e
+        echo "$TARGET_INPUT" > "$ACTIVE_FILE"
+        echo "$TARGET_INPUT" > "$QS_THEME_FILE"
+    fi
+    echo "dark" > "$MODE_FILE"
+    echo "dark" > "$QS_MODE_FILE"
+fi
+
+# 0. PRIORIDADE ABSOLUTA: Hot reload síncrono das cores no Quickshell PRIMEIRO (SEM REINICIAR O PROCESSO)
+# Aguarda o Theme.bg refletir a nova paleta e a animação de cor concluir antes de atualizar os demais apps
+if command -v quickshell >/dev/null 2>&1; then
+    QS_WD="${WAYLAND_DISPLAY:-wayland-1}"
+    EXPECTED_BG=""
+    if [[ -f "${CACHE_DIR}/colors.json" ]]; then
+        EXPECTED_BG=$(grep -o '"background"[[:space:]]*:[[:space:]]*"#[0-9a-fA-F]*"' "${CACHE_DIR}/colors.json" 2>/dev/null | head -n 1 | grep -o '#[0-9a-fA-F]*' | tr '[:upper:]' '[:lower:]' || true)
+    fi
+
+    QS_RELOAD_OK=0
+    for _ in 1 2 3 4; do
+        res=$(WAYLAND_DISPLAY="$QS_WD" quickshell ipc call theme reload 2>&1 || true)
+        if [[ "$res" != *"Not ready"* && "$res" != *"No running"* && "$res" != *"Failed"* && "$res" != *"Error"* ]]; then
+            QS_RELOAD_OK=1
+            break
+        fi
+        sleep 0.10
+    done
+
+    if [[ "$QS_RELOAD_OK" -eq 1 && -n "$EXPECTED_BG" ]]; then
+        for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
+            cur_bg=$(WAYLAND_DISPLAY="$QS_WD" quickshell ipc call theme getBg 2>/dev/null | tr -d '"\r\n ' | tr '[:upper:]' '[:lower:]' || true)
+            if [[ "$cur_bg" == "$EXPECTED_BG" ]]; then
+                break
+            fi
+            sleep 0.05
+        done
+        # Aguarda a conclusão das transições visuais de cor (ColorAnimation ~150-220ms) no Quickshell
+        sleep 0.25
+    fi
+fi
+
+if command -v pywalfox >/dev/null 2>&1; then
+    pywalfox "$TARGET_MODE" 2>/dev/null || true
+    pywalfox update 2>/dev/null || true
+fi
+
+# 1. Definir o tema de ícones e cursores correspondente à família escolhida e ao modo ativo (Dark / Light)
+ICON_FAMILY="slot"
+[[ -f "${QS_CACHE_DIR}/icon_family" ]] && ICON_FAMILY=$(tr -d ' \r\n' < "${QS_CACHE_DIR}/icon_family")
+CURSOR_FAMILY="bibata-modern"
+[[ -f "${QS_CACHE_DIR}/cursor_family" ]] && CURSOR_FAMILY=$(tr -d ' \r\n' < "${QS_CACHE_DIR}/cursor_family")
+
+if [[ "$TARGET_MODE" == "light" ]]; then
+    case "$ICON_FAMILY" in
+        papirus)  ICON_THEME="Papirus-Light" ;;
+        whitesur) ICON_THEME="WhiteSur-light" ;;
+        *)        ICON_THEME="Slot-Light-Icons" ;;
+    esac
+    case "$CURSOR_FAMILY" in
+        macos)           CURSOR_THEME="macOS" ;;
+        bibata-original) CURSOR_THEME="Bibata-Original-Classic" ;;
+        *)               CURSOR_THEME="Bibata-Modern-Classic" ;;
+    esac
+    COLOR_SCHEME_MODE="prefer-light"
+else
+    case "$ICON_FAMILY" in
+        papirus)  ICON_THEME="Papirus-Dark" ;;
+        whitesur) ICON_THEME="WhiteSur-dark" ;;
+        *)        ICON_THEME="Slot-Dark-Icons" ;;
+    esac
+    case "$CURSOR_FAMILY" in
+        macos)           CURSOR_THEME="macOS-White" ;;
+        bibata-original) CURSOR_THEME="Bibata-Original-Ice" ;;
+        *)               CURSOR_THEME="Bibata-Modern-Ice" ;;
+    esac
+    COLOR_SCHEME_MODE="prefer-dark"
+fi
+
+# 2. Atualizar kdeglobals, tema Kvantum macOS Finder e registro oficial de temas para Dolphin / Qt / KF6
+sync_dolphin_macos_theme
+
+mkdir -p "${HOME}/.local/share/color-schemes"
+if [[ -f "${CACHE_DIR}/kdeglobals" ]]; then
+    ln -sf "${CACHE_DIR}/kdeglobals" "${HOME}/.config/kdeglobals"
+    ln -sf "${CACHE_DIR}/kdeglobals" "${HOME}/.local/share/color-schemes/Pywal.colors"
+fi
+
+if command -v kwriteconfig6 >/dev/null 2>&1; then
+    kwriteconfig6 --file kdeglobals --group Icons --key Theme "$ICON_THEME" 2>/dev/null || true
+    kwriteconfig6 --file kdeglobals --group Mouse --key cursorTheme "$CURSOR_THEME" 2>/dev/null || true
+    kwriteconfig6 --file kdeglobals --group Mouse --key cursorSize 24 2>/dev/null || true
+    kwriteconfig6 --file kdeglobals --group KDE --key widgetStyle kvantum 2>/dev/null || true
+    kwriteconfig6 --file kdeglobals --group KDE --key SingleClick false 2>/dev/null || true
+fi
+
+# 3. Atualizar configurações de ícones e cursores para GTK 3, GTK 4 e GNOME / XDG Portal
+mkdir -p "${HOME}/.config/gtk-3.0" "${HOME}/.config/gtk-4.0"
+printf "[Settings]\ngtk-icon-theme-name=%s\ngtk-cursor-theme-name=%s\ngtk-cursor-theme-size=24\ngtk-application-prefer-dark-theme=%s\n" \
+    "$ICON_THEME" "$CURSOR_THEME" "$([ "$TARGET_MODE" == "dark" ] && echo 1 || echo 0)" > "${HOME}/.config/gtk-3.0/settings.ini"
+printf "[Settings]\ngtk-icon-theme-name=%s\ngtk-cursor-theme-name=%s\ngtk-cursor-theme-size=24\ngtk-application-prefer-dark-theme=%s\n" \
+    "$ICON_THEME" "$CURSOR_THEME" "$([ "$TARGET_MODE" == "dark" ] && echo 1 || echo 0)" > "${HOME}/.config/gtk-4.0/settings.ini"
+printf "gtk-icon-theme-name=\"%s\"\ngtk-cursor-theme-name=\"%s\"\ngtk-cursor-theme-size=24\n" \
+    "$ICON_THEME" "$CURSOR_THEME" > "${HOME}/.gtkrc-2.0"
+
+# 3.1 Atualizar o tema de cursor padrão (~/.icons/default/index.theme)
+mkdir -p "${HOME}/.icons/default" "${HOME}/.local/share/icons/default"
+printf "[Icon Theme]\nName=Default\nComment=Default Cursor Theme\nInherits=%s\n" "$CURSOR_THEME" > "${HOME}/.icons/default/index.theme"
+printf "[Icon Theme]\nName=Default\nComment=Default Cursor Theme\nInherits=%s\n" "$CURSOR_THEME" > "${HOME}/.local/share/icons/default/index.theme"
+
+if command -v gsettings >/dev/null 2>&1; then
+    gsettings set org.gnome.desktop.interface icon-theme "$ICON_THEME" 2>/dev/null || true
+    gsettings set org.gnome.desktop.interface cursor-theme "$CURSOR_THEME" 2>/dev/null || true
+    gsettings set org.gnome.desktop.interface cursor-size 24 2>/dev/null || true
+    gsettings set org.gnome.desktop.interface color-scheme "$COLOR_SCHEME_MODE" 2>/dev/null || true
+    gsettings set org.gnome.desktop.interface gtk-theme "$([ "$TARGET_MODE" == "dark" ] && echo "Adwaita-dark" || echo "Adwaita")" 2>/dev/null || true
+fi
+
+# 3.2 Atualizar variáveis de ambiente no systemd/dbus para novas janelas
+if command -v dbus-update-activation-environment >/dev/null 2>&1; then
+    dbus-update-activation-environment --systemd XCURSOR_THEME="$CURSOR_THEME" HYPRCURSOR_THEME="$CURSOR_THEME" XCURSOR_SIZE=24 HYPRCURSOR_SIZE=24 2>/dev/null || true
+fi
+
+# 4. Atualizar o cache de sistema do KDE (sycoca)
+if command -v kbuildsycoca6 >/dev/null 2>&1; then
+    kbuildsycoca6 --noincremental 2>/dev/null || true
+fi
+
+# 5. Notificar aplicações KDE 6 / Qt 6 (Dolphin) via D-Bus para recarregamento a quente
+if command -v gdbus >/dev/null 2>&1; then
+    # Notificação do KConfig para o kdeglobals (KDE Frameworks 6)
+    gdbus emit --session \
+        --object-path /kdeglobals \
+        --signal org.kde.kconfig.notify.ConfigChanged \
+        "{'KDE': @aay [b'widgetStyle'], 'General': @aay [b'ColorScheme'], 'Colors:View': @aay [], 'Colors:Window': @aay [], 'Colors:Button': @aay [], 'Colors:Selection': @aay [], 'Icons': @aay [b'Theme']}" 2>/dev/null || true
+
+    # Notificação do XDG Desktop Portal para Qt 6 / QStyleHints
+    portal_val=$([ "$TARGET_MODE" == "dark" ] && echo 1 || echo 2)
+    gdbus emit --session \
+        --object-path /org/freedesktop/portal/desktop \
+        --signal org.freedesktop.portal.Settings.SettingChanged \
+        "org.freedesktop.appearance" "color-scheme" "<uint32 $portal_val>" 2>/dev/null || true
+fi
+
+# Sinais de compatibilidade D-Bus (KGlobalSettings / KIconLoader)
+if command -v dbus-send >/dev/null 2>&1; then
+    dbus-send --type=signal /KGlobalSettings org.kde.KGlobalSettings.notifyChange int32:0 int32:0 2>/dev/null || true
+    dbus-send --type=signal /KGlobalSettings org.kde.KGlobalSettings.notifyChange int32:2 int32:0 2>/dev/null || true
+    dbus-send --type=signal /KGlobalSettings org.kde.KGlobalSettings.notifyChange int32:4 int32:0 2>/dev/null || true
+    dbus-send --type=signal /KIconLoader org.kde.KIconLoader.iconChanged int32:0 2>/dev/null || true
+fi
+
+# Forçar atualização visual da grade/lista em todas as janelas ativas do Dolphin
+if command -v busctl >/dev/null 2>&1; then
+    for svc in $(busctl --user list 2>/dev/null | awk '$1 ~ /^org\.kde\.dolphin-/ {print $1}'); do
+        busctl --user call "$svc" /dolphin/Dolphin_1/actions/view_redisplay org.qtproject.Qt.QAction trigger 2>/dev/null || true
+    done
+fi
+
+# 3. Recarregar instâncias ativas do Kitty
+if pgrep -x kitty >/dev/null 2>&1; then
+    kill -SIGUSR1 $(pgrep -x kitty) 2>/dev/null || true
+fi
+
+# 4. Notificar o Hyprland se estiver em execução
+if command -v hyprctl >/dev/null 2>&1 && [[ -n "$HYPRLAND_INSTANCE_SIGNATURE" ]]; then
+    hyprctl setcursor "$CURSOR_THEME" 24 2>/dev/null || true
+    hyprctl reload 2>/dev/null || true
+fi
+
+# 5. Sincronizar o tema, as cores e o cursor com o SDDM
+if command -v qs-sddm >/dev/null 2>&1; then
+    qs-sddm sync >/dev/null 2>&1 &
+fi
+
+echo "✅ Tema ${TARGET_INPUT} (${TARGET_MODE^^}) ativado com sucesso em todo o sistema!"
