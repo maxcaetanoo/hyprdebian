@@ -9,7 +9,13 @@ Repositório unificado contendo as configurações do compositor **Hyprland**, a
 | `hypr/` | `~/.config/hypr/` | Configuração Lua do Hyprland (`hyprland.lua`), atalhos e regras de janela/monitor. |
 | `quickshell/` | `~/.config/quickshell/` | Interface modular em QML, temas Pywal/Kvantum, i18n, widgets, SDDM e lockscreen. |
 | `bin/` | `~/.local/bin/` | Fontes C/C++ (`src/`), `Makefile`, plugin `libhyprbars.so`, `libmacfinder.so`, `wal-theme` e wrapper `dolphin`. |
+| `docs/` | — | Documentação técnica ([SYSTEM_AUDIT.md](docs/SYSTEM_AUDIT.md)) e mini site tutorial interativo ([index.html](docs/index.html)). |
 | `install.sh` | — | Instalador raiz universal que distribui cada diretório para o `$HOME` do usuário atual, compila os binários e provisiona o ambiente. |
+
+## Tutorial Interativo & Documentação
+
+- **Mini Sistema Dinâmico (GitHub Pages)**: [https://maxcaetanoo.github.io/hyprdebian/](https://maxcaetanoo.github.io/hyprdebian/) *(ou abra `docs/index.html` localmente no navegador)*
+- **Auditoria Técnica & Design System**: [docs/SYSTEM_AUDIT.md](docs/SYSTEM_AUDIT.md)
 
 ## Instalação Rápida
 

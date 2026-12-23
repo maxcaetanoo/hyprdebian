@@ -5,6 +5,22 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>hyprdebian — Mini Sistema Dinâmico & Tutorial Interativo</title>
 <style>
+  @font-face {
+    font-family: "JetBrainsMono Nerd Font";
+    src: url("./fonts/JetBrainsMonoNerdFont-Regular.ttf") format("truetype");
+    font-weight: 400;
+    font-style: normal;
+    font-display: swap;
+  }
+
+  @font-face {
+    font-family: "JetBrainsMono Nerd Font";
+    src: url("./fonts/JetBrainsMonoNerdFont-Bold.ttf") format("truetype");
+    font-weight: 700 800;
+    font-style: normal;
+    font-display: swap;
+  }
+
   :root {
     --bg: #1e1e2e;
     --raw-fg: #cdd6f4;
@@ -32,7 +48,7 @@
     --jelly: cubic-bezier(0.175, 0.885, 0.32, 1.25);
     --smooth: cubic-bezier(0.22, 1, 0.36, 1);
     --font-mono: "JetBrainsMono Nerd Font", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-    --font-ui: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font-ui: "JetBrainsMono Nerd Font", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   }
 
   * { box-sizing: border-box; margin: 0; padding: 0; }
