@@ -27,3 +27,9 @@ O script `install.sh` detecta automaticamente `${HOME}` do usuário logado (sem 
 - `./install.sh --no-sudo`: instala configs de usuário e compila os backends sem usar `sudo`.
 - `./install.sh --build-only`: separa os arquivos e compila os backends nativos em C/C++.
 - `./install.sh --portable`: compila com `-march=x86-64` genérico em vez de `-march=native`.
+
+## Licença
+
+Este projeto é distribuído sob a licença **GNU General Public License v3.0 (GPL-3.0)** — consulte [LICENSE](LICENSE).
+
+As atribuições e licenças compatíveis de componentes de terceiros incluídos no repositório (`Hyprland`/`hyprbars`, protocolos Wayland, headers do ONNX Runtime, tema Kvantum `WhiteSur` e `JetBrainsMono Nerd Font`) estão documentadas em [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
