@@ -114,6 +114,7 @@ Item {
         if (!allHistory || selectedIndex < 0 || selectedIndex >= allHistory.length) return;
         let item = allHistory[selectedIndex];
         if (!item) return;
+        NotificationHistory.markCriticalInteracted(item.id);
         root.expandedNotifId = (root.expandedNotifId === item.id) ? "" : item.id;
         Qt.callLater(root.ensureSelectedVisible);
     }
@@ -712,6 +713,7 @@ Item {
                                         onClicked: {
                                             root.forceActiveFocus();
                                             if (modelData && expandedRoot.entry) {
+                                                NotificationHistory.markCriticalInteracted(expandedRoot.entry.id);
                                                 NotificationHistory.invokeAction(expandedRoot.entry.id, modelData.identifier);
                                             }
                                         }
@@ -1134,6 +1136,7 @@ Item {
                                 onClicked: {
                                     root.forceActiveFocus();
                                     root.selectedIndex = itemDelegate.itemIdx;
+                                    NotificationHistory.markCriticalInteracted(itemDelegate.entryId);
                                     root.expandedNotifId = (root.expandedNotifId === itemDelegate.entryId) ? "" : itemDelegate.entryId;
                                     Qt.callLater(root.ensureSelectedVisible);
                                 }
