@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>hyprdebian — Mini Sistema Dinâmico & Tutorial Interativo</title>
+<title>hyprdebian — Interactive System Simulator &amp; Tutorial</title>
 <style>
   @font-face {
     font-family: "JetBrainsMono Nerd Font";
@@ -12,7 +12,6 @@
     font-style: normal;
     font-display: swap;
   }
-
   @font-face {
     font-family: "JetBrainsMono Nerd Font";
     src: url("./fonts/JetBrainsMonoNerdFont-Bold.ttf") format("truetype");
@@ -39,100 +38,104 @@
     --warn: #ffbd2e;
     --success: #27c93f;
     --bio-green: #30d158;
-    --glass-bg: rgba(30, 30, 46, 0.42);
-    --glass-notif: rgba(30, 30, 46, 0.68);
+    --glass-bg: rgba(30, 30, 46, 0.38);
+    --glass-notif: rgba(30, 30, 46, 0.66);
     --glass-card: rgba(255, 255, 255, 0.06);
     --glass-rim: rgba(243, 245, 252, 0.22);
-    --glass-sheen: rgba(255, 255, 255, 0.36);
-    --shadow-elev: 0 18px 42px rgba(0, 0, 0, 0.48), 0 4px 12px rgba(0, 0, 0, 0.30);
+    --glass-sheen: rgba(255, 255, 255, 0.34);
+    --shadow-elev: 0 18px 42px rgba(0, 0, 0, 0.46), 0 4px 12px rgba(0, 0, 0, 0.28);
     --jelly: cubic-bezier(0.175, 0.885, 0.32, 1.25);
     --smooth: cubic-bezier(0.22, 1, 0.36, 1);
-    --font-mono: "JetBrainsMono Nerd Font", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-    --font-ui: "JetBrainsMono Nerd Font", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font: "JetBrainsMono Nerd Font", "JetBrains Mono", ui-monospace, system-ui, sans-serif;
   }
 
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { height: 100%; overflow: hidden; background: #0a0a0f; color: var(--fg); font-family: var(--font-ui); user-select: none; }
+  html, body {
+    height: 100%;
+    overflow: hidden;
+    background: #0a0a0f;
+    color: var(--fg);
+    font-family: var(--font);
+    user-select: none;
+  }
   button, input, textarea, select { font-family: inherit; color: inherit; }
-  .mono { font-family: var(--font-mono); }
 
-  /* App Shell Layout: Live Hyprland Simulator + Tutorial Sidebar */
+  /* Two-Column Workspace: Pure Simulated OS (Left) + Tutorial & Hardware Simulator (Right) */
   .app-layout {
     display: grid;
     grid-template-columns: 1fr 410px;
     height: 100vh;
     width: 100vw;
-    transition: grid-template-columns 0.25s var(--smooth);
+    transition: grid-template-columns 0.28s var(--smooth);
   }
   .app-layout.tutorial-collapsed {
     grid-template-columns: 1fr 0px;
   }
 
-  /* Simulated Desktop Stage */
+  /* Left Desktop Simulator Stage */
   .desktop-stage {
     position: relative;
     overflow: hidden;
     background: #0d0e16;
-    display: flex;
-    flex-direction: column;
+  }
+  .desktop-stage.game-mode-active .desktop-widgets-layer {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .desktop-stage.locked-active .unlocked-only {
+    opacity: 0 !important;
+    pointer-events: none !important;
+    visibility: hidden !important;
   }
 
-  /* Wallpaper Canvas + Depth Layers */
+  /* Wallpaper & AI Depth Mask Layers */
   .wallpaper-layer {
     position: absolute;
     inset: 0;
-    transition: background 0.65s ease;
     z-index: 0;
+    transition: filter 0.35s ease;
   }
-  .wallpaper-svg {
+  .wallpaper-svg, .depth-foreground-svg {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
-    object-fit: cover;
   }
-
-  /* Depth Clock behind foreground SVG silhouette */
+  .depth-foreground-svg {
+    z-index: 2;
+    pointer-events: none;
+    transition: opacity 0.35s ease;
+  }
   .depth-clock-layer {
     position: absolute;
     z-index: 1;
     cursor: grab;
     text-align: center;
-    transition: opacity 0.25s ease, transform 0.2s var(--jelly);
+    transform: translate(-50%, 0);
+    transition: opacity 0.25s ease, transform 0.22s var(--jelly);
   }
-  .depth-clock-layer.dragging { cursor: grabbing; }
+  .depth-clock-layer.dragging { cursor: grabbing; transition: none; }
   .depth-clock-time {
     font-weight: 800;
-    line-height: 0.92;
+    line-height: 0.90;
     letter-spacing: -0.04em;
-    transition: color 0.2s ease;
+    transition: font-size 0.2s ease, color 0.2s ease;
   }
   .depth-clock-time.glass-mode {
-    background: linear-gradient(180deg, rgba(255,255,255,0.88) 0%, rgba(255,255,255,0.34) 48%, rgba(255,255,255,0.72) 100%);
+    background: linear-gradient(180deg, rgba(255,255,255,0.90) 0%, rgba(255,255,255,0.34) 48%, rgba(255,255,255,0.74) 100%);
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
-    -webkit-text-stroke: 1px rgba(255,255,255,0.42);
+    -webkit-text-stroke: 1px rgba(255,255,255,0.44);
     filter: drop-shadow(0 6px 18px rgba(0,0,0,0.35));
   }
   .depth-clock-date {
-    font-family: var(--font-mono);
     font-weight: 700;
-    letter-spacing: 0.04em;
     margin-top: 6px;
     text-shadow: 0 2px 10px rgba(0,0,0,0.45);
   }
-  .depth-foreground-svg {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    z-index: 2;
-    pointer-events: none;
-    transition: opacity 0.3s ease;
-  }
 
-  /* Liquid Glass Class */
+  /* Liquid Glass & Solid Theme Surfaces */
   .liquid-glass {
     background: var(--glass-bg);
     backdrop-filter: blur(22px) saturate(1.25);
@@ -144,7 +147,7 @@
     background: var(--bg);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
-    border: 1px solid rgba(255,255,255,0.12);
+    border: 1px solid rgba(255,255,255,0.14);
   }
   .notif-glass {
     background: var(--glass-notif);
@@ -156,9 +159,15 @@
   .solid-mode .notif-glass {
     background: var(--bg);
     backdrop-filter: none;
+    -webkit-backdrop-filter: none;
   }
 
-  /* DynamicBar (Top Floating Island) */
+  /* DynamicBar (1:1 proportions: 44px compact pill, 70px/108px HomeScreen expand, panel widths) */
+  .autohide-hotzone {
+    position: absolute;
+    top: 0; left: 15%; right: 15%; height: 12px;
+    z-index: 39;
+  }
   .dynamic-bar-wrap {
     position: absolute;
     top: 8px;
@@ -168,35 +177,27 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    transition: transform 0.25s var(--jelly), opacity 0.2s ease;
+    transition: transform 0.26s var(--jelly), opacity 0.2s ease;
   }
-  .dynamic-bar-wrap.autohide-hidden {
-    transform: translate(-50%, -62px);
-  }
+  .dynamic-bar-wrap.autohide-hidden { transform: translate(-50%, -62px); }
   .dynamic-bar-wrap.autohide-hidden:hover,
-  .dynamic-bar-wrap.has-panel {
-    transform: translate(-50%, 0);
-  }
-  .autohide-hotzone {
-    position: absolute;
-    top: 0; left: 20%; right: 20%; height: 14px;
-    z-index: 39;
-  }
+  .dynamic-bar-wrap.has-panel,
+  .autohide-hotzone:hover + .dynamic-bar-wrap { transform: translate(-50%, 0); }
+
   .dynamic-pill {
     border-radius: 22px;
-    min-width: 244px;
-    transition: all 0.24s var(--jelly);
+    width: 248px;
+    transition: width 0.26s var(--jelly), border-radius 0.2s ease, background 0.18s ease;
     overflow: hidden;
   }
+  .dynamic-pill.home-hover { width: 284px; border-radius: 20px; }
   .dynamic-pill.expanded { border-radius: 20px; }
-  .dynamic-pill.jelly-bounce {
-    animation: jellyShake 0.42s var(--jelly);
-  }
+  .dynamic-pill.jelly-bounce { animation: jellyShake 0.44s var(--jelly); }
   @keyframes jellyShake {
     0% { transform: scale(1, 1) translateX(0); }
-    25% { transform: scale(1.06, 0.94) translateX(-7px); }
-    55% { transform: scale(0.97, 1.04) translateX(5px); }
-    80% { transform: scale(1.02, 0.99) translateX(-2px); }
+    24% { transform: scale(1.06, 0.94) translateX(-7px); }
+    52% { transform: scale(0.96, 1.04) translateX(5px); }
+    78% { transform: scale(1.02, 0.99) translateX(-2px); }
     100% { transform: scale(1, 1) translateX(0); }
   }
 
@@ -206,8 +207,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 18px;
-    font-family: var(--font-mono);
+    gap: 14px;
     font-size: 13px;
     font-weight: 700;
   }
@@ -216,6 +216,7 @@
     align-items: center;
     gap: 8px;
     cursor: pointer;
+    white-space: nowrap;
   }
   .rec-dot {
     width: 8px; height: 8px; border-radius: 50%;
@@ -225,16 +226,25 @@
   .rec-dot.paused { background: #fff; opacity: 0.38; animation: none; }
   @keyframes pulseRec {
     0%, 100% { transform: scale(1); opacity: 1; }
-    50% { transform: scale(0.75); opacity: 0.45; }
+    50% { transform: scale(0.72); opacity: 0.42; }
   }
+
+  /* Smooth HomeScreen Shelf Animation (no abrupt display toggle) */
   .bar-expanded-shelf {
-    padding: 0 16px 12px;
-    display: none;
+    max-height: 0;
+    opacity: 0;
+    overflow: hidden;
+    padding: 0 16px;
+    display: flex;
     flex-direction: column;
-    gap: 8px;
-    font-family: var(--font-mono);
+    gap: 7px;
+    transition: max-height 0.24s var(--jelly), opacity 0.18s ease, padding 0.2s ease;
   }
-  .dynamic-pill.home-hover .bar-expanded-shelf { display: flex; }
+  .dynamic-pill.home-hover:not(.expanded) .bar-expanded-shelf {
+    max-height: 76px;
+    opacity: 1;
+    padding: 0 16px 12px;
+  }
   .bar-meta-row {
     display: flex;
     align-items: center;
@@ -249,47 +259,55 @@
     color: var(--muted);
     padding: 4px 6px;
     border-radius: 8px;
+    font-size: 11px;
+    font-weight: 700;
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    transition: color 0.15s ease, background 0.15s ease, transform 0.15s var(--jelly);
+    gap: 5px;
+    transition: color 0.15s ease, background 0.15s ease, transform 0.17s var(--jelly);
   }
-  .icon-btn-flat:hover { color: var(--accent); background: rgba(255,255,255,0.08); }
+  .icon-btn-flat:hover { color: var(--accent); background: rgba(255,255,255,0.08); transform: scale(1.04); }
   .minimized-tray {
     display: flex;
     align-items: center;
     justify-content: center;
     gap: 8px;
-    padding-top: 2px;
+    flex-wrap: wrap;
   }
   .min-win-chip {
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    font-size: 11px;
-    padding: 4px 10px;
-    border-radius: 10px;
+    font-size: 10.5px;
+    padding: 3px 9px;
+    border-radius: 9px;
     background: var(--glass-card);
     border: 1px solid rgba(255,255,255,0.10);
     cursor: pointer;
     transition: transform 0.17s var(--jelly), border-color 0.15s;
   }
-  .min-win-chip:hover { transform: scale(1.08); border-color: var(--accent); }
+  .min-win-chip:hover { transform: scale(1.1) rotate(3deg); border-color: var(--accent); }
 
-  /* Hosted DynamicBar Panel Container */
   .bar-panel-body {
-    padding: 14px 16px 16px;
-    max-height: calc(100vh - 150px);
+    max-height: 0;
+    opacity: 0;
+    overflow: hidden;
+    transition: max-height 0.28s var(--jelly), opacity 0.2s ease, padding 0.2s ease;
+  }
+  .dynamic-pill.expanded .bar-panel-body {
+    padding: 12px 16px 16px;
+    max-height: calc(100vh - 110px);
+    opacity: 1;
     overflow-y: auto;
   }
   .bar-panel-body::-webkit-scrollbar { width: 5px; }
   .bar-panel-body::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.18); border-radius: 4px; }
 
-  /* Desktop Workspaces & Hyprbars Mock Windows */
+  /* Hyprland Windows Layer (29px hyprbars, proportional gap bounds) */
   .windows-layer {
     position: absolute;
-    inset: 64px 20px 76px 20px;
-    z-index: 5;
+    inset: 68px 20px 24px 20px;
+    z-index: 8;
     pointer-events: none;
   }
   .hypr-window {
@@ -299,22 +317,22 @@
     overflow: hidden;
     display: flex;
     flex-direction: column;
-    transition: transform 0.25s var(--jelly), opacity 0.2s ease, box-shadow 0.2s ease;
     box-shadow: var(--shadow-elev);
+    transition: transform 0.26s var(--jelly), opacity 0.22s ease;
   }
-  .hypr-window.hidden-ws { opacity: 0; pointer-events: none; transform: scale(0.92); }
+  .hypr-window.dragging { transition: none; }
+  .hypr-window.hidden-ws { opacity: 0; pointer-events: none; transform: scale(0.84); }
   .hyprbar {
     height: 29px;
     padding: 0 10px;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: 10.5px;
     font-weight: 700;
     cursor: grab;
     background: var(--glass-bg);
-    backdrop-filter: blur(18px);
+    backdrop-filter: blur(20px);
     border-bottom: 1px solid var(--glass-rim);
   }
   .hyprbar:active { cursor: grabbing; }
@@ -322,131 +340,96 @@
   .hb-dot {
     width: 13px; height: 13px; border-radius: 50%;
     border: 0; cursor: pointer; display: grid; place-items: center;
-    font-size: 9px; font-weight: 900; transition: transform 0.12s;
+    font-size: 8.5px; font-weight: 900; transition: transform 0.14s var(--jelly);
   }
-  .hb-dot:hover { transform: scale(1.15); }
+  .hb-dot:hover { transform: scale(1.18); }
   .hb-close { background: #ff5f56; color: #4d0000; }
   .hb-min { background: #ffbd2e; color: #664000; }
   .hb-max { background: #27c93f; color: #004d00; }
   .hypr-win-content {
     flex: 1;
-    background: rgba(18, 19, 28, 0.86);
+    background: rgba(16, 17, 26, 0.88);
     padding: 12px 14px;
-    font-size: 12px;
-    line-height: 1.45;
+    font-size: 11.5px;
+    line-height: 1.5;
     overflow: auto;
+    color: #dfe4f8;
   }
 
-  /* Desktop Widgets Layer */
-  .widgets-layer {
+  /* Desktop Widgets Layer (Clean side margins, zero overlap) */
+  .desktop-widgets-layer {
     position: absolute;
     inset: 0;
     z-index: 6;
     pointer-events: none;
+    transition: opacity 0.25s ease;
   }
   .desktop-widget {
     position: absolute;
     pointer-events: auto;
     border-radius: 18px;
     padding: 12px 14px;
-    transition: opacity 0.2s ease, transform 0.22s var(--jelly);
+    transition: transform 0.24s var(--jelly), box-shadow 0.2s ease, opacity 0.22s ease;
   }
-  .desktop-widget.edit-outline { outline: 2px dashed var(--accent); outline-offset: 3px; }
+  .desktop-widget.dragging { transition: none; outline: 1.5px dashed var(--accent); outline-offset: 3px; }
   .widget-hdr {
     display: flex; align-items: center; justify-content: space-between;
-    font-family: var(--font-mono); font-size: 11px; font-weight: 700;
+    font-size: 11px; font-weight: 700;
     margin-bottom: 8px; cursor: grab;
   }
   .sysmon-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
   .sysmon-tile {
     background: var(--glass-card);
     border: 1px solid rgba(255,255,255,0.09);
-    border-radius: 11px;
+    border-radius: 10px;
     padding: 7px 9px;
-    font-family: var(--font-mono);
     font-size: 11px;
   }
   .sysmon-bar { height: 4px; border-radius: 2px; background: rgba(255,255,255,0.12); margin-top: 5px; overflow: hidden; }
-  .sysmon-fill { height: 100%; border-radius: 2px; background: var(--accent); transition: width 0.4s ease; }
-
-  /* Sticky Notes Widget */
+  .sysmon-fill { height: 100%; border-radius: 2px; background: var(--accent); transition: width 0.35s ease; }
   .sticky-area {
-    width: 100%; height: 92px; resize: none;
-    background: rgba(0,0,0,0.22); border: 1px solid rgba(255,255,255,0.1);
-    border-radius: 10px; padding: 8px; font-size: 12px; font-family: var(--font-mono);
-    outline: none;
+    width: 100%; height: 90px; resize: none;
+    background: rgba(0,0,0,0.22); border: 1px solid rgba(255,255,255,0.10);
+    border-radius: 10px; padding: 8px; font-size: 11.5px; outline: none;
   }
 
-  /* Bottom Simulator Command Dock (Quick access to launch any screen/action) */
-  .sim-dock {
-    position: absolute;
-    bottom: 12px;
-    left: 50%;
-    transform: translateX(-50%);
-    z-index: 35;
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 6px;
-    padding: 6px 10px;
-    border-radius: 20px;
-    max-width: calc(100% - 32px);
-  }
-  .dock-btn {
-    border: 1px solid rgba(255,255,255,0.10);
-    background: var(--glass-card);
-    border-radius: 12px;
-    padding: 5px 10px;
-    font-size: 11px;
-    font-family: var(--font-mono);
-    font-weight: 700;
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    transition: all 0.15s var(--jelly);
-  }
-  .dock-btn:hover { background: rgba(255,255,255,0.14); border-color: var(--accent); transform: translateY(-2px); }
-  .dock-btn.active { background: var(--accent); color: #11131c; border-color: var(--accent); }
-  .dock-sep { width: 1px; height: 18px; background: rgba(255,255,255,0.16); margin: 0 2px; }
-
-  /* OSD Capsule */
+  /* OSD Capsule (256x56 / 296x56, radius 28, centered bottom 42px) */
   .osd-capsule {
     position: absolute;
-    bottom: 64px;
+    bottom: 42px;
     left: 50%;
     transform: translateX(-50%) scale(0.85);
-    z-index: 55;
-    height: 54px;
-    min-width: 256px;
-    border-radius: 27px;
+    z-index: 65;
+    height: 56px;
+    width: 256px;
+    border-radius: 28px;
     padding: 0 14px 0 9px;
     display: flex;
     align-items: center;
     gap: 10px;
     opacity: 0;
     pointer-events: none;
-    transition: opacity 0.18s ease, transform 0.22s var(--jelly);
+    transition: opacity 0.18s ease, transform 0.22s var(--jelly), width 0.16s ease;
   }
+  .osd-capsule.media-wide { width: 296px; }
   .osd-capsule.visible { opacity: 1; transform: translateX(-50%) scale(1); }
   .osd-circle {
-    width: 38px; height: 38px; border-radius: 50%;
+    width: 42px; height: 42px; border-radius: 21px;
     background: rgba(137, 180, 250, 0.18);
     color: var(--accent);
     display: grid; place-items: center;
-    font-weight: 800; font-size: 15px; flex-shrink: 0;
+    font-weight: 800; font-size: 16px; flex-shrink: 0;
   }
-  .osd-bar-track { flex: 1; height: 6px; border-radius: 3px; background: rgba(255,255,255,0.14); overflow: hidden; }
+  .osd-bar-track { flex: 1; height: 6px; border-radius: 3px; background: rgba(255,255,255,0.14); overflow: hidden; margin-top: 5px; }
   .osd-bar-fill { height: 100%; background: var(--accent); border-radius: 3px; transition: width 0.12s ease; }
 
-  /* Notification Popups (Top Right) */
+  /* Notification Popups (Top Right, 340px wide, 18px radius) */
   .notif-popups-stack {
     position: absolute;
-    top: 58px;
+    top: 16px;
     right: 16px;
-    width: 330px;
-    z-index: 45;
+    width: 340px;
+    z-index: 48;
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -455,107 +438,232 @@
   .notif-popup-card {
     pointer-events: auto;
     border-radius: 18px;
-    padding: 12px 13px;
+    padding: 12px 14px;
     position: relative;
     overflow: hidden;
-    animation: popupIn 0.26s var(--jelly);
+    cursor: pointer;
+    animation: popupEnter 0.26s var(--jelly);
   }
   .notif-popup-card.critical { border-color: var(--color1); border-width: 1.5px; }
-  @keyframes popupIn {
-    from { opacity: 0; transform: translateX(48px); }
+  @keyframes popupEnter {
+    from { opacity: 0; transform: translateX(52px); }
     to { opacity: 1; transform: translateX(0); }
   }
   .notif-drain {
-    position: absolute; bottom: 0; left: 0; height: 3px; background: var(--accent);
-    transition: width 0.1s linear;
+    position: absolute; bottom: 0; left: 0; height: 3px;
+    background: var(--accent); transition: width 0.1s linear;
   }
 
-  /* Quick Access Radial Hub (AssistiveTouch) */
+  /* Quick Access Radial Hub (44px buttons, 60px ring, 800ms clockwise staggered polar spawn) */
   .quick-hub-wrap {
     position: absolute;
-    z-index: 50;
     left: 26px;
-    bottom: 84px;
+    bottom: 26px;
+    z-index: 50;
+    width: 44px;
+    height: 44px;
   }
   .quick-hub-btn {
-    width: 44px; height: 44px; border-radius: 50%;
+    position: relative;
+    z-index: 2;
+    width: 44px; height: 44px; border-radius: 22px;
     border: 1px solid var(--glass-rim);
     background: var(--glass-bg);
     backdrop-filter: blur(18px);
     color: var(--fg);
     cursor: pointer;
     display: grid; place-items: center;
-    opacity: 0.42;
+    opacity: 0.34;
     transition: opacity 0.18s ease, transform 0.22s var(--jelly), background 0.15s;
     box-shadow: var(--shadow-elev);
+    font-size: 17px;
   }
-  .quick-hub-btn:hover, .quick-hub-wrap.open .quick-hub-btn { opacity: 1; transform: scale(1.08); background: var(--accent); color: #11131c; }
+  .quick-hub-btn:hover, .quick-hub-wrap.open .quick-hub-btn {
+    opacity: 1; transform: scale(1.06); background: var(--accent); color: #11131c;
+  }
   .radial-sat {
     position: absolute;
-    width: 42px; height: 42px; border-radius: 50%;
+    left: 0; top: 0;
+    width: 44px; height: 44px; border-radius: 22px;
     border: 1px solid var(--glass-rim);
-    background: var(--glass-notif);
-    backdrop-filter: blur(16px);
+    background: radial-gradient(circle, var(--bg) 0%, var(--glass-notif) 100%);
+    backdrop-filter: blur(18px);
     color: var(--fg);
     cursor: pointer;
     display: grid; place-items: center;
     font-size: 16px;
     opacity: 0;
-    transform: translate(0, 0) scale(0.4);
+    transform: translate(0, 0) scale(0.35);
     pointer-events: none;
-    transition: transform 0.35s var(--jelly), opacity 0.22s ease, background 0.15s;
+    transition: transform 0.42s var(--jelly), opacity 0.24s ease, background 0.15s ease;
     box-shadow: var(--shadow-elev);
   }
   .quick-hub-wrap.open .radial-sat { opacity: 1; pointer-events: auto; }
   .radial-sat:hover { background: var(--accent); color: #11131c; }
 
-  /* Fullscreen Lock Screen Overlay */
+  /* Fullscreen Lock Screen Overlay (100% pure: NO windows, NO bar, NO extra inline test buttons) */
   .lock-overlay {
     position: absolute;
     inset: 0;
-    z-index: 70;
-    display: none;
+    z-index: 75;
+    display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: space-between;
-    padding: 18px 20px 22px;
-    background: radial-gradient(circle at center, rgba(0,0,0,0.02) 48%, rgba(0,0,0,0.48) 100%);
-    animation: fadeInLock 0.45s var(--smooth);
+    padding: 16px 20px 18px;
+    background: radial-gradient(circle at center, rgba(0,0,0,0) 46%, rgba(0,0,0,0.46) 100%);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 0.48s var(--smooth), visibility 0.48s;
   }
-  .lock-overlay.active { display: flex; }
-  @keyframes fadeInLock { from { opacity: 0; } to { opacity: 1; } }
-  .lock-pill {
-    border-radius: 20px;
-    padding: 7px 14px;
+  .lock-overlay.active {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+  }
+
+  /* Authentic LockScreen Dynamic Island Pill (38px compact -> 116x116 biometric ring) */
+  .lock-island {
+    height: 38px;
+    min-width: 112px;
+    border-radius: 19px;
+    padding: 0 14px;
     display: flex;
     align-items: center;
-    gap: 10px;
-    font-family: var(--font-mono);
-    font-size: 12px;
-    transition: all 0.24s var(--jelly);
+    justify-content: center;
+    gap: 8px;
+    position: relative;
+    transition: width 0.24s var(--jelly), height 0.24s var(--jelly), border-radius 0.24s ease, border-color 0.15s ease;
   }
-  .lock-bio-ring {
-    width: 112px; height: 112px; border-radius: 28px;
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  .lock-island.biometric-expanded {
+    width: 116px !important;
+    height: 116px !important;
+    border-radius: 28px !important;
+    padding: 0;
+  }
+  .lock-island.shake { animation: lockShake 0.24s ease-in-out; border-color: var(--danger) !important; }
+  @keyframes lockShake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-10px); }
+    65% { transform: translateX(9px); }
+  }
+  .lock-compact-content {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .lock-island.biometric-expanded .lock-compact-content { display: none; }
+  .lock-bio-ring-wrap {
+    display: none;
+    position: relative;
+    width: 72px;
+    height: 72px;
+    place-items: center;
+  }
+  .lock-island.biometric-expanded .lock-bio-ring-wrap { display: grid; }
+  .bio-ring-svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+  .bio-ring-prog {
+    transition: stroke-dashoffset 0.36s cubic-bezier(0.65, 0, 0.35, 1), stroke 0.15s ease;
+  }
+  .lock-finger-pulse {
+    animation: pulseSoft 1.4s infinite ease-in-out;
+  }
+  @keyframes pulseSoft {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.35; }
   }
   .lock-dots { display: flex; gap: 5px; align-items: center; }
-  .lock-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--fg); }
-  .lock-bottom-area {
+  .lock-dot {
+    width: 7px; height: 7px; border-radius: 50%; background: var(--fg);
+    animation: dotPop 0.16s var(--jelly);
+  }
+  @keyframes dotPop { from { transform: scale(0.3); } to { transform: scale(1); } }
+  .lock-hidden-input {
+    width: 82px;
+    background: transparent;
+    border: 0;
+    outline: none;
+    font-size: 11px;
+    color: var(--fg);
+  }
+
+  /* Bottom iPhone 17 Liquid Glass Notifications Stack + LockStatusCard (Exact 360px) */
+  .lock-bottom-stage {
     width: 360px;
-    max-width: 92%;
+    max-width: calc(100% - 24px);
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 8px;
     position: relative;
+    padding-top: 20px;
   }
+  .lock-cards-animator {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    transition: transform 0.26s var(--smooth), opacity 0.22s ease;
+  }
+  .lock-cards-animator.hidden-tray {
+    opacity: 0;
+    transform: translateY(24px);
+    pointer-events: none;
+  }
+  .lock-stack-wrap {
+    position: relative;
+    width: 100%;
+  }
+  .lock-stack-back1, .lock-stack-back2 {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    pointer-events: none;
+  }
+  .lock-stack-back1 { top: 7px; width: calc(100% - 14px); height: 56px; border-radius: 14px; opacity: 0.84; z-index: 1; }
+  .lock-stack-back2 { top: 14px; width: calc(100% - 28px); height: 54px; border-radius: 13px; opacity: 0.65; z-index: 0; }
   .lock-hot-pill {
     width: 44px; height: 4px; border-radius: 2px;
-    background: var(--muted); opacity: 0.6;
-    cursor: pointer; margin-top: 6px;
+    background: var(--muted); opacity: 0.52;
+    cursor: pointer;
+    transition: opacity 0.18s ease;
+  }
+  .lock-hot-pill:hover { opacity: 0.95; }
+
+  /* Card Geometry (1:1 QML specs: 360x60 compact, radius 15, squircle 36x36 radius 10) */
+  .card-mini {
+    border-radius: 15px;
+    min-height: 60px;
+    padding: 10px 12px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    position: relative;
+    z-index: 2;
+    transition: border-color 0.15s ease, transform 0.18s var(--jelly);
+  }
+  .card-mini:hover { border-color: var(--accent); }
+  .squircle-36 {
+    width: 36px; height: 36px; border-radius: 10px;
+    background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.07);
+    display: grid; place-items: center; flex-shrink: 0; font-size: 16px;
+  }
+  .card-expand-body {
+    max-height: 0;
+    opacity: 0;
+    overflow: hidden;
+    transition: max-height 0.22s var(--smooth), opacity 0.18s ease, margin-top 0.18s ease;
+  }
+  .card-mini.is-expanded .card-expand-body {
+    max-height: 220px;
+    opacity: 1;
+    margin-top: 8px;
   }
 
-  /* Control / Feature UI Helpers inside Bar & Cards */
+  /* Control Center & Shared Subscreen Styles */
   .cc-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
   .cc-tile {
     background: var(--glass-card);
@@ -566,15 +674,15 @@
     align-items: center;
     justify-content: space-between;
     cursor: pointer;
-    transition: all 0.15s ease;
+    transition: background 0.15s ease, border-color 0.15s ease;
   }
   .cc-tile:hover { border-color: var(--accent); background: rgba(255,255,255,0.10); }
   .cc-tile.on { background: rgba(137, 180, 250, 0.22); border-color: var(--accent); }
-  .cc-tile .title { font-size: 12px; font-weight: 700; }
-  .cc-tile .sub { font-size: 10px; color: var(--muted); font-family: var(--font-mono); }
+  .cc-tile .title { font-size: 11.5px; font-weight: 700; }
+  .cc-tile .sub { font-size: 10px; color: var(--muted); }
   .caret-btn {
     background: transparent; border: 0; color: var(--muted); cursor: pointer;
-    font-size: 14px; padding: 2px 4px; transition: color 0.15s;
+    font-size: 13px; padding: 2px 5px; transition: color 0.15s;
   }
   .caret-btn:hover { color: var(--accent); }
 
@@ -583,47 +691,45 @@
     border-radius: 14px; padding: 9px 12px; margin-top: 8px;
   }
   .slider-row input[type=range] { width: 100%; accent-color: var(--accent); margin-top: 5px; cursor: pointer; }
-
-  .swatch-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+  .swatch-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 7px; }
   .swatch {
     width: 24px; height: 24px; border-radius: 50%; cursor: pointer;
-    border: 2px solid transparent; transition: transform 0.15s var(--jelly);
+    border: 2px solid transparent; transition: transform 0.16s var(--jelly);
   }
-  .swatch:hover { transform: scale(1.15); }
-  .swatch.active { border-color: #fff; transform: scale(1.15); }
+  .swatch:hover { transform: scale(1.16); }
+  .swatch.active { border-color: #fff; transform: scale(1.16); }
 
-  .card-mini {
-    border-radius: 15px; padding: 10px 12px;
-    display: flex; align-items: center; gap: 10px;
-    cursor: pointer; transition: border-color 0.15s ease, transform 0.15s ease;
+  .pill-btn {
+    border: 1px solid rgba(255,255,255,0.13);
+    background: var(--glass-card);
+    border-radius: 10px;
+    padding: 5px 10px;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.15s ease;
   }
-  .card-mini:hover { border-color: var(--accent); }
-  .squircle-36 {
-    width: 36px; height: 36px; border-radius: 10px;
-    background: rgba(255,255,255,0.08);
-    display: grid; place-items: center; flex-shrink: 0; font-size: 16px;
-  }
+  .pill-btn:hover:not(:disabled) { border-color: var(--accent); }
+  .pill-btn:disabled { opacity: 0.4; cursor: default; }
+  .pill-btn.active { background: var(--accent); color: #11131c; border-color: var(--accent); }
 
   /* Overview Grid */
-  .overview-grid {
-    display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 8px;
-  }
+  .overview-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 8px; }
   .ws-card {
     background: var(--glass-card); border: 1px solid rgba(255,255,255,0.12);
-    border-radius: 14px; padding: 8px; position: relative; cursor: pointer;
+    border-radius: 14px; padding: 9px; cursor: pointer; transition: border-color 0.15s ease;
   }
   .ws-card.active { border-color: var(--accent); }
   .ws-mini-win {
-    background: rgba(255,255,255,0.10); border-radius: 7px; padding: 5px 8px;
-    margin-bottom: 5px; display: flex; align-items: center; justify-content: space-between;
-    font-size: 11px; font-family: var(--font-mono);
+    background: rgba(255,255,255,0.09); border-radius: 7px; padding: 5px 8px;
+    margin-bottom: 5px; display: flex; align-items: center; justify-content: space-between; font-size: 10.5px;
   }
-  .ws-mini-win .close-circle {
+  .close-circle {
     width: 14px; height: 14px; border-radius: 50%; background: #ff5f56; color: #4d0000;
     border: 0; font-size: 9px; font-weight: 900; cursor: pointer; display: grid; place-items: center;
   }
 
-  /* Tutorial Explanatory Sidebar (Caixas de Texto Explicativas) */
+  /* Right Sidebar: Explanatory Tutorial Text Boxes + Hardware Simulator Buttons */
   .tutorial-sidebar {
     background: #12131c;
     border-left: 1px solid rgba(255,255,255,0.10);
@@ -633,7 +739,7 @@
     overflow: hidden;
   }
   .tut-header {
-    padding: 14px 16px;
+    padding: 13px 16px;
     border-bottom: 1px solid rgba(255,255,255,0.09);
     display: flex;
     align-items: center;
@@ -641,7 +747,6 @@
     gap: 8px;
   }
   .tut-badge {
-    font-family: var(--font-mono);
     font-size: 10px;
     font-weight: 700;
     padding: 3px 8px;
@@ -654,7 +759,7 @@
     gap: 6px;
     overflow-x: auto;
     padding: 10px 14px;
-    border-bottom: 1px solid rgba(255,255,255,0.07);
+    border-bottom: 1px solid rgba(255,255,255,0.08);
     scrollbar-width: none;
   }
   .tut-stepper::-webkit-scrollbar { display: none; }
@@ -665,17 +770,17 @@
     border-radius: 10px;
     padding: 5px 10px;
     font-size: 11px;
-    font-weight: 600;
+    font-weight: 700;
     cursor: pointer;
     transition: all 0.15s ease;
   }
   .step-chip:hover { border-color: var(--accent); }
-  .step-chip.active { background: var(--accent); color: #11131c; border-color: var(--accent); font-weight: 700; }
+  .step-chip.active { background: var(--accent); color: #11131c; border-color: var(--accent); }
 
   .tut-body {
     flex: 1;
     overflow-y: auto;
-    padding: 14px 16px 24px;
+    padding: 14px 16px 22px;
     display: flex;
     flex-direction: column;
     gap: 12px;
@@ -683,7 +788,6 @@
   .tut-body::-webkit-scrollbar { width: 5px; }
   .tut-body::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.16); border-radius: 4px; }
 
-  /* Explanatory Text Boxes requested by user */
   .explain-box {
     background: rgba(255,255,255,0.04);
     border: 1px solid rgba(255,255,255,0.10);
@@ -694,8 +798,11 @@
     border-color: rgba(137, 180, 250, 0.45);
     background: rgba(137, 180, 250, 0.08);
   }
+  .explain-box.hardware {
+    border-color: rgba(166, 227, 161, 0.38);
+    background: rgba(166, 227, 161, 0.06);
+  }
   .explain-label {
-    font-family: var(--font-mono);
     font-size: 10px;
     font-weight: 800;
     text-transform: uppercase;
@@ -706,26 +813,16 @@
     align-items: center;
     justify-content: space-between;
   }
-  .explain-box h3 { font-size: 15px; margin-bottom: 6px; color: #fff; }
-  .explain-box p, .explain-box li { font-size: 12.5px; line-height: 1.55; color: #cfd6ec; }
+  .explain-box.hardware .explain-label { color: var(--color2); }
+  .explain-box h3 { font-size: 14.5px; margin-bottom: 6px; color: #fff; }
+  .explain-box p, .explain-box li { font-size: 12px; line-height: 1.55; color: #cfd6ec; }
   .explain-box ul { padding-left: 16px; display: flex; flex-direction: column; gap: 4px; }
-  .kbd-tag {
-    display: inline-block;
-    font-family: var(--font-mono);
-    font-size: 11px;
-    padding: 1px 6px;
-    border-radius: 6px;
-    background: rgba(255,255,255,0.09);
-    border: 1px solid rgba(255,255,255,0.14);
-    color: #fff;
-  }
   .code-note {
-    font-family: var(--font-mono);
     font-size: 11px;
     background: rgba(0,0,0,0.34);
     border: 1px solid rgba(255,255,255,0.08);
     border-radius: 9px;
-    padding: 8px 10px;
+    padding: 7px 10px;
     color: #a6e3a1;
     margin-top: 6px;
     overflow-x: auto;
@@ -734,11 +831,13 @@
   .sim-cta-row { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 8px; }
   .sim-cta {
     border: 0; border-radius: 10px; padding: 7px 11px;
-    background: var(--accent); color: #11131c; font-weight: 700; font-size: 11.5px;
-    cursor: pointer; transition: transform 0.14s var(--jelly), opacity 0.14s;
+    background: var(--accent); color: #11131c; font-weight: 700; font-size: 11px;
+    cursor: pointer; transition: transform 0.14s var(--jelly);
   }
   .sim-cta:hover { transform: scale(1.04); }
   .sim-cta.secondary { background: rgba(255,255,255,0.10); color: #fff; }
+  .sim-cta.good { background: var(--bio-green); color: #052610; }
+  .sim-cta.danger { background: var(--danger); color: var(--danger-ink); }
 
   .tut-footer {
     padding: 10px 14px;
@@ -748,16 +847,14 @@
     justify-content: space-between;
     gap: 8px;
   }
-
   .toggle-tut-fab {
     position: absolute;
-    top: 12px;
-    right: 12px;
+    top: 10px;
+    left: 12px;
     z-index: 80;
-    border-radius: 12px;
-    padding: 6px 10px;
+    border-radius: 10px;
+    padding: 5px 10px;
     font-size: 11px;
-    font-family: var(--font-mono);
     font-weight: 700;
     cursor: pointer;
     border: 1px solid var(--glass-rim);
@@ -765,18 +862,8 @@
     color: var(--fg);
   }
 
-  .pill-btn {
-    border: 1px solid rgba(255,255,255,0.12);
-    background: var(--glass-card);
-    border-radius: 10px;
-    padding: 5px 10px;
-    font-size: 11px;
-    cursor: pointer;
-  }
-  .pill-btn.active { background: var(--accent); color: #11131c; border-color: var(--accent); font-weight: 700; }
-
   @media (max-width: 980px) {
-    .app-layout { grid-template-columns: 1fr; grid-template-rows: 56vh 44vh; }
+    .app-layout { grid-template-columns: 1fr; grid-template-rows: 54vh 46vh; }
     .app-layout.tutorial-collapsed { grid-template-rows: 100vh 0; }
     .tutorial-sidebar { height: auto; border-left: 0; border-top: 1px solid rgba(255,255,255,0.12); }
   }
@@ -785,9 +872,9 @@
 <body>
 
 <div id="app" class="app-layout">
-  <!-- LEFT: INTERACTIVE MINI HYPRLAND + QUICKSHELL SYSTEM -->
+  <!-- LEFT: AUTHENTIC SIMULATED DESKTOP STAGE (NO EXTRA DEBUG OVERLAY BUTTONS) -->
   <main id="desktop" class="desktop-stage">
-    <button class="toggle-tut-fab" id="toggleTutBtn" title="Ocultar/Exibir Guia Tutorial">Guia</button>
+    <button class="toggle-tut-fab unlocked-only" id="toggleTutBtn">Guide</button>
 
     <!-- Wallpaper & AI Depth Mask Canvas -->
     <div id="wallpaperBg" class="wallpaper-layer">
@@ -798,7 +885,7 @@
             <stop offset="55%" stop-color="var(--wp-sky-2, #2b274b)"/>
             <stop offset="100%" stop-color="var(--wp-sky-3, #4c3b6e)"/>
           </linearGradient>
-          <radialGradient id="sunGlow" cx="72%" cy="28%" r="40%">
+          <radialGradient id="sunGlow" cx="72%" cy="28%" r="42%">
             <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.48"/>
             <stop offset="100%" stop-color="var(--accent)" stop-opacity="0"/>
           </radialGradient>
@@ -809,55 +896,53 @@
       </svg>
     </div>
 
-    <!-- Depth Clock (renders behind foreground mountain silhouette when AI Depth is ON) -->
-    <div id="depthClock" class="depth-clock-layer" style="left: 50%; top: 17%; transform: translateX(-50%);">
-      <div id="depthClockTime" class="depth-clock-time glass-mode" style="font-size: 96px;">15:30</div>
-      <div id="depthClockDate" class="depth-clock-date" style="font-size: 16px;">Terça-feira, 23 de Dezembro</div>
+    <!-- AI Depth Clock (behind mountain silhouette when qs-depth occlusion is enabled) -->
+    <div id="depthClock" class="depth-clock-layer unlocked-only" style="left: 50%; top: 15%;">
+      <div id="depthClockTime" class="depth-clock-time glass-mode" style="font-size: 98px;">15:52</div>
+      <div id="depthClockDate" class="depth-clock-date" style="font-size: 15px;">Wednesday, December 23</div>
     </div>
 
-    <!-- Foreground Subject Mask (simulates qs-depth ONNX mask overlapping bottom edge of Depth Clock) -->
     <svg id="depthForeground" class="depth-foreground-svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
-      <path d="M0 900 L0 680 L210 580 L480 695 L790 285 L1060 660 L1320 530 L1600 665 L1600 900 Z" fill="rgba(15,16,26,0.92)"/>
+      <path d="M0 900 L0 685 L210 580 L480 695 L790 275 L1060 660 L1320 530 L1600 665 L1600 900 Z" fill="rgba(15,16,26,0.92)"/>
     </svg>
 
-    <div class="autohide-hotzone" id="barHotzone"></div>
+    <div class="autohide-hotzone unlocked-only" id="barHotzone"></div>
 
-    <!-- Top DynamicBar -->
-    <div id="dynamicBarWrap" class="dynamic-bar-wrap">
+    <!-- DynamicBar Top Island -->
+    <div id="dynamicBarWrap" class="dynamic-bar-wrap unlocked-only">
       <div id="dynamicPill" class="dynamic-pill liquid-glass">
         <div class="bar-compact-row">
-          <div id="barClockZone" class="bar-clock-zone" title="Scroll: alternar Relógio / Timer | Hover: expandir HomeScreen">
+          <div id="barClockZone" class="bar-clock-zone" title="Scroll: Clock / Task Timer">
             <span id="recDot" class="rec-dot" style="display:none;"></span>
-            <span id="barTimeText">15:30:42</span>
+            <span id="barTimeText">15:52:00</span>
           </div>
           <div style="display:flex;align-items:center;gap:10px;">
-            <span id="barWsChip" style="font-size:11px;color:var(--accent);cursor:pointer;" title="Clique para Overview (Super+Tab)">WS 1</span>
+            <span id="barWsChip" style="font-size:11px;color:var(--accent);cursor:pointer;">WS 1</span>
             <span id="barBatText" style="font-size:12px;">84%</span>
           </div>
         </div>
 
-        <!-- HomeScreen Expanded Shelf (on hover) -->
         <div class="bar-expanded-shelf" id="homeExpandedShelf">
           <div class="bar-meta-row">
-            <button class="icon-btn-flat" id="homeDateBtn" title="Abrir Calendário (Super+Ctrl+C)">Ter, 23 Dez</button>
-            <button class="icon-btn-flat" id="homeMenuBtn" title="Abrir Central de Controle (Super+C)">☰ Controle</button>
+            <button class="icon-btn-flat" id="homeDateBtn">Wed, Dec 23</button>
+            <button class="icon-btn-flat" id="homeNotifBtn">🔔</button>
+            <button class="icon-btn-flat" id="homeMenuBtn">☰</button>
           </div>
           <div id="minimizedTray" class="minimized-tray" style="display:none;"></div>
         </div>
 
-        <!-- Dynamic Bar Modular Panels -->
-        <div id="barPanelBody" class="bar-panel-body" style="display:none;"></div>
+        <div id="barPanelBody" class="bar-panel-body"></div>
       </div>
     </div>
 
-    <!-- Simulated Hyprland Windows (per workspace) -->
-    <div id="windowsLayer" class="windows-layer"></div>
+    <!-- Hyprland Windows Layer -->
+    <div id="windowsLayer" class="windows-layer unlocked-only"></div>
 
-    <!-- Desktop Widgets Layer (SysMon + Media + StickyNotes) -->
-    <div id="widgetsLayer" class="widgets-layer">
-      <div id="widgetSysmon" class="desktop-widget liquid-glass" style="left: 26px; top: 82px; width: 256px;">
+    <!-- Desktop Widgets Layer (cleanly separated in screen corners) -->
+    <div id="widgetsLayer" class="desktop-widgets-layer unlocked-only">
+      <div id="widgetSysmon" class="desktop-widget liquid-glass" style="left: 22px; top: 68px; width: 244px;">
         <div class="widget-hdr" data-drag="widgetSysmon">
-          <span>System Monitor</span>
+          <span id="sysmonTitle">System Monitor</span>
           <span style="color:var(--accent);font-size:10px;">qs-sysmon</span>
         </div>
         <div class="sysmon-grid">
@@ -868,128 +953,120 @@
         </div>
       </div>
 
-      <div id="widgetNotes" class="desktop-widget liquid-glass" style="right: 26px; bottom: 84px; width: 252px;">
-        <div class="widget-hdr" data-drag="widgetNotes">
-          <span>Sticky Notes (Notas)</span>
-          <span id="notesModeBadge" style="color:var(--accent);font-size:10px;">INSERT</span>
+      <div id="widgetMedia" class="desktop-widget liquid-glass" style="left: 22px; top: 230px; width: 244px;">
+        <div class="widget-hdr" data-drag="widgetMedia">
+          <span id="wMediaHdr">Media</span>
+          <span style="color:var(--accent);font-size:10px;">qs-media</span>
         </div>
-        <textarea id="stickyTextarea" class="sticky-area" spellcheck="false">- [x] Auditar código&#10;- [ ] Testar mini sistema&#10;**Ctrl+Ctrl** abre Acesso Rápido</textarea>
+        <div style="display:flex;align-items:center;gap:10px;">
+          <div class="squircle-36" style="color:var(--accent);">♫</div>
+          <div style="flex:1;min-width:0;">
+            <div id="wMediaTitle" style="font-size:11.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Samba De Orly</div>
+            <div id="wMediaArtist" style="font-size:10px;color:var(--muted);">Toquinho</div>
+          </div>
+        </div>
+      </div>
+
+      <div id="widgetNotes" class="desktop-widget liquid-glass" style="right: 22px; top: 68px; width: 248px;">
+        <div class="widget-hdr" data-drag="widgetNotes">
+          <span id="notesTitle">Sticky Notes</span>
+          <span style="color:var(--accent);font-size:10px;">INSERT</span>
+        </div>
+        <textarea id="stickyTextarea" class="sticky-area" spellcheck="false">- [x] Audit codebase&#10;- [ ] Try Ctrl+Ctrl Radial&#10;**Sticky Notes** rich text</textarea>
       </div>
     </div>
 
     <!-- Top-Right Live Notification Popups -->
-    <div id="notifPopupsStack" class="notif-popups-stack"></div>
+    <div id="notifPopupsStack" class="notif-popups-stack unlocked-only"></div>
 
-    <!-- AssistiveTouch Quick Access Radial Hub -->
-    <div id="quickHubWrap" class="quick-hub-wrap">
+    <!-- AssistiveTouch Quick Access Radial Hub (Bottom-Left) -->
+    <div id="quickHubWrap" class="quick-hub-wrap unlocked-only">
       <button id="radialSat0" class="radial-sat" title="Screenshot">📷</button>
       <button id="radialSat1" class="radial-sat" title="Record">⏺</button>
       <button id="radialSat2" class="radial-sat" title="Game Mode">🎮</button>
-      <button id="radialSat3" class="radial-sat" title="Power Menu">⏻</button>
+      <button id="radialSat3" class="radial-sat" title="Power">⏻</button>
       <button id="radialSat4" class="radial-sat" title="Quick Apps">⊞</button>
-      <button id="radialSat5" class="radial-sat" title="Lock Screen">🔒</button>
-      <button id="quickHubBtn" class="quick-hub-btn" title="Acesso Rápido (Ctrl+Ctrl)">◎</button>
+      <button id="radialSat5" class="radial-sat" title="Lock">🔒</button>
+      <button id="quickHubBtn" class="quick-hub-btn" title="Quick Access (Ctrl+Ctrl)">◎</button>
     </div>
 
-    <!-- Bottom OSD Capsule -->
+    <!-- Bottom OSD Capsule (256x56 / 296x56) -->
     <div id="osdCapsule" class="osd-capsule liquid-glass">
       <div id="osdCircle" class="osd-circle">🔊</div>
       <div style="flex:1;min-width:0;">
-        <div id="osdLabelRow" style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;">
+        <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;">
           <span id="osdTitle">Volume</span>
-          <span id="osdValue" class="mono" style="color:var(--accent)">70%</span>
+          <span id="osdValue" style="color:var(--accent)">70%</span>
         </div>
         <div id="osdBarTrack" class="osd-bar-track"><div id="osdBarFill" class="osd-bar-fill" style="width:70%"></div></div>
         <div id="osdSub" style="display:none;font-size:10.5px;color:var(--muted);"></div>
       </div>
     </div>
 
-    <!-- Bottom Simulator Dock -->
-    <div id="simDock" class="sim-dock liquid-glass">
-      <button class="dock-btn active" data-ws="1">1</button>
-      <button class="dock-btn" data-ws="2">2</button>
-      <button class="dock-btn" data-ws="3">3</button>
-      <button class="dock-btn" data-ws="M">✦ Magic</button>
-      <div class="dock-sep"></div>
-      <button class="dock-btn" data-panel="control">Controle</button>
-      <button class="dock-btn" data-panel="search">Busca</button>
-      <button class="dock-btn" data-panel="clipboard">Clipboard</button>
-      <button class="dock-btn" data-panel="notifications">Notif.</button>
-      <button class="dock-btn" data-panel="timer">Timer</button>
-      <button class="dock-btn" data-panel="calendar">Agenda</button>
-      <button class="dock-btn" data-panel="overview">Overview</button>
-      <button class="dock-btn" data-panel="media">Mídia</button>
-      <div class="dock-sep"></div>
-      <button class="dock-btn" id="btnSimVolUp" title="XF86AudioRaiseVolume">Vol +</button>
-      <button class="dock-btn" id="btnSimBrightUp" title="XF86MonBrightnessUp">Brilho +</button>
-      <button class="dock-btn" id="btnSimThemeToggle" title="XF86Tools (Tema Claro/Escuro)">Tema</button>
-      <button class="dock-btn" id="btnSimLock" title="Super+L (Tela de Bloqueio)">Bloqueio</button>
-    </div>
-
-    <!-- Fullscreen Lock Screen Simulator -->
+    <!-- Authentic Fullscreen Lock Screen (NO desktop windows/bar underneath, NO test buttons inside UI) -->
     <div id="lockOverlay" class="lock-overlay">
-      <!-- Top Password / Biometric Dynamic Island -->
-      <div id="lockPillWrap">
-        <div id="lockPill" class="lock-pill notif-glass">
-          <span style="font-size:14px;">👤</span>
-          <span id="lockFingerPulse" style="color:var(--accent);font-size:13px;" title="Escutando digital (1+3 tentativas)">🖐</span>
+      <div id="lockIsland" class="lock-island notif-glass">
+        <div class="lock-compact-content">
+          <span id="lockUserBtn" style="font-size:14px;cursor:pointer;" title="User">👤</span>
+          <span id="lockFingerPulse" class="lock-finger-pulse" style="color:var(--accent);font-size:13px;">🖐</span>
           <div id="lockDotsRow" class="lock-dots"></div>
-          <input id="lockPassInput" type="password" placeholder="Senha (1234)" style="background:transparent;border:0;outline:none;width:94px;font-size:12px;">
-          <button id="lockPassSubmit" class="pill-btn" style="padding:3px 8px;">OK</button>
-          <button id="lockFprintSuccess" class="pill-btn" style="padding:3px 8px;border-color:var(--bio-green);color:var(--bio-green);" title="Simular toque de digital válida">Digital ✓</button>
-          <button id="lockFprintFail" class="pill-btn" style="padding:3px 8px;border-color:var(--danger);color:var(--danger);" title="Simular falha biométrica (máx 4)">Falha ✕</button>
+          <input id="lockPassInput" class="lock-hidden-input" type="password" placeholder="••••">
+        </div>
+        <div class="lock-bio-ring-wrap">
+          <svg class="bio-ring-svg" width="72" height="72" viewBox="0 0 72 72">
+            <circle cx="36" cy="36" r="31" fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="4.2"/>
+            <circle id="bioRingProg" class="bio-ring-prog" cx="36" cy="36" r="31" fill="none" stroke="#30d158" stroke-width="4.2" stroke-linecap="round" stroke-dasharray="194.78" stroke-dashoffset="194.78"/>
+          </svg>
+          <span id="bioRingIcon" style="font-size:26px;">🖐</span>
         </div>
       </div>
 
-      <!-- Center Lock Depth Clock + Interactive Mouse Hint -->
-      <div style="text-align:center;pointer-events:none;">
-        <div id="lockBigTime" style="font-size:94px;font-weight:800;line-height:0.95;letter-spacing:-0.04em;opacity:0.92;">15:30</div>
-        <div style="font-family:var(--font-mono);font-size:14px;opacity:0.86;margin-top:6px;">Tela de Bloqueio Ativa (submap lock)</div>
-        <div id="lockMouseSkipRow" style="margin-top:12px;pointer-events:auto;display:flex;gap:8px;justify-content:center;">
-          <button class="pill-btn notif-glass" id="lockMousePrevBtn" title="mouse:275 na tela de bloqueio">◀ Mouse Voltar (Faixa)</button>
-          <button class="pill-btn notif-glass" id="lockMouseNextBtn" title="mouse:276 na tela de bloqueio">Mouse Seguir (Faixa) ▶</button>
-          <button class="pill-btn notif-glass" id="lockVolBtn">Vol +</button>
-        </div>
+      <!-- LockScreen Depth Clock -->
+      <div id="lockCenterClock" style="text-align:center;pointer-events:none;">
+        <div id="lockBigTime" style="font-size:96px;font-weight:800;line-height:0.92;letter-spacing:-0.04em;opacity:0.92;">15:52</div>
+        <div id="lockBigDate" style="font-size:15px;opacity:0.86;margin-top:6px;">Wednesday, December 23</div>
       </div>
 
-      <!-- Bottom iPhone 17 Liquid Glass Notifications Stack & LockStatusCard -->
-      <div id="lockBottomArea" class="lock-bottom-area">
+      <!-- Bottom iPhone 17 Liquid Glass Notifications Stack & LockStatusCard (360px) -->
+      <div id="lockBottomStage" class="lock-bottom-stage">
         <div id="lockStatusCard" class="notif-glass card-mini" style="width:100%;display:none;cursor:default;">
           <div id="lockStatusSquircle" class="squircle-36">🔊</div>
           <div style="flex:1;min-width:0;">
             <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;">
               <span id="lockStatusTitle">Volume</span>
-              <span id="lockStatusPct" class="mono" style="color:var(--accent)">70%</span>
+              <span id="lockStatusPct" style="color:var(--accent)">70%</span>
             </div>
             <div id="lockStatusBarWrap" class="osd-bar-track" style="height:4px;margin-top:5px;"><div id="lockStatusBarFill" class="osd-bar-fill" style="width:70%"></div></div>
             <div id="lockStatusSub" style="font-size:11px;color:var(--muted);display:none;"></div>
           </div>
         </div>
 
-        <div id="lockNotifsContainer" style="width:100%;display:flex;flex-direction:column;gap:8px;"></div>
-        <div id="lockHotPill" class="lock-hot-pill" title="Aproxime o cursor (20px) ou clique para revelar/ocultar notificações"></div>
+        <div id="lockCardsAnimator" class="lock-cards-animator"></div>
+        <div id="lockHotPill" class="lock-hot-pill"></div>
       </div>
     </div>
   </main>
 
-  <!-- RIGHT: TUTORIAL EXPLANATORY TEXT BOXES -->
+  <!-- RIGHT: TUTORIAL EXPLANATORY TEXT BOXES + HARDWARE / SIMULATION CONTROLS -->
   <aside class="tutorial-sidebar">
     <div class="tut-header">
       <div>
-        <div style="font-weight:800;font-size:14px;">Tutorial & Guia do Sistema</div>
-        <div style="font-size:11px;color:var(--muted);">hyprdebian • Hyprland + Quickshell + C</div>
+        <div id="tutHeaderTitle" style="font-weight:800;font-size:13.5px;">hyprdebian Tutorial</div>
+        <div id="tutHeaderSub" style="font-size:10.5px;color:var(--muted);">Interactive Desktop &amp; Docs</div>
       </div>
-      <span id="tutStepBadge" class="tut-badge">1 / 8</span>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <button id="tutLangBtn" class="pill-btn" title="Switch language (en-US / pt-BR)">en-US</button>
+        <span id="tutStepBadge" class="tut-badge">1 / 8</span>
+      </div>
     </div>
 
     <div id="tutStepper" class="tut-stepper"></div>
-
     <div id="tutBody" class="tut-body"></div>
 
     <div class="tut-footer">
-      <button id="tutPrevBtn" class="pill-btn">◀ Anterior</button>
-      <span id="tutFooterLabel" class="mono" style="font-size:11px;color:var(--muted);">Passo 1</span>
-      <button id="tutNextBtn" class="pill-btn active">Próximo ▶</button>
+      <button id="tutPrevBtn" class="pill-btn">◀ Prev</button>
+      <span id="tutFooterLabel" style="font-size:10.5px;color:var(--muted);">Step 1</span>
+      <button id="tutNextBtn" class="pill-btn active">Next ▶</button>
     </div>
   </aside>
 </div>
@@ -999,23 +1076,106 @@
   "use strict";
 
   // ------------------------------------------------------------------
-  // 1. State Model (Single Source of Truth for Mini OS + Tutorial)
+  // 1. Dictionary & Core Constants (Default strictly en-US - Regra 3)
   // ------------------------------------------------------------------
+  const UI_TEXT = {
+    "en-US": {
+      guideBtn: "Guide",
+      tutTitle: "hyprdebian Tutorial",
+      tutSub: "Interactive System & Docs",
+      prev: "◀ Prev",
+      next: "Next ▶",
+      dateShort: "Wed, Dec 23",
+      dateFull: "Wednesday, December 23",
+      whatLabel: "What it is",
+      howLabel: "Architecture & Code",
+      simLabel: "Hardware & Extra Controls",
+      keysLabel: "Shortcuts & IPC",
+      openInSystem: "Click items directly inside the desktop on the left, or trigger hardware events below:",
+      controlCenter: "Control Center",
+      appearance: "Appearance & Pywal",
+      displays: "Displays & Layout",
+      depthClock: "AI Depth Clock",
+      notifications: "Notifications",
+      mediaTitle: "Spotify Media",
+      searchPlaceholder: "Search apps or files (qs-search)...",
+      overviewTitle: "Workspaces & Tray",
+      timerTitle: "Task Timer & Stopwatch",
+      calendarTitle: "December 2026 • Agenda",
+      clipboardTitle: "Clipboard History",
+      lockPromptHint: "Fingerprint or password (1234) to view",
+      lockTapHint: "Click miniature to unlock notifications",
+      lockUnlockedHint: "Unlocked • Click here to enter desktop",
+      moreCount: "+{n} more",
+      volume: "Volume",
+      brightness: "Brightness",
+      muted: "Muted",
+      mic: "Microphone",
+      active: "Active",
+      sysmon: "System Monitor",
+      notes: "Sticky Notes",
+      clear: "Clear",
+      delete: "Delete",
+      emptyList: "Empty",
+      closeHint: "Close (#ff5f56)"
+    },
+    "pt-BR": {
+      guideBtn: "Guia",
+      tutTitle: "Tutorial hyprdebian",
+      tutSub: "Sistema Interativo & Docs",
+      prev: "◀ Anterior",
+      next: "Próximo ▶",
+      dateShort: "Qua, 23 Dez",
+      dateFull: "Quarta-feira, 23 de Dezembro",
+      whatLabel: "O que é",
+      howLabel: "Arquitetura & Código",
+      simLabel: "Controles de Hardware & Simulação",
+      keysLabel: "Atalhos & IPC",
+      openInSystem: "Interaja direto no desktop à esquerda ou simule eventos físicos de hardware abaixo:",
+      controlCenter: "Central de Controle",
+      appearance: "Aparência & Pywal",
+      displays: "Monitores & Escala",
+      depthClock: "Relógio Profundidade (IA)",
+      notifications: "Notificações",
+      mediaTitle: "Mídia Spotify",
+      searchPlaceholder: "Buscar apps ou arquivos (qs-search)...",
+      overviewTitle: "Workspaces & Tray",
+      timerTitle: "Timer Task & Cronômetro",
+      calendarTitle: "Dezembro 2026 • Agenda",
+      clipboardTitle: "Histórico Clipboard",
+      lockPromptHint: "Digital ou senha (1234) para ver",
+      lockTapHint: "Clique na miniatura para desbloquear",
+      lockUnlockedHint: "Liberado • Clique aqui para ir ao desktop",
+      moreCount: "+{n} mais",
+      volume: "Volume",
+      brightness: "Brilho",
+      muted: "Mudo",
+      mic: "Microfone",
+      active: "Ativo",
+      sysmon: "Monitor do Sistema",
+      notes: "Notas Adesivas",
+      clear: "Limpar",
+      delete: "Excluir",
+      emptyList: "Vazio",
+      closeHint: "Fechar (#ff5f56)"
+    }
+  };
+
   const ACCENTS = [
-    { key: "color4", hex: "#89b4fa", name: "Azul (color4)" },
-    { key: "color6", hex: "#94e2d5", name: "Ciano (color6)" },
-    { key: "color2", hex: "#a6e3a1", name: "Verde (color2)" },
-    { key: "color3", hex: "#f9e2af", name: "Âmbar (color3)" },
-    { key: "color1", hex: "#f38ba8", name: "Rosa (color1)" },
-    { key: "color5", hex: "#f5c2e7", name: "Lavanda (color5)" },
-    { key: "color7", hex: "#bac2de", name: "Neutro (color7)" }
+    { key: "color4", hex: "#89b4fa" },
+    { key: "color6", hex: "#94e2d5" },
+    { key: "color2", hex: "#a6e3a1" },
+    { key: "color3", hex: "#f9e2af" },
+    { key: "color1", hex: "#f38ba8" },
+    { key: "color5", hex: "#f5c2e7" },
+    { key: "color7", hex: "#bac2de" }
   ];
 
   const WALLPAPERS = [
-    { id: "mountain", name: "ThinkPad Night Peaks", sky1: "#16182c", sky2: "#26284a", sky3: "#483768" },
-    { id: "ocean", name: "Liquid Ocean Dawn", sky1: "#0f2233", sky2: "#16425b", sky3: "#2f6690" },
-    { id: "sunset", name: "Kyoto Sunset", sky1: "#291528", sky2: "#5e2744", sky3: "#a4455d" },
-    { id: "forest", name: "Nordic Pine", sky1: "#12211d", sky2: "#1e3a32", sky3: "#356154" }
+    { sky1: "#16182c", sky2: "#26284a", sky3: "#483768" },
+    { sky1: "#0f2233", sky2: "#16425b", sky3: "#2f6690" },
+    { sky1: "#291528", sky2: "#5e2744", sky3: "#a4455d" },
+    { sky1: "#12211d", sky2: "#1e3a32", sky3: "#356154" }
   ];
 
   const TRACKS = [
@@ -1025,17 +1185,17 @@
   ];
 
   const state = {
-    locale: "pt-BR",
+    locale: "en-US", // Default strictly en-US (Regra 3)
     isDark: true,
     isTranslucent: true,
     isAutoHide: false,
     gameMode: false,
-    powerProfile: 1, // 0=Eco, 1=Balanced, 2=Perf
+    powerProfile: 1,
     accent: "#89b4fa",
     wallpaperIdx: 0,
     depthEnabled: true,
     clockModel: "glass",
-    clockSizePx: 96,
+    clockSizePx: 98,
     volume: 70,
     muted: false,
     brightness: 78,
@@ -1044,8 +1204,8 @@
     btOn: true,
     dnd: false,
     activeWs: "1",
-    activePanel: null, // control | search | clipboard | notifications | timer | calendar | overview | media
-    ccSubmenu: "main", // main | display | audio | theme | depth | fingerprint
+    activePanel: null,
+    ccSubmenu: "main",
     clipboardTab: "all",
     recording: false,
     recordingPaused: false,
@@ -1059,222 +1219,352 @@
     lockMediaExpanded: false,
     trackIdx: 0,
     playing: true,
-    sysmonCpu: 24,
-    sysmonGpu: 18,
     tutorialStep: 0,
     windows: [
-      { id: "w1", ws: "1", title: "kitty — nvim GEMINI.md", icon: ">_", x: 40, y: 20, w: 360, h: 210, minimized: false, body: "$ qs-session reload\nINFO: Configuration Loaded\n$ qs-timer json | head -n 1\n{\"daemon\":true,\"active\":1}" },
-      { id: "w2", ws: "1", title: "Dolphin — MacFinder Pywal", icon: "📁", x: 425, y: 44, w: 330, h: 195, minimized: false, body: "Diretório: ~/.config/quickshell/\nPlug-in: libmacfinder.so (LD_PRELOAD)\nTema Kvantum sincronizado via wal-theme." },
-      { id: "w3", ws: "2", title: "Firefox — HyprDebian Docs", icon: "🌐", x: 75, y: 34, w: 390, h: 220, minimized: false, body: "GitHub Pages: maxcaetanoo.github.io/hyprdebian\nResizing rule: min(1100, monitor_w - 80)" },
-      { id: "w4", ws: "3", title: "Spotify — Reproduzindo", icon: "♫", x: 110, y: 45, w: 340, h: 190, minimized: false, body: "Ocultado para tray ao pressionar Super+Q (qs-tray hide)." },
-      { id: "w5", ws: "M", title: "btop — Special Magic", icon: "✦", x: 95, y: 40, w: 350, h: 200, minimized: false, body: "Workspace flutuante dedicado (Super+S)." }
+      { id: "w1", ws: "1", title: "kitty — nvim GEMINI.md", icon: ">_", x: 286, y: 12, w: 340, h: 196, minimized: false, body: "$ qs-session reload\nINFO: Configuration Loaded\n$ qs-timer json\n{\"daemon\":true,\"active\":1}" },
+      { id: "w2", ws: "1", title: "Dolphin — MacFinder", icon: "📁", x: 320, y: 222, w: 330, h: 176, minimized: false, body: "Theme: KvMacFinderPywal\nHook: libmacfinder.so (LD_PRELOAD)" },
+      { id: "w3", ws: "2", title: "Firefox ESR — Docs", icon: "🌐", x: 295, y: 24, w: 360, h: 210, minimized: false, body: "Window rule: min(1100, mon_w - 80)\nPiP pinned bottom-right." },
+      { id: "w4", ws: "3", title: "Spotify — Playing", icon: "♫", x: 310, y: 36, w: 330, h: 184, minimized: false, body: "Super+Q hides Spotify to tray instead of closing (qs-tray hide)." },
+      { id: "w5", ws: "M", title: "btop — special:magic", icon: "✦", x: 300, y: 30, w: 340, h: 190, minimized: false, body: "Scratchpad workspace (Super+S)." }
     ],
     notifications: [
-      { id: "n1", app: "Twingate", summary: "Autenticação Necessária", body: "Sua sessão expirou. Clique em Autenticar para reconectar.", critical: true, time: "agora", action: "Autenticar", expanded: false },
-      { id: "n2", app: "Timer Task", summary: "Alerta 2/4 — Foco", body: "Pausa de 5 minutos iniciada (kitchen_bell.wav).", critical: false, time: "2m", action: "Pausar", expanded: false },
-      { id: "n3", app: "Sistema", summary: "Bluetooth Conectado", body: "WH-1000XM4 • Bateria 85%", critical: false, time: "8m", action: null, expanded: false }
+      { id: "n1", app: "Twingate", summary: "Authentication Required", body: "Your VPN session expired. Authenticate to reconnect.", critical: true, time: "now", action: "Authenticate", expanded: false },
+      { id: "n2", app: "Timer Task", summary: "Interval 2/4 — Focus", body: "5-minute break started (kitchen_bell.wav).", critical: false, time: "2m", action: "Pause", expanded: false },
+      { id: "n3", app: "Bluetooth", summary: "Device Connected", body: "WH-1000XM4 • Battery 85%", critical: false, time: "8m", action: null, expanded: false }
     ],
     clipboard: [
       { id: "c1", kind: "text", fav: true, text: "quickshell ipc call theme reload" },
       { id: "c2", kind: "text", fav: false, text: "hyprctl eval \"_G.onQuickshellOverviewReady()\"" },
-      { id: "c3", kind: "image", fav: true, text: "[Imagem PNG 1920x1080] screenshot-2312.png" },
-      { id: "c4", kind: "text", fav: false, text: "qs-display apply-layout" }
+      { id: "c3", kind: "image", fav: true, text: "[PNG 1920x1080] screenshot-2312.png" }
     ],
     timers: {
-      taskName: "Estudo Linux", remaining: 1480, alertsDone: 2, alertsTotal: 4, running: true, phase: "work",
-      swRunning: false, swSec: 0, swLaps: [],
-      alarms: [{ id: "a1", time: "18:00", name: "Reunião", enabled: true }]
+      taskName: "System Study", remaining: 1480, alertsDone: 2, alertsTotal: 4, running: true, phase: "work", swRunning: false, swSec: 0
     },
     events: [
-      { id: "e1", day: 23, title: "Revisar documentação hyprdebian", time: "15:30", color: "#89b4fa", done: false },
-      { id: "e2", day: 24, title: "Backup automático de dotfiles", time: "09:00", color: "#a6e3a1", done: false }
+      { id: "e1", day: 23, title: "Review hyprdebian docs", time: "15:30", color: "#89b4fa", done: false },
+      { id: "e2", day: 24, title: "Dotfiles automated backup", time: "09:00", color: "#a6e3a1", done: false }
     ],
-    monitors: { mirror: false, primary: "eDP-1", extPos: "right", scale: "100%" },
-    selectedApps: [
-      { name: "Spotify", cmd: "spotify", icon: "♫" },
-      { name: "Kitty", cmd: "kitty", icon: ">_" },
-      { name: "Firefox", cmd: "firefox", icon: "🌐" },
-      { name: "Dolphin", cmd: "dolphin", icon: "📁" }
-    ],
-    searchApps: [
-      { name: "Kitty Terminal", desc: "Terminal GPU OpenGL", cat: "App" },
-      { name: "Dolphin MacFinder", desc: "Gerenciador Kvantum Pywal", cat: "App" },
-      { name: "Firefox ESR", desc: "Navegador Web", cat: "App" },
-      { name: "Spotify", desc: "Player MPRIS", cat: "App" },
-      { name: "~/.config/quickshell/Theme.qml", desc: "Paleta 60-30-10 & Vidro", cat: "Arquivo" },
-      { id: "f2", name: "~/.config/hypr/modules/keybindings.lua", desc: "Atalhos Lua Hyprland", cat: "Arquivo" }
+    monitors: { mirror: false, primary: "eDP-1", extPos: "right" },
+    searchItems: [
+      { name: "Kitty Terminal", desc: "OpenGL GPU Terminal", cat: "App" },
+      { name: "Dolphin MacFinder", desc: "Kvantum Pywal File Manager", cat: "App" },
+      { name: "Firefox ESR", desc: "Web Browser", cat: "App" },
+      { name: "~/.config/quickshell/Theme.qml", desc: "60-30-10 Palette & Glass", cat: "File" },
+      { name: "~/.config/hypr/modules/keybindings.lua", desc: "Hyprland Lua Keybinds", cat: "File" }
     ]
   };
 
+  function tr(key) {
+    return (UI_TEXT[state.locale] && UI_TEXT[state.locale][key]) || UI_TEXT["en-US"][key] || key;
+  }
+
   // ------------------------------------------------------------------
-  // 2. Tutorial Chapters (Explanatory Text Boxes per System Area)
+  // 2. Dedicated Tutorial Steps (Each Step Configures its Own Stage Scene!)
   // ------------------------------------------------------------------
   const TUTORIAL_STEPS = [
     {
-      chip: "1. Visão Geral & Estética",
-      title: "Arquitetura 60-30-10 & Liquid Glass",
-      what: "Todo o desktop combina Hyprland (Lua ABI v0.56.2), Quickshell (QML v0.3.2 OpenGL) e 25 binários nativos em C/C++ (~/.local/bin), centralizando cache em ~/.cache/quickshell.",
-      how: [
-        "Regra 60-30-10: bg (60% superfície), fg/muted 100% opacos (30% leitura), accent Pywal (10% foco/estado).",
-        "Liquid Glass: barra (alpha 0.34/0.26) e notificações iPhone 17 (alpha 0.64/0.74) com borda especular 1px (LiquidGlassOverlay).",
-        "Hot Reload sem reiniciar: wal-theme gera Light/Dark e envia quickshell ipc call theme reload."
-      ],
-      keys: "Super+R (recarrega shell preservando qs-timer) • XF86Tools (Tema Light/Dark)",
-      cmd: "quickshell ipc call theme toggleBarTranslucent",
-      ctas: [
-        { label: "Alternar Claro/Escuro", fn: () => toggleThemeMode() },
-        { label: "Alternar Vidro/Sólido", fn: () => toggleTranslucent() },
-        { label: "Abrir Tema & Cores", fn: () => openControlSub("theme") }
+      chip: { "en-US": "1. Theme & 60-30-10", "pt-BR": "1. Tema & 60-30-10" },
+      title: { "en-US": "Clean Desktop, Pywal 60-30-10 & hyprbars", "pt-BR": "Desktop Limpo, Pywal 60-30-10 & hyprbars" },
+      what: {
+        "en-US": "This is the unlocked Hyprland + Quickshell desktop on Workspace 1. Colors follow the 60-30-10 rule dynamically from Pywal without restarting the shell.",
+        "pt-BR": "Esta é a área de trabalho desbloqueada no Workspace 1. As cores seguem a proporção 60-30-10 dinamicamente via Pywal sem reiniciar o shell."
+      },
+      how: {
+        "en-US": [
+          "60% background (`bg`), 30% opaque foreground/muted (`fg`/`muted`), 10% interactive accent.",
+          "Hyprbars C++ plugin renders the 29px titlebar with `#ff5f56` Close, `#ffbd2e` Minimize, `#27c93f` Maximize.",
+          "Try dragging windows by their titlebar or minimizing one to watch it dock inside DynamicBar."
+        ],
+        "pt-BR": [
+          "60% fundo (`bg`), 30% texto 100% opaco (`fg`/`muted`), 10% destaque interativo.",
+          "Plugin C++ hyprbars desenha a barra de 29px com botões `#ff5f56` Fechar, `#ffbd2e` Minimizar e `#27c93f` Maximizar.",
+          "Arraste as janelas pela barra de título ou minimize uma delas para vê-la ir para a DynamicBar."
+        ]
+      },
+      keys: "Super+R (safe reload) • XF86Tools (Dark/Light) • Ctrl+XF86Tools (Glass/Solid)",
+      cmd: "quickshell ipc call theme reload",
+      enterScene: () => {
+        exitLockClean();
+        state.activePanel = null;
+        state.activeWs = "1";
+        state.gameMode = false;
+        toggleQuickHub(false);
+        $("dynamicPill").classList.remove("home-hover");
+        state.windows.forEach(w => { if (w.id === "w1" || w.id === "w2") w.minimized = false; });
+      },
+      actions: [
+        { label: { "en-US": "Toggle Dark / Light", "pt-BR": "Claro / Escuro" }, cls: "", fn: () => toggleThemeMode() },
+        { label: { "en-US": "Toggle Glass / Solid", "pt-BR": "Vidro / Sólido" }, cls: "secondary", fn: () => toggleTranslucent() },
+        { label: { "en-US": "Volume +", "pt-BR": "Volume +" }, cls: "secondary", fn: () => { state.muted = false; state.volume = (state.volume + 10) % 105 || 15; showOsd("volume"); } }
       ]
     },
     {
-      chip: "2. DynamicBar & Home",
-      title: "Barra Flutuante Inercial & HomeScreen",
-      what: "A barra no topo usa JellyPill com máscara dinâmica Wayland (anti-tremor) e física elástica OutBack ao trocar de espaço de trabalho.",
-      how: [
-        "Modo compacto (44px): relógio, ponto de gravação (#ff453a) e bateria.",
-        "Passe o mouse na barra para expandir (70px/108px): mostra data, atalho do Controle e bandeja de janelas minimizadas.",
-        "Scroll no relógio alterna entre hora atual e o Timer Task ativo; botão direito pausa/retoma."
-      ],
-      keys: "Super+B (Tap: espiar | Hold: Auto-Hide) • Super+1..0 (Workspaces) • Super+S (Magic)",
+      chip: { "en-US": "2. DynamicBar", "pt-BR": "2. DynamicBar" },
+      title: { "en-US": "Inertial DynamicBar & Minimized Tray", "pt-BR": "DynamicBar Inercial & Bandeja" },
+      what: {
+        "en-US": "Hovering the top Dynamic Island smoothly expands HomeScreen (date, notification/control icons, and minimized windows). Scrolling the clock switches to active Task Timers.",
+        "pt-BR": "Passar o cursor na ilha superior expande suavemente a HomeScreen (data, ícones de menu e janelas minimizadas). Rolar no relógio alterna com Timers Task."
+      },
+      how: {
+        "en-US": [
+          "Uses Wayland `Region` mask anti-jitter so panel animations never shift neighboring windows.",
+          "Switching workspaces triggers the 8-wave inertial jelly bounce (`barShakeAnim`).",
+          "Auto-Hide slides the bar away and reveals it cleanly on top-edge hover."
+        ],
+        "pt-BR": [
+          "Usa máscara Wayland `Region` anti-tremor para animar sem empurrar janelas.",
+          "Trocar de workspace dispara a física gelatinosa em 8 ondas (`barShakeAnim`).",
+          "Auto-Hide recolhe a barra e reexibe ao encostar no topo da tela."
+        ]
+      },
+      keys: "Super+B (Tap: peek | Hold: Auto-Hide) • Super+1..0 (Workspaces) • Super+S (Magic)",
       cmd: "quickshell ipc call bar toggleAutoHide",
-      ctas: [
-        { label: "Alternar Auto-Hide", fn: () => { state.isAutoHide = !state.isAutoHide; renderAll(); showOsd("theme", state.isAutoHide ? "Auto-Hide ON" : "Auto-Hide OFF"); } },
-        { label: "Simular Troca WS 2", fn: () => switchWorkspace("2") },
-        { label: "Minimizar Janela", fn: () => minimizeFirstWindow() }
+      enterScene: () => {
+        exitLockClean();
+        state.activePanel = null;
+        state.activeWs = "1";
+        state.windows[0].minimized = true;
+        toggleQuickHub(false);
+        $("dynamicPill").classList.add("home-hover");
+      },
+      actions: [
+        { label: { "en-US": "Switch to WS 2 (Jelly)", "pt-BR": "Ir p/ WS 2 (Jelly)" }, cls: "", fn: () => switchWorkspace("2") },
+        { label: { "en-US": "Switch to Magic (✦)", "pt-BR": "Ir p/ Magic (✦)" }, cls: "secondary", fn: () => switchWorkspace("M") },
+        { label: { "en-US": "Toggle Auto-Hide", "pt-BR": "Alternar Auto-Hide" }, cls: "secondary", fn: () => { state.isAutoHide = !state.isAutoHide; renderBarState(); showOsd("theme", "Auto-Hide: " + (state.isAutoHide ? "ON" : "OFF")); } }
       ]
     },
     {
-      chip: "3. Central & Hardware",
-      title: "Central de Controle Modular iOS-18",
-      what: "Painel central customizável (ordem, largura full/half e altura salvas em control_center_layout.json) integrando subtelas de Wi-Fi, Bluetooth, Áudio, Monitores, Tema e Biometria.",
-      how: [
-        "Botões seguem Regra 8 (caret > sem borda abre submenu) e Regra 9 (opacidade 0.35–0.40 ao desligar sem vermelho).",
-        "DisplayScreen (qs-display) organiza 2 monitores por arraste + atribui workspaces exclusivos 1..10 e espelhamento.",
-        "Alternância instantânea de idioma en-US <-> pt-BR persistida em ~/.cache/quickshell/locale."
-      ],
-      keys: "Super+C (Controle) • XF86AudioRaiseVolume / XF86MonBrightnessUp",
-      cmd: "quickshell ipc call locale toggle",
-      ctas: [
-        { label: "Abrir Central", fn: () => openPanel("control", "main") },
-        { label: "Configurar Monitores", fn: () => openControlSub("display") },
-        { label: "Trocar Idioma (EN/PT)", fn: () => toggleLocale() }
+      chip: { "en-US": "3. Control Center", "pt-BR": "3. Central Controle" },
+      title: { "en-US": "Modular Control Center & Displays", "pt-BR": "Central de Controle Modular & Telas" },
+      what: {
+        "en-US": "An iOS-18 customizable Control Center (`360px`) with reorderable modules, sliders, power profiles, dual-monitor layout manager, and live Theme/Accent pickers.",
+        "pt-BR": "Central customizável estilo iOS 18 (`360px`) com sliders, perfis de energia, gerenciador de monitores e seletores Pywal ao vivo."
+      },
+      how: {
+        "en-US": [
+          "Follows Regra 8 (borderless `>` carets open submenus) and Regra 9 (0.35–0.40 opacity when off).",
+          "Click the Theme or Displays caret inside the panel on the left to inspect nested subviews.",
+          "Displays (`qs-display`) persist layout and workspace ownership autonomously outside Quickshell."
+        ],
+        "pt-BR": [
+          "Segue Regra 8 (carets `>` sem borda abrem submenus) e Regra 9 (opacidade 0.35–0.40 desligado).",
+          "Clique nas setas de Tema ou Monitores dentro do painel à esquerda para navegar nos submenus.",
+          "Monitores (`qs-display`) persistem layout e workspaces autonomamente fora do Quickshell."
+        ]
+      },
+      keys: "Super+C (Control Center) • XF86AudioRaiseVolume • XF86MonBrightnessUp",
+      cmd: "quickshell ipc call controlCenter toggle",
+      enterScene: () => {
+        exitLockClean();
+        state.activeWs = "1";
+        state.windows.forEach(w => { w.minimized = false; });
+        toggleQuickHub(false);
+        state.activePanel = "control";
+        state.ccSubmenu = "main";
+      },
+      actions: [
+        { label: { "en-US": "Submenu: Theme", "pt-BR": "Submenu: Tema" }, cls: "", fn: () => { state.activePanel = "control"; state.ccSubmenu = "theme"; renderAll(); } },
+        { label: { "en-US": "Submenu: Displays", "pt-BR": "Submenu: Monitores" }, cls: "secondary", fn: () => { state.activePanel = "control"; state.ccSubmenu = "display"; renderAll(); } },
+        { label: { "en-US": "Brightness +", "pt-BR": "Brilho +" }, cls: "secondary", fn: () => { state.brightness = Math.min(100, state.brightness + 10); showOsd("brightness"); if (state.activePanel === "control") renderPanel(); } }
       ]
     },
     {
-      chip: "4. Relógio Profundidade",
-      title: "Depth Clock com IA ONNX Runtime",
-      what: "O binário qs-depth usa o modelo Depth Anything V2 (ONNX Runtime) para segmentar o primeiro plano do papel de parede e posicionar o relógio atrás de montanhas/sujeitos.",
-      how: [
-        "Gera mapa binário QSD2 e máscaras RGBA com feathering suave; reajustar nível 0–100% não reexecuta a IA.",
-        "4 modelos (Classic, Editorial, Stacked, Minimal), 6 fontes, modo Vidro (GlassTimeGlyph) vs Sólido e arraste livre.",
-        "Experimente arrastar o relógio grande ao centro da tela ou alternar papéis de parede no Controle!"
-      ],
-      keys: "Central de Controle -> Widgets -> Relógio de Profundidade",
+      chip: { "en-US": "4. AI Depth Clock", "pt-BR": "4. Relógio IA" },
+      title: { "en-US": "Depth Anything V2 (ONNX Runtime) Clock", "pt-BR": "Relógio de Profundidade com IA ONNX" },
+      what: {
+        "en-US": "Windows are cleared on this step so you can see the full-size Depth Clock tucked behind the foreground mountain silhouette—and drag it freely across the wallpaper!",
+        "pt-BR": "Ocultamos as janelas neste passo para você ver o Relógio de Profundidade atrás da montanha em primeiro plano — e arrastá-lo livremente pelo wallpaper!"
+      },
+      how: {
+        "en-US": [
+          "`qs-depth` runs Depth Anything V2 (ONNX Runtime) once per wallpaper and caches a `.qsd` depth map + RGBA cutout mask.",
+          "`GlassTimeGlyph` draws 4 `OpacityMask` passes for refractive liquid-glass typography.",
+          "Every wallpaper stores its own independent clock profile in `~/.cache/quickshell/depth_clock.json`."
+        ],
+        "pt-BR": [
+          "`qs-depth` executa o Depth Anything V2 (ONNX Runtime) e salva cache `.qsd` + máscara RGBA.",
+          "`GlassTimeGlyph` aplica 4 passes `OpacityMask` para o efeito vidro líquido nos dígitos.",
+          "Cada papel de parede guarda seu perfil próprio em `~/.cache/quickshell/depth_clock.json`."
+        ]
+      },
+      keys: "Control Center -> Widgets -> Depth Clock -> Move on Desktop",
       cmd: "qs-depth ensure <wallpaper.jpg> auto",
-      ctas: [
-        { label: "Abrir Config Relógio", fn: () => openControlSub("depth") },
-        { label: "Trocar Wallpaper", fn: () => { state.wallpaperIdx = (state.wallpaperIdx + 1) % WALLPAPERS.length; renderAll(); } },
-        { label: "Alternar Oclusão IA", fn: () => { state.depthEnabled = !state.depthEnabled; renderAll(); } }
+      enterScene: () => {
+        exitLockClean();
+        state.activeWs = "4"; // Empty clean wallpaper showcase!
+        state.activePanel = null;
+        toggleQuickHub(false);
+      },
+      actions: [
+        { label: { "en-US": "Next Wallpaper", "pt-BR": "Trocar Wallpaper" }, cls: "", fn: () => { state.wallpaperIdx = (state.wallpaperIdx + 1) % WALLPAPERS.length; applyThemeCss(); } },
+        { label: { "en-US": "Toggle Glass / Solid", "pt-BR": "Vidro / Sólido" }, cls: "secondary", fn: () => { state.clockModel = state.clockModel === "glass" ? "solid" : "glass"; applyThemeCss(); } },
+        { label: { "en-US": "Toggle AI Mask", "pt-BR": "Alternar Máscara IA" }, cls: "secondary", fn: () => { state.depthEnabled = !state.depthEnabled; applyThemeCss(); } }
       ]
     },
     {
-      chip: "5. Notificações & Mídia",
-      title: "Notificações iPhone, Twingate & Pseudo-Mídia",
-      what: "Popups (qs-notification) e Central de Notificações (Super+N) sincronizados em tempo real, com persistência de críticas e ativas após reinício do Quickshell.",
-      how: [
-        "Hover pausa o timer de drenagem; notificações de autenticação Twingate são promovidas a urgentes com som.",
-        "No topo da Central aparece sempre a pseudo-notificação da música atual: modo compacto só mostra capa, título e artista; ao expandir abre todos os controles da MediaScreen.",
-        "Pressione Super+N ou clique abaixo para testar popups e expandir a música."
-      ],
-      keys: "Super+N (Central) • Super+Space (Tap: Play/Pause | Hold: MediaScreen)",
+      chip: { "en-US": "5. Notifications & Media", "pt-BR": "5. Notif. & Mídia" },
+      title: { "en-US": "Persistent Notifications, Twingate & Music", "pt-BR": "Notificações, Twingate & Pseudo-Mídia" },
+      what: {
+        "en-US": "Notification Center (`360px`) keeps the current Spotify song pinned at the top (compact: cover + title + artist; expanded: full MediaScreen controls) alongside persistent alerts.",
+        "pt-BR": "A Central (`360px`) fixa a música atual no topo (compacto: capa, título e artista; expandido: toda a MediaScreen) junto às notificações."
+      },
+      how: {
+        "en-US": [
+          "Critical alerts & un-expired normal popups persist across Quickshell restarts (`NotificationHistory.qml`).",
+          "Twingate auth notifications (`open_url_action` / Authenticate) auto-upgrade to urgent persistent alerts.",
+          "Hovering any popup pauses its drain bar; clicking the music card expands `MediaScreen` inline."
+        ],
+        "pt-BR": [
+          "Notificações críticas e popups ativos voltam após reiniciar o Quickshell (`NotificationHistory.qml`).",
+          "Notificações de autenticação Twingate são promovidas a alertas urgentes com som.",
+          "Passar o mouse sobre o popup pausa a barra; clicar no card de música expande a `MediaScreen`."
+        ]
+      },
+      keys: "Super+N (Notifications) • Super+Space (Tap: Play/Pause | Hold: MediaScreen)",
       cmd: "quickshell ipc call notificationMenu toggle",
-      ctas: [
-        { label: "Abrir Central Notif.", fn: () => openPanel("notifications") },
-        { label: "Disparar Twingate Auth", fn: () => spawnNotification("Twingate", "Autenticação Necessária", "Toque para autenticar sua sessão VPN.", true, "Autenticar") },
-        { label: "Abrir Player Mídia", fn: () => openPanel("media") }
+      enterScene: () => {
+        exitLockClean();
+        state.activeWs = "4";
+        state.activePanel = "notifications";
+        state.ccSubmenu = "main";
+        toggleQuickHub(false);
+      },
+      actions: [
+        { label: { "en-US": "Trigger Twingate Auth", "pt-BR": "Simular Twingate Auth" }, cls: "danger", fn: () => spawnNotification("Twingate", "Authentication Required", "Click Authenticate to renew VPN.", true, "Authenticate") },
+        { label: { "en-US": "Spawn Test Popup", "pt-BR": "Popup Comum (10s)" }, cls: "secondary", fn: () => spawnNotification("Build", "C Backends Compiled", "All 25 binaries passed -Wall -Wextra.", false, "Open") },
+        { label: { "en-US": "Next Track", "pt-BR": "Próxima Música" }, cls: "secondary", fn: () => nextTrackSim() }
       ]
     },
     {
-      chip: "6. Bloqueio iPhone 17",
-      title: "Tela de Bloqueio, Biometria & Vidro Fosco",
-      what: "Overlay em todas as telas com transição suave, vinheta radial, relógio de profundidade e pilha de notificações Liquid Glass desfocada (LockGlassSurface).",
-      how: [
-        "Autenticação paralela via PAM + sd-bus (1 + 3 tentativas na digital ou senha 1234 instantânea).",
-        "Notificações ocultam na base e reaparecem ao aproximar 20px; clicar pede digital ou senha permanecendo na tela de bloqueio para expandir; música tocando gera pseudo-notificação automática.",
-        "Exclusivo no submap lock: mouse voltar/seguir muda faixas, OSD padrão é ocultado e substituído pelo card discreto estilo notificação."
-      ],
-      keys: "Super+L (Bloquear) • Mouse 275/276 (Faixa Anterior/Próxima) • XF86Audio/Brightness",
+      chip: { "en-US": "6. Lock Screen", "pt-BR": "6. Tela Bloqueio" },
+      title: { "en-US": "iPhone 17 Lock Screen, Biometrics & Submap", "pt-BR": "Tela de Bloqueio iPhone 17, Biometria & Submap" },
+      what: {
+        "en-US": "Full-screen overlay hiding every desktop window/bar. Features parallel password (`1234`) + 1+3 fingerprint auth, blurred Liquid Glass notifications, and LockStatusCard.",
+        "pt-BR": "Overlay em tela cheia ocultando janelas e barra. Autenticação paralela senha (`1234`) + digital (1+3 tentativas), notificações Liquid Glass desfocadas e LockStatusCard."
+      },
+      how: {
+        "en-US": [
+          "Clicking the bottom miniature prompts fingerprint OR password (`1234`) while staying on the Lock Screen so you can expand notifications & music controls.",
+          "Playing music automatically pins the Music Pseudo-Notification on the Lock Screen.",
+          "`submap lock` exclusively permits volume, brightness, and `mouse:275/276` track controls—replacing the standard OSD with `LockStatusCard` (no Play button on song change)."
+        ],
+        "pt-BR": [
+          "Clicar na miniatura pede digital OU senha (`1234`) mantendo na tela de bloqueio para expandir notificações e música.",
+          "Música tocando fixa a pseudo-notificação no bloqueio.",
+          "`submap lock` libera apenas volume, brilho e mouse voltar/seguir (`mouse:275/276`), trocando o OSD pelo `LockStatusCard` (sem botão Play)."
+        ]
+      },
+      keys: "Super+L (Lock) • Type 1234+Enter or use Hardware Sim buttons ->",
       cmd: "quickshell ipc call lockScreen lock",
-      ctas: [
-        { label: "Entrar na Tela de Bloqueio", fn: () => setLocked(true) },
-        { label: "Simular Vol+ Bloqueado", fn: () => { if (!state.isLocked) setLocked(true); triggerLockMediaOrVol("vol"); } }
+      enterScene: () => {
+        setLocked(true);
+      },
+      actions: [
+        { label: { "en-US": "Touch Fingerprint ✓", "pt-BR": "Passar Digital ✓" }, cls: "good", fn: () => triggerLockBiometricAnim(true) },
+        { label: { "en-US": "Fingerprint Fail ✕", "pt-BR": "Falhar Digital ✕" }, cls: "danger", fn: () => triggerLockBiometricAnim(false) },
+        { label: { "en-US": "Mouse Back (275)", "pt-BR": "Mouse Voltar (275)" }, cls: "secondary", fn: () => { prevTrackSim(); } },
+        { label: { "en-US": "Mouse Forward (276)", "pt-BR": "Mouse Seguir (276)" }, cls: "secondary", fn: () => { nextTrackSim(); } },
+        { label: { "en-US": "Volume + (No OSD)", "pt-BR": "Volume + (Sem OSD)" }, cls: "secondary", fn: () => { state.muted = false; state.volume = (state.volume + 10) % 105 || 15; showOsd("volume"); } }
       ]
     },
     {
-      chip: "7. Produtividade & Overview",
-      title: "Busca, Clipboard, Agenda, Timer & Overview",
-      what: "Conjunto integrado de utilitários C + QML carregados sob demanda via Loader (RAM zero quando fechados).",
-      how: [
-        "Search (Super+A): apps + arquivos com submenu 'Abrir com...' (Neovim prioritário).",
-        "Clipboard (Super+V): histórico persistente Wayland (ext-data-control-v1) com imagens, texto e favoritos.",
-        "Timer (Super+T): abas Task (intervalos + pausas + step alerts), Simple, Cronômetro e Alarmes autônomos.",
-        "Overview (Super+Tab): grade de workspaces com arraste de janelas, barra Tray e fechamento #ff5f56."
-      ],
-      keys: "Super+A • Super+V • Super+T • Super+Ctrl+C • Super+Tab • Alt+Tab",
-      cmd: "qs-timer task Estudo 25m 5m 1m",
-      ctas: [
-        { label: "Busca", fn: () => openPanel("search") },
-        { label: "Clipboard", fn: () => openPanel("clipboard") },
-        { label: "Timer Task", fn: () => openPanel("timer") },
-        { label: "Overview", fn: () => openPanel("overview") }
+      chip: { "en-US": "7. Productivity", "pt-BR": "7. Produtividade" },
+      title: { "en-US": "Search, Clipboard, Timer, Calendar & Overview", "pt-BR": "Busca, Clipboard, Timer, Agenda & Overview" },
+      what: {
+        "en-US": "All productivity tools load lazily inside `DynamicBar` via `ErrorBoundary` and unload completely (`active: false`) on `Esc` or hover-out.",
+        "pt-BR": "Todas as telas de produtividade carregam sob demanda na `DynamicBar` via `ErrorBoundary` e são descarregadas da RAM ao fechar."
+      },
+      how: {
+        "en-US": [
+          "`OverviewWorkspacesScreen`: 1–4 columns, system tray strip, `#ff5f56` window close circles, drag-and-drop.",
+          "`TimerScreen`: autonomous `qs-timer` daemon with Task interval step-alerts (`--sync`), stopwatch & alarms.",
+          "`SearchScreen`, `ClipboardScreen` (Wayland + `inotify`), and `CalendarScreen`."
+        ],
+        "pt-BR": [
+          "`OverviewWorkspacesScreen`: grade 1–4 cols, tira de tray, fechamento em `#ff5f56` e arraste.",
+          "`TimerScreen`: daemon autônomo `qs-timer` com alertas em passos (`--sync`), cronômetro e alarmes.",
+          "`SearchScreen`, `ClipboardScreen` (Wayland + `inotify`) e `CalendarScreen`."
+        ]
+      },
+      keys: "Super+Tab (Overview) • Super+A (Search) • Super+V (Clipboard) • Super+T (Timer)",
+      cmd: "quickshell ipc call overviewWorkspaces toggle",
+      enterScene: () => {
+        exitLockClean();
+        state.activeWs = "1";
+        state.windows.forEach(w => { if (w.id === "w1" || w.id === "w2") w.minimized = false; });
+        toggleQuickHub(false);
+        state.activePanel = "overview";
+      },
+      actions: [
+        { label: { "en-US": "Overview", "pt-BR": "Overview" }, cls: "", fn: () => openPanel("overview") },
+        { label: { "en-US": "Search", "pt-BR": "Busca" }, cls: "secondary", fn: () => openPanel("search") },
+        { label: { "en-US": "Clipboard", "pt-BR": "Clipboard" }, cls: "secondary", fn: () => openPanel("clipboard") },
+        { label: { "en-US": "Timer", "pt-BR": "Timer" }, cls: "secondary", fn: () => openPanel("timer") },
+        { label: { "en-US": "Calendar", "pt-BR": "Agenda" }, cls: "secondary", fn: () => openPanel("calendar") }
       ]
     },
     {
-      chip: "8. Widgets & Acesso Rápido",
-      title: "Widgets de Desktop, Overlay & Hub Radial",
-      what: "Widgets espelhados no desktop (SystemMonitor, MediaWidget c/ letras e StickyNotes estilo Neovim) que também flutuam sobre jogos (Super+D) ou apenas os fixados (Alt+Space).",
-      how: [
-        "Hub AssistiveTouch (canto inferior esquerdo ou duplo Ctrl): botão discreto arrastável com anel polar de 800ms e 6 ações (Screenshot, Record c/ delay, Game Mode, Power, Quick Apps, Lock).",
-        "Segure/arraste qualquer widget na tela simulada para reposicionar; edite suas notas em tempo real na caixa Sticky Notes."
-      ],
-      keys: "Ctrl+Ctrl (Hub Radial) • Super+D (Overlay) • Alt+Space (Widgets Fixados) • Super+G (Jogos / Game Mode)",
+      chip: { "en-US": "8. Widgets & Hub", "pt-BR": "8. Widgets & Hub" },
+      title: { "en-US": "Desktop Widgets & 800ms Radial Quick Access", "pt-BR": "Widgets & Anel Radial 800ms" },
+      what: {
+        "en-US": "Mirrorable desktop widgets (`SystemMonitor`, `MediaWidget`, `StickyNotes`) plus the corner AssistiveTouch hub spawning 6 radial circles clockwise over `800ms`.",
+        "pt-BR": "Widgets espelhados (`SystemMonitor`, `MediaWidget`, `StickyNotes`) e hub AssistiveTouch no canto que anima 6 círculos no sentido horário em `800ms`."
+      },
+      how: {
+        "en-US": [
+          "Click the bottom-left `◎` hub or press `Ctrl` twice quickly (`Ctrl+Ctrl`) to expand the radial ring.",
+          "Satellites: Screenshot, Record (with delay/mic), Game Mode, Power submenu, Quick Apps (up to 6), and Lock.",
+          "Drag any widget by its header (`SystemMonitor`, `Media`, `StickyNotes`) around the desktop."
+        ],
+        "pt-BR": [
+          "Clique no botão `◎` no canto inferior esquerdo ou pressione `Ctrl` 2x (`Ctrl+Ctrl`) para expandir o anel.",
+          "Satélites: Screenshot, Gravação, Game Mode, Energia, Quick Apps (até 6) e Bloquear.",
+          "Arraste qualquer widget pelo título (`SystemMonitor`, `Media`, `StickyNotes`) pelo desktop."
+        ]
+      },
+      keys: "Ctrl+Ctrl (Quick Access Hub) • Super+D (Overlay) • Alt+Space (Pinned) • Super+G (Games)",
       cmd: "quickshell ipc call widgetOverlay toggleQuickAccess",
-      ctas: [
-        { label: "Abrir Anel Radial (Ctrl+Ctrl)", fn: () => toggleQuickHub(true) },
-        { label: "Alternar Game Mode", fn: () => toggleGameMode() }
+      enterScene: () => {
+        exitLockClean();
+        state.activeWs = "4"; // Clear center so widgets & radial hub shine
+        state.activePanel = null;
+        state.gameMode = false;
+        toggleQuickHub(true);
+      },
+      actions: [
+        { label: { "en-US": "Replay 800ms Ring", "pt-BR": "Repetir Animação 800ms" }, cls: "", fn: () => { toggleQuickHub(false); setTimeout(() => toggleQuickHub(true), 120); } },
+        { label: { "en-US": "Toggle Game Mode", "pt-BR": "Alternar Game Mode" }, cls: "secondary", fn: () => toggleGameMode() }
       ]
     }
   ];
 
   // ------------------------------------------------------------------
-  // 3. DOM References & Theme Application
+  // 3. DOM Helpers & Reactive Theme CSS
   // ------------------------------------------------------------------
   const $ = id => document.getElementById(id);
 
   function applyThemeCss() {
     const root = document.documentElement;
-    const bg = state.isDark ? "#1e1e2e" : "#eff1f5";
-    const rawFg = state.isDark ? "#cdd6f4" : "#4c4f69";
-    const fg = state.isDark ? "#f3f5fc" : "#181924";
-    const muted = state.isDark ? "#b8c2df" : "#565a73";
-    root.style.setProperty("--bg", bg);
-    root.style.setProperty("--raw-fg", rawFg);
-    root.style.setProperty("--fg", fg);
-    root.style.setProperty("--muted", muted);
+    root.style.setProperty("--bg", state.isDark ? "#1e1e2e" : "#eff1f5");
+    root.style.setProperty("--raw-fg", state.isDark ? "#cdd6f4" : "#4c4f69");
+    root.style.setProperty("--fg", state.isDark ? "#f3f5fc" : "#181924");
+    root.style.setProperty("--muted", state.isDark ? "#b8c2df" : "#565a73");
     root.style.setProperty("--accent", state.accent);
-    root.style.setProperty("--glass-bg", state.isDark ? "rgba(30, 30, 46, 0.42)" : "rgba(239, 241, 245, 0.56)");
-    root.style.setProperty("--glass-notif", state.isDark ? "rgba(30, 30, 46, 0.68)" : "rgba(239, 241, 245, 0.78)");
-    root.style.setProperty("--glass-card", state.isDark ? "rgba(255, 255, 255, 0.06)" : "rgba(255, 255, 255, 0.42)");
-    root.style.setProperty("--glass-rim", state.isDark ? "rgba(243, 245, 252, 0.22)" : "rgba(255, 255, 255, 0.70)");
-    root.style.setProperty("--glass-sheen", state.isDark ? "rgba(255, 255, 255, 0.30)" : "rgba(255, 255, 255, 0.85)");
+    root.style.setProperty("--glass-bg", state.isDark ? "rgba(30, 30, 46, 0.38)" : "rgba(239, 241, 245, 0.56)");
+    root.style.setProperty("--glass-notif", state.isDark ? "rgba(30, 30, 46, 0.66)" : "rgba(239, 241, 245, 0.78)");
+    root.style.setProperty("--glass-card", state.isDark ? "rgba(255, 255, 255, 0.06)" : "rgba(255, 255, 255, 0.44)");
+    root.style.setProperty("--glass-rim", state.isDark ? "rgba(243, 245, 252, 0.22)" : "rgba(255, 255, 255, 0.72)");
+    root.style.setProperty("--glass-sheen", state.isDark ? "rgba(255, 255, 255, 0.32)" : "rgba(255, 255, 255, 0.86)");
 
     const wp = WALLPAPERS[state.wallpaperIdx];
     root.style.setProperty("--wp-sky-1", state.isDark ? wp.sky1 : "#b8cbe6");
     root.style.setProperty("--wp-sky-2", state.isDark ? wp.sky2 : "#d5e0f2");
     root.style.setProperty("--wp-sky-3", state.isDark ? wp.sky3 : "#f2dce4");
 
-    $("desktop").classList.toggle("solid-mode", !state.isTranslucent || state.powerProfile === 0);
+    const desktop = $("desktop");
+    desktop.classList.toggle("solid-mode", !state.isTranslucent || state.powerProfile === 0);
+    desktop.classList.toggle("game-mode-active", state.gameMode);
+    desktop.classList.toggle("locked-active", state.isLocked);
 
     const dc = $("depthClock");
     const dct = $("depthClockTime");
@@ -1286,12 +1576,12 @@
   }
 
   // ------------------------------------------------------------------
-  // 4. Simulation Actions & Helpers
+  // 4. Core Simulation Controls & Animations
   // ------------------------------------------------------------------
   let osdTimer = null;
   function showOsd(kind, textOrVal) {
     if (state.isLocked) {
-      triggerLockStatusCard(kind, textOrVal);
+      triggerLockStatusCard(kind);
       return;
     }
     const osd = $("osdCapsule");
@@ -1301,29 +1591,30 @@
     const titleEl = $("osdTitle");
     const iconEl = $("osdCircle");
 
+    osd.classList.toggle("media-wide", kind === "media");
     if (kind === "volume") {
       iconEl.textContent = state.muted ? "🔇" : "🔊";
-      titleEl.textContent = state.locale === "pt-BR" ? "Volume" : "Volume";
-      valEl.textContent = state.muted ? (state.locale === "pt-BR" ? "Mudo" : "Muted") : state.volume + "%";
+      titleEl.textContent = tr("volume");
+      valEl.textContent = state.muted ? tr("muted") : state.volume + "%";
       $("osdBarFill").style.width = state.volume + "%";
       track.style.display = "block"; sub.style.display = "none";
     } else if (kind === "brightness") {
       iconEl.textContent = "☀";
-      titleEl.textContent = state.locale === "pt-BR" ? "Brilho" : "Brightness";
+      titleEl.textContent = tr("brightness");
       valEl.textContent = state.brightness + "%";
       $("osdBarFill").style.width = state.brightness + "%";
       track.style.display = "block"; sub.style.display = "none";
     } else if (kind === "media") {
-      const tr = TRACKS[state.trackIdx];
+      const trk = TRACKS[state.trackIdx];
       iconEl.textContent = "♫";
-      titleEl.textContent = tr.title;
+      titleEl.textContent = trk.title;
       valEl.textContent = "";
       track.style.display = "none";
       sub.style.display = "block";
-      sub.textContent = tr.artist;
+      sub.textContent = trk.artist;
     } else {
       iconEl.textContent = kind === "ws" ? "▣" : "◐";
-      titleEl.textContent = kind === "ws" ? "Workspace" : "Sistema";
+      titleEl.textContent = kind === "ws" ? "Workspace" : "System";
       valEl.textContent = "";
       track.style.display = "none";
       sub.style.display = "block";
@@ -1332,11 +1623,11 @@
 
     osd.classList.add("visible");
     clearTimeout(osdTimer);
-    osdTimer = setTimeout(() => osd.classList.remove("visible"), 1900);
+    osdTimer = setTimeout(() => osd.classList.remove("visible"), kind === "media" ? 2400 : 1800);
   }
 
   let lockCardTimer = null;
-  function triggerLockStatusCard(kind, extra) {
+  function triggerLockStatusCard(kind) {
     const card = $("lockStatusCard");
     const barWrap = $("lockStatusBarWrap");
     const sub = $("lockStatusSub");
@@ -1346,39 +1637,44 @@
 
     if (kind === "volume") {
       sq.textContent = state.muted ? "🔇" : "🔊";
-      title.textContent = state.locale === "pt-BR" ? "Volume" : "Volume";
-      pct.textContent = state.muted ? "Mudo" : state.volume + "%";
+      title.textContent = tr("volume");
+      pct.textContent = state.muted ? tr("muted") : state.volume + "%";
       $("lockStatusBarFill").style.width = state.volume + "%";
       barWrap.style.display = "block"; sub.style.display = "none";
     } else if (kind === "brightness") {
       sq.textContent = "☀";
-      title.textContent = "Brilho";
+      title.textContent = tr("brightness");
       pct.textContent = state.brightness + "%";
       $("lockStatusBarFill").style.width = state.brightness + "%";
       barWrap.style.display = "block"; sub.style.display = "none";
     } else {
-      const tr = TRACKS[state.trackIdx];
+      const trk = TRACKS[state.trackIdx];
       sq.textContent = "♫";
-      title.textContent = tr.title;
-      pct.textContent = ""; // Zero botão/texto de play na notificação
+      title.textContent = trk.title;
+      pct.textContent = ""; // Zero play button/label when changing music
       barWrap.style.display = "none";
       sub.style.display = "block";
-      sub.textContent = tr.artist;
+      sub.textContent = trk.artist;
     }
-
     card.style.display = "flex";
     clearTimeout(lockCardTimer);
-    lockCardTimer = setTimeout(() => { card.style.display = "none"; }, 2200);
+    lockCardTimer = setTimeout(() => { card.style.display = "none"; }, kind === "media" ? 2200 : 1800);
   }
 
-  function triggerLockMediaOrVol(type) {
-    if (type === "vol") {
-      state.volume = Math.min(100, state.volume + 5);
-      showOsd("volume");
-    } else {
-      showOsd("media");
-    }
-    renderAll();
+  function nextTrackSim() {
+    state.trackIdx = (state.trackIdx + 1) % TRACKS.length;
+    showOsd("media");
+    syncWidgetsText();
+    if (state.isLocked) renderLockNotifications();
+    else if (state.activePanel === "notifications" || state.activePanel === "media") renderPanel();
+  }
+
+  function prevTrackSim() {
+    state.trackIdx = (state.trackIdx - 1 + TRACKS.length) % TRACKS.length;
+    showOsd("media");
+    syncWidgetsText();
+    if (state.isLocked) renderLockNotifications();
+    else if (state.activePanel === "notifications" || state.activePanel === "media") renderPanel();
   }
 
   function switchWorkspace(ws) {
@@ -1387,48 +1683,39 @@
     pill.classList.remove("jelly-bounce");
     void pill.offsetWidth;
     pill.classList.add("jelly-bounce");
+    $("barWsChip").textContent = ws === "M" ? "✦ Magic" : "WS " + ws;
     showOsd("ws", ws === "M" ? "special:magic" : "Workspace " + ws);
     renderWindows();
-    renderDock();
-    $("barWsChip").textContent = ws === "M" ? "✦ Magic" : "WS " + ws;
-  }
-
-  function minimizeFirstWindow() {
-    const w = state.windows.find(x => x.ws === state.activeWs && !x.minimized);
-    if (w) {
-      w.minimized = true;
-      $("dynamicPill").classList.add("home-hover");
-      renderAll();
-    }
   }
 
   function toggleThemeMode() {
     state.isDark = !state.isDark;
     applyThemeCss();
-    showOsd("theme", state.isDark ? "Modo Escuro (Pywal)" : "Modo Claro (Pywal)");
-    renderPanel();
+    showOsd("theme", state.isDark ? "Dark Mode" : "Light Mode");
+    if (state.activePanel === "control") renderPanel();
   }
 
   function toggleTranslucent() {
     if (state.powerProfile === 0) {
-      showOsd("theme", "Bloqueado no perfil Eco");
+      showOsd("theme", "Blocked in Eco mode");
       return;
     }
     state.isTranslucent = !state.isTranslucent;
     applyThemeCss();
-    renderPanel();
+    if (state.activePanel === "control") renderPanel();
   }
 
   function toggleLocale() {
-    state.locale = state.locale === "pt-BR" ? "en-US" : "pt-BR";
+    state.locale = state.locale === "en-US" ? "pt-BR" : "en-US";
     renderAll();
-    showOsd("theme", "Idioma: " + state.locale);
+    showOsd("theme", "Locale: " + state.locale);
   }
 
   function toggleGameMode() {
     state.gameMode = !state.gameMode;
-    showOsd("theme", state.gameMode ? "Game Mode ON (sem blur)" : "Game Mode OFF");
-    renderAll();
+    applyThemeCss();
+    showOsd("theme", state.gameMode ? "Game Mode ON" : "Game Mode OFF");
+    if (state.activePanel === "control") renderPanel();
   }
 
   function openPanel(name, sub) {
@@ -1440,26 +1727,17 @@
     }
     renderBarState();
     renderPanel();
-    renderDock();
-  }
-
-  function openControlSub(sub) {
-    state.activePanel = "control";
-    state.ccSubmenu = sub;
-    renderBarState();
-    renderPanel();
-    renderDock();
   }
 
   function spawnNotification(app, summary, body, critical, action) {
     const id = "n_" + Date.now();
-    state.notifications.unshift({ id, app, summary, body, critical, time: "agora", action, expanded: false });
-    if (state.notifications.length > 8) state.notifications.pop();
+    state.notifications.unshift({ id, app, summary, body, critical, time: "now", action, expanded: false });
+    if (state.notifications.length > 7) state.notifications.pop();
     if (!state.isLocked && !state.dnd && state.activePanel !== "notifications") {
       renderPopupToast(state.notifications[0]);
     }
-    renderPanel();
-    renderLockNotifications();
+    if (state.isLocked) renderLockNotifications();
+    else if (state.activePanel === "notifications") renderPanel();
   }
 
   function renderPopupToast(n) {
@@ -1468,16 +1746,15 @@
     el.className = "notif-popup-card notif-glass" + (n.critical ? " critical" : "");
     el.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
-        <span class="mono" style="font-size:10px;font-weight:700;color:${n.critical ? "var(--color1)" : "var(--accent)"}">${n.app}</span>
-        <span style="font-size:10px;color:var(--muted);">${n.critical ? "Persistente (hover pausa)" : "10s auto-fechar"}</span>
+        <span style="font-size:10px;font-weight:700;color:${n.critical ? "var(--color1)" : "var(--accent)"}">${n.app}</span>
+        <span style="font-size:10px;color:var(--muted);">${n.critical ? "Persistent" : "10s"}</span>
       </div>
-      <div style="font-size:13px;font-weight:700;margin-bottom:2px;">${n.summary}</div>
-      <div style="font-size:11.5px;color:var(--muted);">${n.body}</div>
+      <div style="font-size:12.5px;font-weight:700;margin-bottom:2px;">${n.summary}</div>
+      <div style="font-size:11px;color:var(--muted);">${n.body}</div>
       ${n.action ? `<div style="margin-top:8px;"><button class="pill-btn active">${n.action}</button></div>` : ""}
       ${n.critical ? "" : `<div class="notif-drain" style="width:100%;"></div>`}
     `;
-    let paused = false;
-    let pct = 100;
+    let paused = false, pct = 100;
     const drain = el.querySelector(".notif-drain");
     el.addEventListener("mouseenter", () => { paused = true; });
     el.addEventListener("mouseleave", () => { paused = false; });
@@ -1495,24 +1772,86 @@
     }
   }
 
-  function setLocked(locked) {
-    state.isLocked = locked;
+  // Biometric Dynamic Island Animation (38px pill -> 116x116 ring -> collapse)
+  let bioAnimLock = false;
+  function triggerLockBiometricAnim(success) {
+    if (!state.isLocked) setLocked(true);
+    if (bioAnimLock) return;
+    bioAnimLock = true;
+
+    const island = $("lockIsland");
+    const ring = $("bioRingProg");
+    const icon = $("bioRingIcon");
+    const circ = 194.78;
+
+    island.classList.add("biometric-expanded");
+    ring.style.strokeDashoffset = String(circ);
+    ring.style.stroke = success ? "#30d158" : "#ff5f56";
+    icon.textContent = success ? "✓" : "✕";
+    icon.style.color = success ? "#30d158" : "#ff5f56";
+
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        ring.style.strokeDashoffset = success ? "0" : String(circ * 0.35);
+      });
+    });
+
+    setTimeout(() => {
+      island.classList.remove("biometric-expanded");
+      bioAnimLock = false;
+      if (success) {
+        if (state.lockPromptingAuth) {
+          state.lockPromptingAuth = false;
+          state.lockNotifsUnlocked = true;
+          renderLockNotifications();
+        } else {
+          exitLockClean();
+          renderBarState();
+        }
+      } else {
+        state.lockFailCount++;
+        island.classList.remove("shake");
+        void island.offsetWidth;
+        island.classList.add("shake");
+      }
+    }, success ? 760 : 680);
+  }
+
+  function exitLockClean() {
+    state.isLocked = false;
     state.lockNotifsUnlocked = false;
     state.lockPromptingAuth = false;
     state.lockMediaExpanded = false;
     state.lockFailCount = 0;
-    if (locked) {
-      state.activePanel = null;
-      state.lockNotifsPeek = true;
-      renderBarState();
-    }
-    $("lockOverlay").classList.toggle("active", locked);
+    $("lockOverlay").classList.remove("active");
+    $("desktop").classList.remove("locked-active");
+    $("lockStatusCard").style.display = "none";
     $("lockPassInput").value = "";
+    renderLockDots();
+  }
+
+  function setLocked(locked) {
+    if (!locked) { exitLockClean(); renderBarState(); return; }
+    state.isLocked = true;
+    state.activePanel = null;
+    state.lockNotifsUnlocked = false;
+    state.lockPromptingAuth = false;
+    state.lockMediaExpanded = false;
+    state.lockNotifsPeek = true;
+    state.lockFailCount = 0;
+    $("desktop").classList.add("locked-active");
+    $("lockOverlay").classList.add("active");
+    $("lockPassInput").value = "";
+    renderBarState();
     renderLockDots();
     renderLockNotifications();
   }
 
+  // True 800ms clockwise polar spawn for AssistiveTouch 6 satellites
+  let radialTimers = [];
   function toggleQuickHub(forceState) {
+    radialTimers.forEach(clearTimeout);
+    radialTimers = [];
     state.quickHubOpen = forceState !== undefined ? forceState : !state.quickHubOpen;
     const wrap = $("quickHubWrap");
     wrap.classList.toggle("open", state.quickHubOpen);
@@ -1520,34 +1859,56 @@
     for (let i = 0; i < 6; i++) {
       const sat = $("radialSat" + i);
       const angle = (-90 + i * 60) * Math.PI / 180;
+      const tx = Math.round(Math.cos(angle) * radius);
+      const ty = Math.round(Math.sin(angle) * radius);
       if (state.quickHubOpen) {
-        const tx = Math.round(Math.cos(angle) * radius);
-        const ty = Math.round(Math.sin(angle) * radius);
-        sat.style.transitionDelay = (i * 55) + "ms";
+        const delay = i * 95; // ~800ms staggered clockwise sequence
+        sat.style.transitionDelay = delay + "ms";
         sat.style.transform = `translate(${tx}px, ${ty}px) scale(1)`;
       } else {
         sat.style.transitionDelay = "0ms";
-        sat.style.transform = "translate(0px, 0px) scale(0.4)";
+        sat.style.transform = "translate(0px, 0px) scale(0.35)";
       }
     }
   }
 
   // ------------------------------------------------------------------
-  // 5. Render Functions
+  // 5. Render Functions (Cleanly scoped so timers never kill CSS transitions)
   // ------------------------------------------------------------------
   function renderBarState() {
     const wrap = $("dynamicBarWrap");
     const pill = $("dynamicPill");
-    const body = $("barPanelBody");
     const hasPanel = Boolean(state.activePanel);
     wrap.classList.toggle("autohide-hidden", state.isAutoHide && !hasPanel);
     wrap.classList.toggle("has-panel", hasPanel);
     pill.classList.toggle("expanded", hasPanel);
-    body.style.display = hasPanel ? "block" : "none";
+
+    const panelWidths = {
+      control: "360px", notifications: "360px", media: "410px",
+      timer: "420px", search: "460px", clipboard: "460px",
+      calendar: "500px", overview: "480px"
+    };
+    if (hasPanel) {
+      pill.style.width = panelWidths[state.activePanel] || "360px";
+      pill.classList.remove("home-hover");
+    } else {
+      pill.style.width = "";
+    }
+
     $("recDot").style.display = state.recording ? "inline-block" : "none";
     $("recDot").classList.toggle("paused", state.recordingPaused);
-    $("homeDateBtn").textContent = state.locale === "pt-BR" ? "Ter, 23 Dez" : "Tue, Dec 23";
-    $("homeMenuBtn").textContent = state.locale === "pt-BR" ? "☰ Controle" : "☰ Control";
+    $("homeDateBtn").textContent = tr("dateShort");
+    $("toggleTutBtn").textContent = tr("guideBtn");
+    $("depthClockDate").textContent = tr("dateFull");
+    $("lockBigDate").textContent = tr("dateFull");
+    $("sysmonTitle").textContent = tr("sysmon");
+    $("notesTitle").textContent = tr("notes");
+  }
+
+  function syncWidgetsText() {
+    const trk = TRACKS[state.trackIdx];
+    $("wMediaTitle").textContent = trk.title;
+    $("wMediaArtist").textContent = trk.artist;
   }
 
   function renderWindows() {
@@ -1563,7 +1924,7 @@
         const chip = document.createElement("button");
         chip.className = "min-win-chip";
         chip.textContent = `${w.icon} ${w.title.split("—")[0].trim()}`;
-        chip.onclick = () => { w.minimized = false; state.activeWs = w.ws; renderAll(); };
+        chip.onclick = () => { w.minimized = false; state.activeWs = w.ws; renderWindows(); };
         minTray.appendChild(chip);
         return;
       }
@@ -1576,19 +1937,19 @@
       winEl.innerHTML = `
         <div class="hyprbar">
           <div class="hyprbar-dots">
-            <button class="hb-dot hb-close" title="Fechar (#ff5f56)">✕</button>
-            <button class="hb-dot hb-min" title="Minimizar para HomeScreen">–</button>
-            <button class="hb-dot hb-max" title="Maximizar / Tiling">□</button>
+            <button class="hb-dot hb-close" title="${tr("closeHint")}">✕</button>
+            <button class="hb-dot hb-min" title="Minimize">–</button>
+            <button class="hb-dot hb-max" title="Maximize">□</button>
           </div>
           <span style="opacity:0.9;">${w.icon} ${w.title}</span>
         </div>
-        <pre class="hypr-win-content mono">${w.body}</pre>
+        <pre class="hypr-win-content">${w.body}</pre>
       `;
       winEl.querySelector(".hb-close").onclick = e => { e.stopPropagation(); w.minimized = true; renderWindows(); };
       winEl.querySelector(".hb-min").onclick = e => { e.stopPropagation(); w.minimized = true; $("dynamicPill").classList.add("home-hover"); renderWindows(); };
       winEl.querySelector(".hb-max").onclick = e => {
         e.stopPropagation();
-        w.x = 12; w.y = 8; w.w = Math.max(360, layer.clientWidth - 24); w.h = Math.max(220, layer.clientHeight - 16);
+        w.x = 278; w.y = 8; w.w = Math.max(340, layer.clientWidth - 556); w.h = Math.max(240, layer.clientHeight - 24);
         renderWindows();
       };
       makeDraggable(winEl.querySelector(".hyprbar"), winEl, (nx, ny) => { w.x = nx; w.y = ny; });
@@ -1600,163 +1961,103 @@
   function renderPanel() {
     const body = $("barPanelBody");
     if (!state.activePanel) { body.innerHTML = ""; return; }
-
-    if (state.activePanel === "control") {
-      body.parentElement.style.width = "372px";
-      renderControlCenter(body);
-    } else if (state.activePanel === "search") {
-      body.parentElement.style.width = "430px";
-      renderSearchPanel(body);
-    } else if (state.activePanel === "clipboard") {
-      body.parentElement.style.width = "430px";
-      renderClipboardPanel(body);
-    } else if (state.activePanel === "notifications") {
-      body.parentElement.style.width = "368px";
-      renderNotificationsPanel(body);
-    } else if (state.activePanel === "timer") {
-      body.parentElement.style.width = "404px";
-      renderTimerPanel(body);
-    } else if (state.activePanel === "calendar") {
-      body.parentElement.style.width = "460px";
-      renderCalendarPanel(body);
-    } else if (state.activePanel === "overview") {
-      body.parentElement.style.width = "460px";
-      renderOverviewPanel(body);
-    } else if (state.activePanel === "media") {
-      body.parentElement.style.width = "380px";
-      renderMediaPanel(body);
-    }
+    if (state.activePanel === "control") renderControlCenter(body);
+    else if (state.activePanel === "notifications") renderNotificationsPanel(body);
+    else if (state.activePanel === "media") renderMediaPanel(body, false);
+    else if (state.activePanel === "search") renderSearchPanel(body);
+    else if (state.activePanel === "clipboard") renderClipboardPanel(body);
+    else if (state.activePanel === "timer") renderTimerPanel(body);
+    else if (state.activePanel === "calendar") renderCalendarPanel(body);
+    else if (state.activePanel === "overview") renderOverviewPanel(body);
   }
 
   function renderControlCenter(body) {
-    const pt = state.locale === "pt-BR";
     if (state.ccSubmenu !== "main") {
-      const titles = {
-        theme: pt ? "Aparência & Pywal" : "Appearance & Pywal",
-        display: pt ? "Monitores & Escalas" : "Display & Layout",
-        depth: pt ? "Relógio de Profundidade (IA)" : "AI Depth Clock"
-      };
-      let inner = `<div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;">
-        <button id="ccBackBtn" class="caret-btn" title="Voltar (Regra 8)">◀</button>
-        <strong style="font-size:13px;">${titles[state.ccSubmenu] || "Submenu"}</strong>
+      const subTitle = state.ccSubmenu === "theme" ? tr("appearance") : tr("displays");
+      let html = `<div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;">
+        <button id="ccBackBtn" class="caret-btn" title="Back (Regra 8)">◀</button>
+        <strong style="font-size:12.5px;">${subTitle}</strong>
       </div>`;
-
       if (state.ccSubmenu === "theme") {
-        inner += `
+        html += `
           <div class="cc-tile ${state.isDark ? "on" : ""}" id="ccModeRow">
-            <div><div class="title">${pt ? "Modo Escuro (wal-theme)" : "Dark Mode (wal-theme)"}</div><div class="sub">${state.isDark ? "dark" : "light"}</div></div>
-            <span class="mono">${state.isDark ? "ON" : "OFF"}</span>
+            <div><div class="title">Pywal Dark / Light</div><div class="sub">${state.isDark ? "dark" : "light"}</div></div>
+            <span style="font-size:11px;">${state.isDark ? "ON" : "OFF"}</span>
           </div>
           <div class="slider-row">
-            <div style="font-size:11px;font-weight:700;">Cor de Destaque (10% Pywal)</div>
+            <div style="font-size:11px;font-weight:700;">Accent Color (10%)</div>
             <div class="swatch-row">
-              ${ACCENTS.map(a => `<button class="swatch ${state.accent === a.hex ? "active" : ""}" data-accent="${a.hex}" style="background:${a.hex}" title="${a.name}"></button>`).join("")}
+              ${ACCENTS.map(a => `<button class="swatch ${state.accent === a.hex ? "active" : ""}" data-accent="${a.hex}" style="background:${a.hex}"></button>`).join("")}
             </div>
           </div>
         `;
       } else if (state.ccSubmenu === "display") {
-        inner += `
+        html += `
           <div class="cc-tile ${state.monitors.mirror ? "on" : ""}" id="ccMirrorBtn">
-            <div><div class="title">${pt ? "Modo Espelho vs Estendido" : "Mirror vs Extended"}</div><div class="sub">${state.monitors.mirror ? "Espelhado" : "Estendido (" + state.monitors.extPos + ")"}</div></div>
-            <span class="mono">${state.monitors.mirror ? "MIRROR" : "EXT"}</span>
+            <div><div class="title">Mirror / Extended</div><div class="sub">${state.monitors.mirror ? "Mirror" : "Extended (" + state.monitors.extPos + ")"}</div></div>
+            <span style="font-size:11px;">${state.monitors.mirror ? "MIRROR" : "EXT"}</span>
           </div>
           <div class="slider-row" style="text-align:center;">
-            <div style="font-size:11px;color:var(--muted);margin-bottom:6px;">Arranjo Dual-Monitor (qs-display)</div>
-            <div style="display:flex;gap:8px;justify-content:center;align-items:center;">
-              <div style="padding:10px 14px;border-radius:10px;border:1px solid var(--accent);font-size:11px;" class="mono">eDP-1<br>1920x1080</div>
-              <div style="padding:10px 14px;border-radius:10px;border:1px solid rgba(255,255,255,0.2);font-size:11px;" class="mono">HDMI-A-1<br>(${state.monitors.extPos})</div>
+            <div style="display:flex;gap:8px;justify-content:center;align-items:center;margin:4px 0 8px;">
+              <div style="padding:8px 12px;border-radius:10px;border:1px solid var(--accent);font-size:11px;">eDP-1<br>1920x1080</div>
+              <div style="padding:8px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.22);font-size:11px;">HDMI-A-1<br>(${state.monitors.extPos})</div>
             </div>
-            <div style="display:flex;gap:6px;justify-content:center;margin-top:8px;">
+            <div style="display:flex;gap:5px;justify-content:center;">
               ${["top","bottom","left","right"].map(dir => `<button class="pill-btn ${state.monitors.extPos===dir?"active":""}" data-dir="${dir}">${dir}</button>`).join("")}
             </div>
           </div>
         `;
-      } else if (state.ccSubmenu === "depth") {
-        inner += `
-          <div class="cc-grid">
-            <div class="cc-tile ${state.clockModel==="glass"?"on":""}" data-cmodel="glass"><div><div class="title">Vidro</div><div class="sub">Liquid</div></div></div>
-            <div class="cc-tile ${state.clockModel==="solid"?"on":""}" data-cmodel="solid"><div><div class="title">Sólido</div><div class="sub">Opaco</div></div></div>
-            <div class="cc-tile ${state.depthEnabled?"on":""}" id="dcToggleMask"><div><div class="title">Máscara IA</div><div class="sub">qs-depth</div></div></div>
-            <div class="cc-tile ${state.clockModel==="off"?"on":""}" data-cmodel="off"><div><div class="title">Desligado</div><div class="sub">Oculto</div></div></div>
-          </div>
-          <div class="slider-row">
-            <div style="display:flex;justify-content:space-between;font-size:11px;"><span>Tamanho do Relógio</span><span class="mono">${state.clockSizePx}px</span></div>
-            <input id="dcSizeRange" type="range" min="54" max="132" value="${state.clockSizePx}">
-          </div>
-        `;
       }
-      body.innerHTML = inner;
-      $("ccBackBtn").onclick = () => openControlSub("main");
+      body.innerHTML = html;
+      $("ccBackBtn").onclick = () => { state.ccSubmenu = "main"; renderPanel(); };
       body.querySelectorAll("[data-accent]").forEach(b => b.onclick = () => { state.accent = b.dataset.accent; applyThemeCss(); renderPanel(); });
       if ($("ccModeRow")) $("ccModeRow").onclick = () => toggleThemeMode();
       if ($("ccMirrorBtn")) $("ccMirrorBtn").onclick = () => { state.monitors.mirror = !state.monitors.mirror; renderPanel(); };
       body.querySelectorAll("[data-dir]").forEach(b => b.onclick = () => { state.monitors.extPos = b.dataset.dir; renderPanel(); });
-      body.querySelectorAll("[data-cmodel]").forEach(b => b.onclick = () => { state.clockModel = b.dataset.cmodel; applyThemeCss(); renderPanel(); });
-      if ($("dcToggleMask")) $("dcToggleMask").onclick = () => { state.depthEnabled = !state.depthEnabled; applyThemeCss(); renderPanel(); };
-      if ($("dcSizeRange")) $("dcSizeRange").oninput = e => { state.clockSizePx = Number(e.target.value); applyThemeCss(); };
       return;
     }
 
     body.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-        <strong style="font-size:13px;">${pt ? "Central de Controle" : "Control Center"}</strong>
-        <button id="ccLangBtn" class="pill-btn mono">${state.locale}</button>
+        <strong style="font-size:12.5px;">${tr("controlCenter")}</strong>
+        <button id="ccLangBtn" class="pill-btn">${state.locale}</button>
       </div>
       <div class="cc-grid">
-        <div class="cc-tile ${state.wifiOn?"on":""}" id="ccWifi">
-          <div><div class="title">Wi-Fi</div><div class="sub">${state.wifiOn ? "Casa 5GHz" : "OFF"}</div></div>
-        </div>
-        <div class="cc-tile ${state.btOn?"on":""}" id="ccBt">
-          <div><div class="title">Bluetooth</div><div class="sub">${state.btOn ? "XM4 (85%)" : "OFF"}</div></div>
-        </div>
+        <div class="cc-tile ${state.wifiOn?"on":""}" id="ccWifi"><div><div class="title">Wi-Fi</div><div class="sub">${state.wifiOn?"5GHz":"OFF"}</div></div></div>
+        <div class="cc-tile ${state.btOn?"on":""}" id="ccBt"><div><div class="title">Bluetooth</div><div class="sub">${state.btOn?"XM4 85%":"OFF"}</div></div></div>
         <div class="cc-tile ${state.isDark?"on":""}" id="ccTheme">
-          <div><div class="title">${pt?"Tema":"Theme"}</div><div class="sub">${state.isDark?"Dark":"Light"}</div></div>
-          <button class="caret-btn" id="ccThemeCaret" title="Submenu Tema">▶</button>
+          <div><div class="title">Theme</div><div class="sub">${state.isDark?"Dark":"Light"}</div></div>
+          <button class="caret-btn" id="ccThemeCaret">▶</button>
         </div>
-        <div class="cc-tile ${state.dnd?"on":""}" id="ccDnd">
-          <div><div class="title">DND</div><div class="sub">${state.dnd ? (pt?"Silencioso":"Silent") : (pt?"Ativo":"Normal")}</div></div>
-        </div>
-        <div class="cc-tile ${state.isTranslucent?"on":""}" id="ccGlass">
-          <div><div class="title">Liquid Glass</div><div class="sub">${state.isTranslucent?"Blur ON":"Solid"}</div></div>
-        </div>
+        <div class="cc-tile ${state.dnd?"on":""}" id="ccDnd"><div><div class="title">DND</div><div class="sub">${state.dnd?"Silent":"Normal"}</div></div></div>
+        <div class="cc-tile ${state.isTranslucent?"on":""}" id="ccGlass"><div><div class="title">Liquid Glass</div><div class="sub">${state.isTranslucent?"Blur":"Solid"}</div></div></div>
         <div class="cc-tile" id="ccDisplayBtn">
-          <div><div class="title">${pt?"Monitores":"Displays"}</div><div class="sub">${state.monitors.primary}</div></div>
+          <div><div class="title">${tr("displays")}</div><div class="sub">${state.monitors.primary}</div></div>
           <button class="caret-btn">▶</button>
-        </div>
-        <div class="cc-tile" id="ccDepthBtn">
-          <div><div class="title">${pt?"Relógio IA":"Depth Clock"}</div><div class="sub">${state.depthEnabled?"ON":"OFF"}</div></div>
-          <button class="caret-btn">▶</button>
-        </div>
-        <div class="cc-tile ${state.gameMode?"on":""}" id="ccGameBtn">
-          <div><div class="title">Game Mode</div><div class="sub">${state.gameMode?"ON":"OFF"}</div></div>
         </div>
       </div>
-
       <div class="slider-row">
-        <div style="display:flex;justify-content:space-between;font-size:11px;"><span>${pt?"Brilho":"Brightness"}</span><span class="mono">${state.brightness}%</span></div>
+        <div style="display:flex;justify-content:space-between;font-size:11px;"><span>${tr("brightness")}</span><span style="color:var(--accent)">${state.brightness}%</span></div>
         <input id="ccBrightSlider" type="range" min="1" max="100" value="${state.brightness}">
       </div>
       <div class="slider-row">
-        <div style="display:flex;justify-content:space-between;font-size:11px;"><span>${pt?"Volume":"Volume"}</span><span class="mono">${state.muted?"Mudo":state.volume+"%"}</span></div>
+        <div style="display:flex;justify-content:space-between;font-size:11px;"><span>${tr("volume")}</span><span style="color:var(--accent)">${state.muted?tr("muted"):state.volume+"%"}</span></div>
         <input id="ccVolSlider" type="range" min="0" max="100" value="${state.volume}">
       </div>
-
-      <div class="slider-row" style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-        <span style="font-size:11px;font-weight:700;">${pt?"Energia":"Power"}</span>
+      <div class="slider-row" style="display:flex;justify-content:space-between;align-items:center;">
+        <span style="font-size:11px;font-weight:700;">Power</span>
         <div style="display:flex;gap:4px;">
-          ${[pt?"Eco":"Eco", pt?"Balanc.":"Balanced", pt?"Perf.":"Perf."].map((l, idx) => `<button class="pill-btn ${state.powerProfile===idx?"active":""}" data-pwr="${idx}">${l}</button>`).join("")}
+          ${["Eco","Bal","Perf"].map((l, idx) => `<button class="pill-btn ${state.powerProfile===idx?"active":""}" data-pwr="${idx}">${l}</button>`).join("")}
         </div>
       </div>
     `;
     $("ccLangBtn").onclick = () => toggleLocale();
     $("ccWifi").onclick = () => { state.wifiOn = !state.wifiOn; renderPanel(); };
     $("ccBt").onclick = () => { state.btOn = !state.btOn; renderPanel(); };
-    $("ccTheme").onclick = e => { if (e.target.id === "ccThemeCaret") openControlSub("theme"); else toggleThemeMode(); };
+    $("ccTheme").onclick = e => { if (e.target.id === "ccThemeCaret") { state.ccSubmenu = "theme"; renderPanel(); } else toggleThemeMode(); };
     $("ccDnd").onclick = () => { state.dnd = !state.dnd; renderPanel(); };
     $("ccGlass").onclick = () => toggleTranslucent();
-    $("ccDisplayBtn").onclick = () => openControlSub("display");
-    $("ccDepthBtn").onclick = () => openControlSub("depth");
-    $("ccGameBtn").onclick = () => toggleGameMode();
+    $("ccDisplayBtn").onclick = () => { state.ccSubmenu = "display"; renderPanel(); };
     $("ccBrightSlider").oninput = e => { state.brightness = Number(e.target.value); showOsd("brightness"); renderPanel(); };
     $("ccVolSlider").oninput = e => { state.volume = Number(e.target.value); state.muted = state.volume === 0; showOsd("volume"); renderPanel(); };
     body.querySelectorAll("[data-pwr]").forEach(b => b.onclick = () => {
@@ -1767,211 +2068,189 @@
   }
 
   function renderNotificationsPanel(body) {
-    const tr = TRACKS[state.trackIdx];
+    const trk = TRACKS[state.trackIdx];
+    const isMediaOpen = state.ccSubmenu === "nmMedia";
     let html = `
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-        <strong style="font-size:13px;">${state.locale==="pt-BR"?"Notificações":"Notifications"} <span class="mono" style="opacity:.7">(${state.notifications.length})</span></strong>
-        <div style="display:flex;gap:6px;">
-          <button id="nmSpawnTest" class="pill-btn">+ Teste</button>
-          <button id="nmClear" class="pill-btn" style="color:var(--danger);border-color:rgba(255,95,86,.35)">Limpar</button>
-        </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <strong style="font-size:12.5px;">${tr("notifications")} (${state.notifications.length})</strong>
+        <button id="nmClear" class="pill-btn" style="color:var(--danger)">${tr("clear")}</button>
       </div>
-
-      <!-- Pseudo-notificação persistente de música -->
       <div id="nmMusicCard" class="notif-glass card-mini" style="flex-direction:column;align-items:stretch;margin-bottom:8px;">
         <div style="display:flex;align-items:center;gap:10px;">
-          <div class="squircle-36" style="background:${tr.color}30;color:${tr.color}">♫</div>
+          <div class="squircle-36" style="color:${trk.color}">♫</div>
           <div style="flex:1;min-width:0;">
-            <div style="font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${tr.title}</div>
-            <div style="font-size:10.5px;color:var(--muted);">${tr.artist}</div>
+            <div style="font-size:12px;font-weight:700;">${trk.title}</div>
+            <div style="font-size:10.5px;color:var(--muted);">${trk.artist}</div>
           </div>
-          <span class="mono" style="font-size:10px;color:var(--accent)">${state.ccSubmenu==="nmMedia"?"▲":"▼"}</span>
+          <span style="font-size:10px;color:var(--accent)">${isMediaOpen?"▲":"▼"}</span>
         </div>
-        <div id="nmMediaExpanded" style="display:${state.ccSubmenu==="nmMedia"?"block":"none"};margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.10);"></div>
+        <div id="nmMediaExpanded" style="display:${isMediaOpen?"block":"none"};margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.10);"></div>
       </div>
     `;
-
     state.notifications.forEach(n => {
       html += `
-        <div class="notif-glass card-mini" data-nid="${n.id}" style="flex-direction:column;align-items:stretch;margin-bottom:8px;${n.critical?"border-color:var(--color1);":""}">
+        <div class="notif-glass card-mini ${n.expanded?"is-expanded":""}" data-nid="${n.id}" style="flex-direction:column;align-items:stretch;margin-bottom:8px;${n.critical?"border-color:var(--color1);":""}">
           <div style="display:flex;align-items:center;gap:10px;">
-            <div class="squircle-36">${n.critical ? "⚠" : "🔔"}</div>
+            <div class="squircle-36">${n.critical?"⚠":"🔔"}</div>
             <div style="flex:1;min-width:0;">
               <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;">
-                <span>${n.summary}</span><span class="mono" style="font-size:9.5px;color:var(--muted)">${n.time}</span>
+                <span>${n.summary}</span><span style="font-size:9.5px;color:var(--muted)">${n.time}</span>
               </div>
               <div style="font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${n.body}</div>
             </div>
           </div>
-          ${n.expanded ? `<div style="margin-top:8px;font-size:11px;display:flex;justify-content:space-between;align-items:center;">
-            <span>App: <b>${n.app}</b></span>
+          <div class="card-expand-body" style="display:flex;justify-content:space-between;align-items:center;font-size:11px;">
+            <span style="color:var(--muted)">${n.app}</span>
             <div style="display:flex;gap:6px;">
               ${n.action ? `<button class="pill-btn active">${n.action}</button>` : ""}
-              <button class="pill-btn" data-ndel="${n.id}" style="color:var(--danger)">Excluir</button>
+              <button class="pill-btn" data-ndel="${n.id}" style="color:var(--danger)">${tr("delete")}</button>
             </div>
-          </div>` : ""}
+          </div>
         </div>
       `;
     });
     body.innerHTML = html;
-    $("nmSpawnTest").onclick = () => spawnNotification("Notificação Teste", "Build concluído com sucesso", "Todos os 25 binários C passaram sem warnings.", false, "Abrir");
-    $("nmClear").onclick = () => { state.notifications = []; renderPanel(); renderLockNotifications(); };
+    $("nmClear").onclick = () => { state.notifications = []; renderPanel(); };
     $("nmMusicCard").onclick = e => {
       if (e.target.closest("#nmMediaExpanded")) return;
-      state.ccSubmenu = state.ccSubmenu === "nmMedia" ? "main" : "nmMedia";
+      state.ccSubmenu = isMediaOpen ? "main" : "nmMedia";
       renderPanel();
     };
-    if (state.ccSubmenu === "nmMedia") renderMediaPanel($("nmMediaExpanded"), true);
+    if (isMediaOpen) renderMediaPanel($("nmMediaExpanded"), true);
     body.querySelectorAll("[data-nid]").forEach(el => el.onclick = e => {
-      const del = e.target.dataset.ndel;
-      if (del) { state.notifications = state.notifications.filter(x => x.id !== del); renderPanel(); renderLockNotifications(); return; }
+      if (e.target.dataset.ndel) { state.notifications = state.notifications.filter(x => x.id !== e.target.dataset.ndel); renderPanel(); return; }
       const item = state.notifications.find(x => x.id === el.dataset.nid);
-      if (item) { item.expanded = !item.expanded; renderPanel(); }
+      if (item) { item.expanded = !item.expanded; el.classList.toggle("is-expanded", item.expanded); }
     });
   }
 
   function renderMediaPanel(container, embedded) {
-    const tr = TRACKS[state.trackIdx];
-    const pct = Math.round((tr.pos / tr.duration) * 100);
+    const trk = TRACKS[state.trackIdx];
     container.innerHTML = `
       <div style="display:flex;gap:12px;align-items:center;">
-        <div style="width:${embedded?62:76}px;height:${embedded?62:76}px;border-radius:16px;background:${tr.color}28;border:1px solid ${tr.color};display:grid;place-items:center;font-size:28px;color:${tr.color}">♫</div>
+        <div style="width:${embedded?58:76}px;height:${embedded?58:76}px;border-radius:16px;background:${trk.color}28;border:1px solid ${trk.color};display:grid;place-items:center;font-size:26px;color:${trk.color}">♫</div>
         <div style="flex:1;min-width:0;">
-          <div style="font-size:14px;font-weight:800;">${tr.title}</div>
-          <div style="font-size:12px;color:var(--muted);margin-top:2px;">${tr.artist}</div>
-          <div style="font-size:10px;color:var(--accent);margin-top:4px;" class="mono">Spotify MPRIS (qs-media)</div>
+          <div style="font-size:14px;font-weight:800;">${trk.title}</div>
+          <div style="font-size:11.5px;color:var(--muted);margin-top:2px;">${trk.artist}</div>
+          <div style="font-size:10px;color:var(--accent);margin-top:4px;">Spotify MPRIS</div>
         </div>
       </div>
       <div style="margin-top:10px;">
-        <input id="mediaSeekInput" type="range" min="0" max="${tr.duration}" value="${tr.pos}" style="width:100%;accent-color:var(--accent);">
-        <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--muted);" class="mono">
-          <span>${fmtSec(tr.pos)}</span><span>-${fmtSec(tr.duration - tr.pos)}</span>
+        <input id="mediaSeekInput" type="range" min="0" max="${trk.duration}" value="${trk.pos}" style="width:100%;accent-color:var(--accent);">
+        <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--muted);">
+          <span>${fmtSec(trk.pos)}</span><span>-${fmtSec(trk.duration - trk.pos)}</span>
         </div>
       </div>
-      <div style="display:flex;justify-content:center;gap:18px;margin-top:8px;">
-        <button id="mPrevBtn" class="pill-btn" style="font-size:14px;">⏮</button>
-        <button id="mPlayBtn" class="pill-btn active" style="font-size:15px;padding:6px 16px;">${state.playing ? "⏸" : "▶"}</button>
-        <button id="mNextBtn" class="pill-btn" style="font-size:14px;">⏭</button>
+      <div style="display:flex;justify-content:center;gap:16px;margin-top:8px;">
+        <button id="mPrevBtn" class="pill-btn">⏮</button>
+        <button id="mPlayBtn" class="pill-btn active" style="padding:5px 15px;">${state.playing ? "⏸" : "▶"}</button>
+        <button id="mNextBtn" class="pill-btn">⏭</button>
       </div>
     `;
-    container.querySelector("#mediaSeekInput").oninput = e => { tr.pos = Number(e.target.value); };
-    container.querySelector("#mPrevBtn").onclick = () => { state.trackIdx = (state.trackIdx - 1 + TRACKS.length) % TRACKS.length; showOsd("media"); renderPanel(); renderLockNotifications(); };
-    container.querySelector("#mNextBtn").onclick = () => { state.trackIdx = (state.trackIdx + 1) % TRACKS.length; showOsd("media"); renderPanel(); renderLockNotifications(); };
-    container.querySelector("#mPlayBtn").onclick = () => { state.playing = !state.playing; renderPanel(); };
+    container.querySelector("#mediaSeekInput").oninput = e => { trk.pos = Number(e.target.value); };
+    container.querySelector("#mPrevBtn").onclick = () => prevTrackSim();
+    container.querySelector("#mNextBtn").onclick = () => nextTrackSim();
+    container.querySelector("#mPlayBtn").onclick = () => { state.playing = !state.playing; renderMediaPanel(container, embedded); };
   }
 
   function renderSearchPanel(body) {
     body.innerHTML = `
-      <input id="searchQ" type="text" placeholder="Buscar aplicativos ou arquivos (qs-search)..." style="width:100%;padding:9px 12px;border-radius:12px;border:1px solid var(--glass-rim);background:rgba(0,0,0,0.28);outline:none;margin-bottom:10px;">
+      <input id="searchQ" type="text" placeholder="${tr("searchPlaceholder")}" style="width:100%;padding:9px 12px;border-radius:12px;border:1px solid var(--glass-rim);background:rgba(0,0,0,0.28);outline:none;margin-bottom:8px;font-size:12px;">
       <div id="searchResults" style="display:flex;flex-direction:column;gap:6px;"></div>
     `;
     const inp = $("searchQ");
     const draw = () => {
       const q = inp.value.trim().toLowerCase();
-      const items = state.searchApps.filter(x => !q || x.name.toLowerCase().includes(q) || x.desc.toLowerCase().includes(q));
+      const items = state.searchItems.filter(x => !q || x.name.toLowerCase().includes(q) || x.desc.toLowerCase().includes(q));
       $("searchResults").innerHTML = items.map(x => `
-        <div class="card-mini" style="background:var(--glass-card);border:1px solid rgba(255,255,255,0.08);">
+        <div class="card-mini" style="background:var(--glass-card);border:1px solid rgba(255,255,255,0.08);min-height:50px;">
           <div class="squircle-36">${x.cat==="App"?"⚡":"📄"}</div>
           <div style="flex:1;min-width:0;">
             <div style="font-size:12px;font-weight:700;">${x.name}</div>
-            <div style="font-size:10.5px;color:var(--muted);">${x.desc}</div>
+            <div style="font-size:10px;color:var(--muted);">${x.desc}</div>
           </div>
-          <span class="mono" style="font-size:10px;color:var(--accent)">${x.cat==="Arquivo"?"Abrir c/ Neovim":"Executar"}</span>
+          <span style="font-size:10px;color:var(--accent)">${x.cat==="File"?"Neovim":"Launch"}</span>
         </div>
       `).join("");
-      $("searchResults").querySelectorAll(".card-mini").forEach((c, idx) => {
-        c.onclick = () => { showOsd("theme", "Abrindo: " + items[idx].name); state.activePanel = null; renderBarState(); renderDock(); };
-      });
     };
     inp.oninput = draw;
     draw();
-    setTimeout(() => inp.focus(), 30);
   }
 
   function renderClipboardPanel(body) {
-    const tabs = [["all","Tudo"],["fav","Favoritos"],["text","Texto"],["image","Imagem"]];
     const filtered = state.clipboard.filter(c => state.clipboardTab==="all" || (state.clipboardTab==="fav"&&c.fav) || c.kind===state.clipboardTab);
     body.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
         <div style="display:flex;gap:5px;">
-          ${tabs.map(([k,l]) => `<button class="pill-btn ${state.clipboardTab===k?"active":""}" data-ctab="${k}">${l}</button>`).join("")}
+          ${[["all","All"],["fav","Fav"],["text","Text"],["image","Img"]].map(([k,l]) => `<button class="pill-btn ${state.clipboardTab===k?"active":""}" data-ctab="${k}">${l}</button>`).join("")}
         </div>
-        <button id="clipAddBtn" class="pill-btn">+ Copiar</button>
+        <button id="clipAddBtn" class="pill-btn">+ Copy</button>
       </div>
       <div style="display:flex;flex-direction:column;gap:6px;">
         ${filtered.map(c => `
-          <div class="card-mini" style="background:var(--glass-card);border:1px solid rgba(255,255,255,0.08);">
-            <div style="flex:1;min-width:0;font-size:11.5px;" class="mono">${c.text}</div>
-            <button class="pill-btn" data-cfav="${c.id}" title="Favoritar">${c.fav?"★":"☆"}</button>
-            <button class="pill-btn" data-cdel="${c.id}" style="color:var(--danger)" title="Excluir">✕</button>
+          <div class="card-mini" style="background:var(--glass-card);border:1px solid rgba(255,255,255,0.08);min-height:46px;">
+            <div style="flex:1;min-width:0;font-size:11px;">${c.text}</div>
+            <button class="pill-btn" data-cfav="${c.id}">${c.fav?"★":"☆"}</button>
+            <button class="pill-btn" data-cdel="${c.id}" style="color:var(--danger)">✕</button>
           </div>
-        `).join("") || `<div style="font-size:12px;color:var(--muted);text-align:center;padding:18px;">Histórico vazio nessa aba</div>`}
+        `).join("") || `<div style="font-size:11px;color:var(--muted);text-align:center;padding:16px;">${tr("emptyList")}</div>`}
       </div>
     `;
     body.querySelectorAll("[data-ctab]").forEach(b => b.onclick = () => { state.clipboardTab = b.dataset.ctab; renderPanel(); });
-    $("clipAddBtn").onclick = () => { state.clipboard.unshift({ id: "c_" + Date.now(), kind: "text", fav: false, text: "Texto copiado às " + new Date().toLocaleTimeString() }); renderPanel(); };
-    body.querySelectorAll("[data-cfav]").forEach(b => b.onclick = e => { e.stopPropagation(); const it = state.clipboard.find(x => x.id === b.dataset.cfav); if (it) it.fav = !it.fav; renderPanel(); });
-    body.querySelectorAll("[data-cdel]").forEach(b => b.onclick = e => { e.stopPropagation(); state.clipboard = state.clipboard.filter(x => x.id !== b.dataset.cdel); renderPanel(); });
+    $("clipAddBtn").onclick = () => { state.clipboard.unshift({ id: "c_" + Date.now(), kind: "text", fav: false, text: "Copied at " + new Date().toLocaleTimeString() }); renderPanel(); };
+    body.querySelectorAll("[data-cfav]").forEach(b => b.onclick = () => { const it = state.clipboard.find(x => x.id === b.dataset.cfav); if (it) it.fav = !it.fav; renderPanel(); });
+    body.querySelectorAll("[data-cdel]").forEach(b => b.onclick = () => { state.clipboard = state.clipboard.filter(x => x.id !== b.dataset.cdel); renderPanel(); });
   }
 
   function renderTimerPanel(body) {
     const t = state.timers;
     body.innerHTML = `
-      <div style="font-size:13px;font-weight:700;margin-bottom:8px;">Timer Task & Cronômetro (qs-timer)</div>
+      <div style="font-size:12.5px;font-weight:700;margin-bottom:8px;">${tr("timerTitle")}</div>
       <div class="slider-row">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <strong>${t.taskName}</strong>
-          <span class="mono" style="color:var(--accent);font-size:16px;font-weight:800;">${fmtSec(t.remaining)}</span>
+          <span style="color:var(--accent);font-size:16px;font-weight:800;">${fmtSec(t.remaining)}</span>
         </div>
-        <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:4px;">
-          <span>Alertas: ${t.alertsDone}/${t.alertsTotal}</span>
-          <span>Fase: ${t.phase === "work" ? "Foco" : "Pausa"}</span>
+        <div style="display:flex;justify-content:space-between;font-size:10.5px;color:var(--muted);margin-top:4px;">
+          <span>Alerts: ${t.alertsDone}/${t.alertsTotal}</span>
+          <span>Phase: ${t.phase}</span>
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
-          <button id="tmPlayBtn" class="pill-btn active">${t.running ? "Pausar" : "Retomar"}</button>
+          <button id="tmPlayBtn" class="pill-btn active">${t.running ? "Pause" : "Resume"}</button>
           <button id="tmPlus1m" class="pill-btn">+1m</button>
-          <button id="tmAlertStep" class="pill-btn">Alerta +1 (--sync)</button>
-          <button id="tmBarToggle" class="pill-btn">${state.barTimerMode ? "Ver Relógio na Barra" : "Mostrar na Barra"}</button>
-        </div>
-      </div>
-      <div class="slider-row" style="display:flex;justify-content:space-between;align-items:center;">
-        <div><div style="font-size:12px;font-weight:700;">Cronômetro</div><div class="mono" style="font-size:13px;color:var(--accent)">${fmtSec(t.swSec)}</div></div>
-        <div style="display:flex;gap:6px;">
-          <button id="swToggleBtn" class="pill-btn">${t.swRunning?"Pausar":"Iniciar"}</button>
-          <button id="swResetBtn" class="pill-btn">Zerar</button>
+          <button id="tmAlertStep" class="pill-btn">Step +1 (--sync)</button>
+          <button id="tmBarToggle" class="pill-btn">${state.barTimerMode ? "Bar: Clock" : "Bar: Timer"}</button>
         </div>
       </div>
     `;
     $("tmPlayBtn").onclick = () => { t.running = !t.running; renderPanel(); };
     $("tmPlus1m").onclick = () => { t.remaining += 60; renderPanel(); };
-    $("tmAlertStep").onclick = () => { t.alertsDone = Math.min(t.alertsTotal, t.alertsDone + 1); spawnNotification("Timer Task", "Passo atualizado (" + t.alertsDone + "/" + t.alertsTotal + ")", "Sincronizado via --sync.", false, null); renderPanel(); };
-    $("tmBarToggle").onclick = () => { state.barTimerMode = !state.barTimerMode; renderPanel(); };
-    $("swToggleBtn").onclick = () => { t.swRunning = !t.swRunning; renderPanel(); };
-    $("swResetBtn").onclick = () => { t.swRunning = false; t.swSec = 0; renderPanel(); };
+    $("tmAlertStep").onclick = () => { t.alertsDone = Math.min(t.alertsTotal, t.alertsDone + 1); renderPanel(); };
+    $("tmBarToggle").onclick = () => { state.barTimerMode = !state.barTimerMode; updateClockTick(); renderPanel(); };
   }
 
   function renderCalendarPanel(body) {
     let grid = "";
     for (let d = 1; d <= 31; d++) {
       const hasEv = state.events.some(e => e.day === d);
-      grid += `<button class="pill-btn ${d===23?"active":""}" style="padding:5px 0;position:relative;">${d}${hasEv?`<span style="position:absolute;bottom:2px;left:50%;transform:translateX(-50%);width:4px;height:4px;border-radius:50%;background:var(--color2)"></span>`:""}</button>`;
+      grid += `<button class="pill-btn ${d===23?"active":""}" style="padding:4px 0;position:relative;">${d}${hasEv?`<span style="position:absolute;bottom:2px;left:50%;transform:translateX(-50%);width:4px;height:4px;border-radius:50%;background:var(--color2)"></span>`:""}</button>`;
     }
     body.innerHTML = `
       <div style="display:grid;grid-template-columns:1.1fr 1fr;gap:12px;">
         <div>
-          <div style="font-size:12px;font-weight:700;margin-bottom:6px;">Dezembro 2026</div>
+          <div style="font-size:12px;font-weight:700;margin-bottom:6px;">${tr("calendarTitle")}</div>
           <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;">${grid}</div>
         </div>
         <div>
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-            <strong style="font-size:12px;">Agenda</strong>
-            <button id="calAddBtn" class="pill-btn">+ Evento</button>
+            <strong style="font-size:12px;">Events</strong>
+            <button id="calAddBtn" class="pill-btn">+ Add</button>
           </div>
           <div style="display:flex;flex-direction:column;gap:6px;">
             ${state.events.map(e => `
-              <div class="card-mini" style="background:var(--glass-card);border:1px solid rgba(255,255,255,0.08);padding:7px 9px;">
+              <div class="card-mini" style="background:var(--glass-card);border:1px solid rgba(255,255,255,0.08);min-height:44px;padding:6px 8px;">
                 <span style="width:7px;height:7px;border-radius:50%;background:${e.color}"></span>
-                <div style="flex:1;min-width:0;font-size:11px;text-decoration:${e.done?"line-through":"none"}"><b>${e.title}</b><div class="mono" style="font-size:10px;color:var(--muted)">Dia ${e.day} • ${e.time}</div></div>
+                <div style="flex:1;min-width:0;font-size:10.5px;text-decoration:${e.done?"line-through":"none"}"><b>${e.title}</b><div style="color:var(--muted)">${e.day} • ${e.time}</div></div>
                 <button class="pill-btn" data-cedone="${e.id}">✓</button>
               </div>
             `).join("")}
@@ -1979,7 +2258,7 @@
         </div>
       </div>
     `;
-    $("calAddBtn").onclick = () => { state.events.push({ id: "e_" + Date.now(), day: 23, title: "Novo Lembrete", time: "17:00", color: "#f9e2af", done: false }); renderPanel(); };
+    $("calAddBtn").onclick = () => { state.events.push({ id: "e_" + Date.now(), day: 23, title: "New Task", time: "17:00", color: "#f9e2af", done: false }); renderPanel(); };
     body.querySelectorAll("[data-cedone]").forEach(b => b.onclick = () => { const ev = state.events.find(x => x.id === b.dataset.cedone); if (ev) ev.done = !ev.done; renderPanel(); });
   }
 
@@ -1987,15 +2266,15 @@
     const spaces = ["1", "2", "3", "M"];
     body.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-        <strong style="font-size:12px;">Tray & Workspaces (OverviewWorkspacesScreen)</strong>
-        <span class="mono" style="font-size:10px;color:var(--muted)">Clique no workspace p/ focar</span>
+        <strong style="font-size:12.5px;">${tr("overviewTitle")}</strong>
+        <span style="font-size:10px;color:var(--muted)">Tray: 🎧 📶 🔔</span>
       </div>
       <div class="overview-grid">
         ${spaces.map(ws => {
           const wins = state.windows.filter(w => w.ws === ws && !w.minimized);
           return `<div class="ws-card ${state.activeWs===ws?"active":""}" data-ows="${ws}">
-            <div class="mono" style="font-size:10px;color:var(--accent);margin-bottom:5px;font-weight:700;">${ws==="M"?"✦ Magic":"Workspace "+ws}</div>
-            ${wins.map(w => `<div class="ws-mini-win"><span>${w.icon} ${w.title.split("—")[0]}</span><button class="close-circle" data-owclose="${w.id}">✕</button></div>`).join("") || `<div style="font-size:10px;color:var(--muted);padding:12px 0;text-align:center;">Vazio</div>`}
+            <div style="font-size:10px;color:var(--accent);margin-bottom:5px;font-weight:700;">${ws==="M"?"✦ Magic":"WS "+ws}</div>
+            ${wins.map(w => `<div class="ws-mini-win"><span>${w.icon} ${w.title.split("—")[0]}</span><button class="close-circle" data-owclose="${w.id}">✕</button></div>`).join("") || `<div style="font-size:10px;color:var(--muted);padding:10px 0;text-align:center;">${tr("emptyList")}</div>`}
           </div>`;
         }).join("")}
       </div>
@@ -2014,7 +2293,6 @@
     });
   }
 
-  // Lock Screen Renderers
   function renderLockDots() {
     const row = $("lockDotsRow");
     const len = $("lockPassInput").value.length;
@@ -2023,35 +2301,33 @@
   }
 
   function renderLockNotifications() {
-    const cont = $("lockNotifsContainer");
-    const tr = TRACKS[state.trackIdx];
+    const cont = $("lockCardsAnimator");
+    const trk = TRACKS[state.trackIdx];
     const hasMusic = state.playing;
-    if (!state.lockNotifsUnlocked && !state.lockNotifsPeek) {
-      cont.style.display = "none";
-      return;
-    }
-    cont.style.display = "flex";
+    cont.classList.toggle("hidden-tray", !state.lockNotifsUnlocked && !state.lockNotifsPeek);
 
     if (!state.lockNotifsUnlocked) {
-      // Locked stack miniature
-      const frontIsMusic = hasMusic;
       const topNotif = state.notifications[0];
-      if (!frontIsMusic && !topNotif) { cont.innerHTML = ""; return; }
-      const extraCount = (frontIsMusic ? state.notifications.length : Math.max(0, state.notifications.length - 1));
+      if (!hasMusic && !topNotif) { cont.innerHTML = ""; return; }
+      const extraCount = (hasMusic ? state.notifications.length : Math.max(0, state.notifications.length - 1));
       cont.innerHTML = `
-        <div style="text-align:center;font-size:11px;margin-bottom:2px;">
-          <span class="notif-glass mono" style="padding:4px 12px;border-radius:12px;font-size:10px;">
-            ${state.lockPromptingAuth ? "🖐 Digital ou senha (1234) para ver" : "Clique na miniatura para desbloquear notificações"}
+        <div style="text-align:center;">
+          <span class="notif-glass" style="padding:4px 11px;border-radius:13px;font-size:10px;">
+            ${state.lockPromptingAuth ? "🖐 " + tr("lockPromptHint") : tr("lockTapHint")}
           </span>
         </div>
-        <div id="lockFrontMini" class="notif-glass card-mini">
-          <div class="squircle-36" style="color:${frontIsMusic ? tr.color : "var(--accent)"}">${frontIsMusic ? "♫" : (topNotif.critical?"⚠":"🔔")}</div>
-          <div style="flex:1;min-width:0;">
-            <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;">
-              <span>${frontIsMusic ? tr.title : topNotif.summary}</span>
-              ${extraCount > 0 ? `<span class="mono" style="font-size:9px;color:var(--accent)">+${extraCount} mais</span>` : ""}
+        <div class="lock-stack-wrap" style="padding-bottom:${extraCount>=2?14:(extraCount===1?7:0)}px;">
+          ${extraCount >= 2 ? `<div class="lock-stack-back2 notif-glass"></div>` : ""}
+          ${extraCount >= 1 ? `<div class="lock-stack-back1 notif-glass"></div>` : ""}
+          <div id="lockFrontMini" class="notif-glass card-mini">
+            <div class="squircle-36" style="color:${hasMusic ? trk.color : "var(--accent)"}">${hasMusic ? "♫" : (topNotif.critical?"⚠":"🔔")}</div>
+            <div style="flex:1;min-width:0;">
+              <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;">
+                <span>${hasMusic ? trk.title : topNotif.summary}</span>
+                ${extraCount > 0 ? `<span style="font-size:9.5px;color:var(--accent)">${tr("moreCount").replace("{n}", extraCount)}</span>` : ""}
+              </div>
+              <div style="font-size:10.5px;color:var(--muted);">${hasMusic ? trk.artist : topNotif.body}</div>
             </div>
-            <div style="font-size:10.5px;color:var(--muted);">${frontIsMusic ? tr.artist : topNotif.body}</div>
           </div>
         </div>
       `;
@@ -2063,30 +2339,29 @@
       return;
     }
 
-    // Unlocked Lock Screen List
     let html = `
-      <div style="text-align:center;margin-bottom:2px;">
-        <button id="lockFullUnlockBtn" class="notif-glass pill-btn mono" style="font-size:10px;border-radius:12px;">🔓 Desbloqueado • Clique/Arraste aqui para entrar no desktop</button>
+      <div style="text-align:center;">
+        <button id="lockFullUnlockBtn" class="notif-glass pill-btn" style="font-size:10px;border-radius:13px;">${tr("lockUnlockedHint")}</button>
       </div>
     `;
     if (hasMusic) {
       html += `
-        <div id="lockMusicCard" class="notif-glass card-mini" style="flex-direction:column;align-items:stretch;">
+        <div id="lockMusicCard" class="notif-glass card-mini ${state.lockMediaExpanded?"is-expanded":""}" style="flex-direction:column;align-items:stretch;">
           <div style="display:flex;align-items:center;gap:10px;">
-            <div class="squircle-36" style="color:${tr.color}">♫</div>
+            <div class="squircle-36" style="color:${trk.color}">♫</div>
             <div style="flex:1;min-width:0;">
-              <div style="font-size:12px;font-weight:700;">${tr.title}</div>
-              <div style="font-size:10.5px;color:var(--muted);">${tr.artist}</div>
+              <div style="font-size:12px;font-weight:700;">${trk.title}</div>
+              <div style="font-size:10.5px;color:var(--muted);">${trk.artist}</div>
             </div>
-            <span class="mono" style="font-size:10px;color:var(--accent)">${state.lockMediaExpanded?"▲":"▼"}</span>
+            <span style="font-size:10px;color:var(--accent)">${state.lockMediaExpanded?"▲":"▼"}</span>
           </div>
-          <div id="lockMediaExpArea" style="display:${state.lockMediaExpanded?"block":"none"};margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.1);"></div>
+          <div id="lockMediaExpArea" class="card-expand-body" style="padding-top:6px;border-top:1px solid rgba(255,255,255,0.1);"></div>
         </div>
       `;
     }
     state.notifications.forEach(n => {
       html += `
-        <div class="notif-glass card-mini" data-lnid="${n.id}" style="flex-direction:column;align-items:stretch;">
+        <div class="notif-glass card-mini ${n.expanded?"is-expanded":""}" data-lnid="${n.id}" style="flex-direction:column;align-items:stretch;">
           <div style="display:flex;align-items:center;gap:10px;">
             <div class="squircle-36">${n.critical?"⚠":"🔔"}</div>
             <div style="flex:1;min-width:0;">
@@ -2094,88 +2369,112 @@
               <div style="font-size:10.5px;color:var(--muted);">${n.body}</div>
             </div>
           </div>
-          ${n.expanded ? `<div style="margin-top:8px;display:flex;justify-content:space-between;font-size:11px;">
+          <div class="card-expand-body" style="display:flex;justify-content:space-between;font-size:11px;">
             <span style="color:var(--muted)">${n.app}</span>
-            <button class="pill-btn" data-lndel="${n.id}" style="color:var(--danger)">Excluir</button>
-          </div>` : ""}
+            <button class="pill-btn" data-lndel="${n.id}" style="color:var(--danger)">${tr("delete")}</button>
+          </div>
         </div>
       `;
     });
     cont.innerHTML = html;
-    $("lockFullUnlockBtn").onclick = () => setLocked(false);
+    $("lockFullUnlockBtn").onclick = () => {
+      exitLockClean();
+      state.tutorialStep = 0;
+      TUTORIAL_STEPS[0].enterScene();
+      renderAll();
+    };
     if ($("lockMusicCard")) {
       $("lockMusicCard").onclick = e => {
         if (e.target.closest("#lockMediaExpArea")) return;
         state.lockMediaExpanded = !state.lockMediaExpanded;
-        renderLockNotifications();
+        $("lockMusicCard").classList.toggle("is-expanded", state.lockMediaExpanded);
+        if (state.lockMediaExpanded) renderMediaPanel($("lockMediaExpArea"), true);
       };
       if (state.lockMediaExpanded) renderMediaPanel($("lockMediaExpArea"), true);
     }
     cont.querySelectorAll("[data-lnid]").forEach(el => el.onclick = e => {
       if (e.target.dataset.lndel) { state.notifications = state.notifications.filter(x => x.id !== e.target.dataset.lndel); renderLockNotifications(); return; }
       const item = state.notifications.find(x => x.id === el.dataset.lnid);
-      if (item) { item.expanded = !item.expanded; renderLockNotifications(); }
+      if (item) { item.expanded = !item.expanded; el.classList.toggle("is-expanded", item.expanded); }
     });
   }
 
-  function renderDock() {
-    document.querySelectorAll("[data-ws]").forEach(b => b.classList.toggle("active", b.dataset.ws === state.activeWs));
-    document.querySelectorAll("[data-panel]").forEach(b => b.classList.toggle("active", b.dataset.panel === state.activePanel));
-  }
-
   // ------------------------------------------------------------------
-  // 6. Tutorial Sidebar Renderer (Caixas de Texto Explicativas)
+  // 6. Right Tutorial Sidebar Renderer
   // ------------------------------------------------------------------
   function renderTutorial() {
+    const lang = state.locale;
+    $("tutHeaderTitle").textContent = tr("tutTitle");
+    $("tutHeaderSub").textContent = tr("tutSub");
+    $("tutLangBtn").textContent = lang;
+    $("tutPrevBtn").textContent = tr("prev");
+    $("tutNextBtn").textContent = tr("next");
+
     const stepper = $("tutStepper");
     stepper.innerHTML = TUTORIAL_STEPS.map((s, idx) =>
-      `<button class="step-chip ${idx === state.tutorialStep ? "active" : ""}" data-step="${idx}">${s.chip}</button>`
+      `<button class="step-chip ${idx === state.tutorialStep ? "active" : ""}" data-step="${idx}">${s.chip[lang]}</button>`
     ).join("");
-    stepper.querySelectorAll("[data-step]").forEach(b => b.onclick = () => { state.tutorialStep = Number(b.dataset.step); renderTutorial(); });
+    stepper.querySelectorAll("[data-step]").forEach(b => b.onclick = () => {
+      selectTutorialStep(Number(b.dataset.step));
+    });
 
     const s = TUTORIAL_STEPS[state.tutorialStep];
     $("tutStepBadge").textContent = `${state.tutorialStep + 1} / ${TUTORIAL_STEPS.length}`;
-    $("tutFooterLabel").textContent = s.chip;
+    $("tutFooterLabel").textContent = s.chip[lang];
     $("tutPrevBtn").disabled = state.tutorialStep === 0;
     $("tutNextBtn").disabled = state.tutorialStep === TUTORIAL_STEPS.length - 1;
 
     $("tutBody").innerHTML = `
       <div class="explain-box highlight">
-        <div class="explain-label"><span>O que é</span><span>Módulo Ativo</span></div>
-        <h3>${s.title}</h3>
-        <p>${s.what}</p>
+        <div class="explain-label"><span>${tr("whatLabel")}</span><span>Scene ${state.tutorialStep + 1}</span></div>
+        <h3>${s.title[lang]}</h3>
+        <p>${s.what[lang]}</p>
+      </div>
+
+      <div class="explain-box hardware">
+        <div class="explain-label"><span>${tr("simLabel")}</span><span>Interactive</span></div>
+        <p style="margin-bottom:4px;">${tr("openInSystem")}</p>
         <div class="sim-cta-row">
-          ${s.ctas.map((c, idx) => `<button class="sim-cta ${idx>0?"secondary":""}" data-cta="${idx}">${c.label}</button>`).join("")}
+          ${s.actions.map((a, idx) => `<button class="sim-cta ${a.cls}" data-act="${idx}">${a.label[lang]}</button>`).join("")}
         </div>
       </div>
 
       <div class="explain-box">
-        <div class="explain-label"><span>Como Funciona no Código</span><span>Arquitetura</span></div>
-        <ul>${s.how.map(line => `<li>${line}</li>`).join("")}</ul>
+        <div class="explain-label"><span>${tr("howLabel")}</span><span>Source</span></div>
+        <ul>${s.how[lang].map(line => `<li>${line}</li>`).join("")}</ul>
       </div>
 
       <div class="explain-box">
-        <div class="explain-label"><span>Atalhos & Comando IPC / CLI</span><span>Uso Diário</span></div>
-        <p style="margin-bottom:4px;">${s.keys}</p>
+        <div class="explain-label"><span>${tr("keysLabel")}</span><span>CLI / IPC</span></div>
+        <p>${s.keys}</p>
         <div class="code-note">$ ${s.cmd}</div>
       </div>
     `;
-    $("tutBody").querySelectorAll("[data-cta]").forEach(b => b.onclick = () => s.ctas[Number(b.dataset.cta)].fn());
+    $("tutBody").querySelectorAll("[data-act]").forEach(b => b.onclick = () => s.actions[Number(b.dataset.act)].fn());
+  }
+
+  function selectTutorialStep(idx) {
+    state.tutorialStep = idx;
+    const step = TUTORIAL_STEPS[idx];
+    if (step && typeof step.enterScene === "function") {
+      step.enterScene();
+    }
+    renderAll();
   }
 
   function renderAll() {
     applyThemeCss();
     renderBarState();
-    renderWindows();
+    syncWidgetsText();
+    if (!state.isLocked) renderWindows();
     renderPanel();
-    renderDock();
     renderLockDots();
-    renderLockNotifications();
+    if (state.isLocked) renderLockNotifications();
     renderTutorial();
   }
 
   // ------------------------------------------------------------------
-  // 7. Utility, Dragging & Global Wireup
+  // 7. Utility, Draggable Elements & Events
   // ------------------------------------------------------------------
   function fmtSec(sec) {
     const s = Math.max(0, Math.floor(sec));
@@ -2206,80 +2505,59 @@
     window.addEventListener("mouseup", () => { if (dragging) { dragging = false; target.classList.remove("dragging"); } });
   }
 
-  // Wire interactive elements
   makeDraggable($("depthClock"), $("depthClock"));
-  document.querySelectorAll("[data-drag]").forEach(hdr => {
-    const box = $(hdr.dataset.drag);
-    makeDraggable(hdr, box);
-  });
+  document.querySelectorAll("[data-drag]").forEach(hdr => makeDraggable(hdr, $(hdr.dataset.drag)));
 
   $("toggleTutBtn").onclick = () => $("app").classList.toggle("tutorial-collapsed");
-  $("tutPrevBtn").onclick = () => { if (state.tutorialStep > 0) { state.tutorialStep--; renderTutorial(); } };
-  $("tutNextBtn").onclick = () => { if (state.tutorialStep < TUTORIAL_STEPS.length - 1) { state.tutorialStep++; renderTutorial(); } };
+  $("tutLangBtn").onclick = () => toggleLocale();
+  $("tutPrevBtn").onclick = () => { if (state.tutorialStep > 0) selectTutorialStep(state.tutorialStep - 1); };
+  $("tutNextBtn").onclick = () => { if (state.tutorialStep < TUTORIAL_STEPS.length - 1) selectTutorialStep(state.tutorialStep + 1); };
 
   const pill = $("dynamicPill");
   pill.addEventListener("mouseenter", () => { if (!state.activePanel) pill.classList.add("home-hover"); });
   pill.addEventListener("mouseleave", () => pill.classList.remove("home-hover"));
   $("barClockZone").addEventListener("wheel", e => { e.preventDefault(); state.barTimerMode = !state.barTimerMode; updateClockTick(); });
   $("homeDateBtn").onclick = () => openPanel("calendar");
+  $("homeNotifBtn").onclick = () => openPanel("notifications");
   $("homeMenuBtn").onclick = () => openPanel("control", "main");
   $("barWsChip").onclick = () => openPanel("overview");
 
-  document.querySelectorAll("[data-ws]").forEach(b => b.onclick = () => switchWorkspace(b.dataset.ws));
-  document.querySelectorAll("[data-panel]").forEach(b => b.onclick = () => openPanel(b.dataset.panel, "main"));
-  $("btnSimVolUp").onclick = () => { state.muted = false; state.volume = (state.volume >= 100 ? 15 : state.volume + 10); showOsd("volume"); };
-  $("btnSimBrightUp").onclick = () => { state.brightness = (state.brightness >= 100 ? 20 : state.brightness + 10); showOsd("brightness"); };
-  $("btnSimThemeToggle").onclick = () => toggleThemeMode();
-  $("btnSimLock").onclick = () => setLocked(true);
-
   $("quickHubBtn").onclick = () => toggleQuickHub();
-  $("radialSat0").onclick = () => { toggleQuickHub(false); spawnNotification("Captura", "Screenshot Salvo", "~/Pictures/Screenshots/shot.png", false, "Ver"); };
+  $("radialSat0").onclick = () => { toggleQuickHub(false); spawnNotification("Capture", "Screenshot Saved", "~/Pictures/Screenshots/shot.png", false, "Open"); };
   $("radialSat1").onclick = () => { state.recording = !state.recording; toggleQuickHub(false); renderBarState(); };
   $("radialSat2").onclick = () => { toggleQuickHub(false); toggleGameMode(); };
-  $("radialSat3").onclick = () => { toggleQuickHub(false); showOsd("theme", "Menu Energia: Desligar / Reiniciar / Bloquear"); };
+  $("radialSat3").onclick = () => { toggleQuickHub(false); showOsd("theme", "Power: Shutdown / Reboot / Lock / Logout"); };
   $("radialSat4").onclick = () => { toggleQuickHub(false); openPanel("search"); };
-  $("radialSat5").onclick = () => { toggleQuickHub(false); setLocked(true); };
+  $("radialSat5").onclick = () => { toggleQuickHub(false); selectTutorialStep(5); };
 
-  // Lock Screen auth actions
+  // Lock screen password field ('1234' + Enter)
   $("lockPassInput").oninput = () => renderLockDots();
-  function submitLockAuth(isFprint) {
-    const pass = $("lockPassInput").value;
-    if (!isFprint && pass !== "1234") {
-      state.lockFailCount++;
+  $("lockPassInput").addEventListener("keydown", e => {
+    if (e.key === "Enter") {
+      const ok = $("lockPassInput").value === "1234";
       $("lockPassInput").value = "";
       renderLockDots();
-      $("lockPill").animate([{ transform: "translateX(-10px)" }, { transform: "translateX(10px)" }, { transform: "translateX(0)" }], { duration: 220 });
-      return;
-    }
-    $("lockPassInput").value = "";
-    renderLockDots();
-    if (state.lockPromptingAuth) {
+      triggerLockBiometricAnim(ok);
+    } else if (e.key === "Escape") {
+      $("lockPassInput").value = "";
       state.lockPromptingAuth = false;
-      state.lockNotifsUnlocked = true;
+      renderLockDots();
       renderLockNotifications();
-    } else {
-      setLocked(false);
     }
-  }
-  $("lockPassSubmit").onclick = () => submitLockAuth(false);
-  $("lockPassInput").addEventListener("keydown", e => { if (e.key === "Enter") submitLockAuth(false); });
-  $("lockFprintSuccess").onclick = () => submitLockAuth(true);
-  $("lockFprintFail").onclick = () => {
-    state.lockFailCount++;
-    $("lockPill").animate([{ transform: "translateX(-8px)" }, { transform: "translateX(8px)" }, { transform: "translateX(0)" }], { duration: 200 });
-    if (state.lockFailCount >= 4) showOsd("theme", "Digital esgotada (4/4) — digite a senha");
-  };
-  $("lockMousePrevBtn").onclick = () => { state.trackIdx = (state.trackIdx - 1 + TRACKS.length) % TRACKS.length; triggerLockMediaOrVol("media"); };
-  $("lockMouseNextBtn").onclick = () => { state.trackIdx = (state.trackIdx + 1) % TRACKS.length; triggerLockMediaOrVol("media"); };
-  $("lockVolBtn").onclick = () => triggerLockMediaOrVol("vol");
+  });
   $("lockHotPill").onclick = () => { state.lockNotifsPeek = !state.lockNotifsPeek; renderLockNotifications(); };
+  $("lockBottomStage").addEventListener("mouseenter", () => {
+    if (state.isLocked && !state.lockNotifsUnlocked && !state.lockNotifsPeek) {
+      state.lockNotifsPeek = true;
+      renderLockNotifications();
+    }
+  });
 
-  // Global keyboard shortcuts (double Ctrl + Esc)
   let lastCtrlUp = 0;
   window.addEventListener("keydown", e => {
     if (e.key === "Escape") {
       if (state.quickHubOpen) { toggleQuickHub(false); return; }
-      if (state.activePanel) { state.activePanel = null; renderBarState(); renderDock(); return; }
+      if (state.activePanel) { state.activePanel = null; renderBarState(); }
     }
   });
   window.addEventListener("keyup", e => {
@@ -2290,7 +2568,6 @@
     }
   });
 
-  // Live Clock, Timer & SysMon ticks
   function updateClockTick() {
     const d = new Date();
     const hh = String(d.getHours()).padStart(2, "0");
@@ -2303,26 +2580,25 @@
       : `${hh}:${mm}:${ss}`;
   }
 
+  // Non-destructive live tick (updates only text/bars, preserving CSS animations!)
   setInterval(() => {
     updateClockTick();
     if (state.timers.running && state.timers.remaining > 0) state.timers.remaining--;
     if (state.timers.swRunning) state.timers.swSec++;
     if (state.playing) {
-      const tr = TRACKS[state.trackIdx];
-      tr.pos = (tr.pos + 1) % tr.duration;
+      const trk = TRACKS[state.trackIdx];
+      trk.pos = (trk.pos + 1) % trk.duration;
     }
-    state.sysmonCpu = 18 + Math.floor(Math.random() * 14);
-    state.sysmonGpu = 12 + Math.floor(Math.random() * 10);
-    if ($("simCpuVal")) {
-      $("simCpuVal").textContent = state.sysmonCpu + "%";
-      $("simCpuBar").style.width = state.sysmonCpu + "%";
-      $("simGpuVal").textContent = state.sysmonGpu + "%";
-      $("simGpuBar").style.width = state.sysmonGpu + "%";
-    }
+    const cpu = 18 + Math.floor(Math.random() * 14);
+    const gpu = 12 + Math.floor(Math.random() * 10);
+    $("simCpuVal").textContent = cpu + "%";
+    $("simCpuBar").style.width = cpu + "%";
+    $("simGpuVal").textContent = gpu + "%";
+    $("simGpuBar").style.width = gpu + "%";
   }, 1000);
 
   updateClockTick();
-  renderAll();
+  selectTutorialStep(0);
 })();
 </script>
 </body>
