@@ -220,7 +220,7 @@ Item {
                         if (Array.isArray(parsed.active_timers)) {
                             for (let i = 0; i < parsed.active_timers.length; i++) {
                                 let t = parsed.active_timers[i];
-                                if (t && t.active === 1 && t.completed !== 1) {
+                                if (t && t.active === 1 && t.completed !== 1 && (!t.type || t.type === "task")) {
                                     if (t.paused === 1) {
                                         pausedList.push(t);
                                     } else {
@@ -228,7 +228,7 @@ Item {
                                     }
                                 }
                             }
-                        } else if (parsed.active === 1 && parsed.completed !== 1) {
+                        } else if (parsed.active === 1 && parsed.completed !== 1 && (!parsed.type || parsed.type === "task")) {
                             if (parsed.paused === 1) {
                                 pausedList.push(parsed);
                             } else {
