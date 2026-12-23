@@ -19,6 +19,72 @@ QtObject {
     property bool isMenuOpen: false
     signal dismissAllPopupsRequested()
 
+    // Estado de notificações na tela de bloqueio (ocultas até hover ou desbloqueio biométrico local)
+    property var lockSessionNotifIds: []
+    property bool isLockNotificationsUnlocked: false
+    property bool isUnlockingNotificationsOnly: false
+    property string pendingLockExpandNotifId: ""
+    signal lockNotificationArrived()
+
+    readonly property var lockScreenNotifications: {
+        let hist = root.history || [];
+        let ids = root.lockSessionNotifIds || [];
+        if (root.isDndEnabled || hist.length === 0) return [];
+        let out = [];
+        for (let i = 0; i < hist.length; i++) {
+            let h = hist[i];
+            if (!h) continue;
+            if (ids.indexOf(h.id) !== -1 || h.pendingCriticalPopup === true) {
+                out.push(h);
+            }
+        }
+        return out;
+    }
+
+    function resetLockNotificationSession(): void {
+        root.lockSessionNotifIds = [];
+        root.isLockNotificationsUnlocked = false;
+        root.isUnlockingNotificationsOnly = false;
+        root.pendingLockExpandNotifId = "";
+    }
+
+    function relockLockNotifications(): void {
+        root.isLockNotificationsUnlocked = false;
+        root.isUnlockingNotificationsOnly = false;
+        root.pendingLockExpandNotifId = "";
+    }
+
+    function capturePendingPopupsForLock(): void {
+        if (root.isDndEnabled || !root.history || root.history.length === 0) return;
+        let ids = (root.lockSessionNotifIds || []).slice();
+        let added = false;
+        for (let i = 0; i < root.history.length; i++) {
+            let h = root.history[i];
+            if (!h || !h.id) continue;
+            if (h.pendingPopup === true || h.pendingCriticalPopup === true) {
+                if (ids.indexOf(h.id) === -1) {
+                    ids.push(h.id);
+                    added = true;
+                }
+            }
+        }
+        if (added) {
+            root.lockSessionNotifIds = ids.slice(0, 50);
+            root.lockNotificationArrived();
+        }
+    }
+
+    property var lockStateWatcher: Connections {
+        target: WidgetManager
+        function onIsScreenLockedChanged() {
+            if (WidgetManager.isScreenLocked) {
+                root.capturePendingPopupsForLock();
+            } else {
+                root.resetLockNotificationSession();
+            }
+        }
+    }
+
     // Referências em memória às notificações D-Bus vivas (nunca serializadas no JSON)
     property var liveNotifs: ({})
     property var liveNotifBindings: ({})
@@ -820,6 +886,11 @@ QtObject {
             root.registerLiveNotif(entryId, liveNotif);
         }
         root.history = list;
+        if (WidgetManager.isScreenLocked && !root.isDndEnabled) {
+            let nextIds = [entryId].concat(root.lockSessionNotifIds || []).slice(0, 50);
+            root.lockSessionNotifIds = nextIds;
+            root.lockNotificationArrived();
+        }
         root.saveHistory();
     }
 

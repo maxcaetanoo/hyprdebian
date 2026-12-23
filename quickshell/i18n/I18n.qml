@@ -608,7 +608,10 @@ QtObject {
         "quickAppsAdd": "Adicionar",
         "quickAppsSearchPlaceholder": "Buscar programa...",
         "quickAppsBack": "Voltar",
-        "moreOptions": "Mais Opções"
+        "moreOptions": "Mais Opções",
+        "lockNotifUnlockHint": "Digital ou senha para ver",
+        "lockNotifSwipeHint": "Arraste para desbloquear",
+        "lockNotifMoreCount": "+%1 mais"
     }
 
     readonly property var en_US: {
@@ -1212,7 +1215,10 @@ QtObject {
         "quickAppsAdd": "Add App",
         "quickAppsSearchPlaceholder": "Search app...",
         "quickAppsBack": "Back",
-        "moreOptions": "More Options"
+        "moreOptions": "More Options",
+        "lockNotifUnlockHint": "Fingerprint or password to view",
+        "lockNotifSwipeHint": "Drag or swipe to unlock",
+        "lockNotifMoreCount": "+%1 more"
     }
 
     function formatFullDateTime(timestamp) {

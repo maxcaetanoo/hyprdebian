@@ -380,6 +380,7 @@ PanelWindow {
         if (window.hasNotifiedHyprAutostart) return;
         if (!window.isInitialized || !window.visible || !window.isOverviewWorkspacesReady) return;
         window.hasNotifiedHyprAutostart = true;
+        WidgetManager.isShellOverviewReady = true;
         hyprAutostartNotifyProc.command = [
             "hyprctl",
             "eval",
@@ -461,6 +462,15 @@ PanelWindow {
 
     function focusLock(): void {
         window.safeCall(lockBoundary.item, "resetAndFocus");
+    }
+
+    function unlockLockScreen(): void {
+        NotificationHistory.isUnlockingNotificationsOnly = false;
+        if (lockBoundary.item && typeof lockBoundary.item.completeUnlock === "function") {
+            lockBoundary.item.completeUnlock();
+        } else {
+            window.isLockActive = false;
+        }
     }
 
     property string pendingControlCenterView: ""
@@ -734,6 +744,9 @@ PanelWindow {
     }
 
     Component.onCompleted: {
+        if (!window.isLockActive) {
+            window.syncHyprLockSubmap(false);
+        }
         Qt.callLater(() => {
             window.isInitialized = true;
             window.tryNotifyHyprAutostartReady();
@@ -873,6 +886,16 @@ PanelWindow {
         id: hyprSubmapProc
     }
 
+    function syncHyprLockSubmap(locked: bool): void {
+        hyprSubmapProc.running = false;
+        hyprSubmapProc.command = [
+            "hyprctl",
+            "dispatch",
+            locked ? "hl.dsp.submap(\"lock\")" : "hl.dsp.submap(\"reset\")"
+        ];
+        hyprSubmapProc.startDetached();
+    }
+
     function deactivateScreensExcept(keepName): void {
         if (keepName !== "lock") window.isLockActive = false;
         if (keepName !== "power") window.isPowerMenuActive = false;
@@ -896,8 +919,7 @@ PanelWindow {
             window.deactivateScreensExcept("lock");
             closeGraceTimer.stop();
             expandDelayTimer.stop();
-            hyprSubmapProc.command = ["hyprctl", "dispatch", "hl.dsp.submap(\"lock\")"];
-            hyprSubmapProc.running = true;
+            window.syncHyprLockSubmap(true);
             Qt.callLater(() => {
                 if (lockBoundary.status === Loader.Error) {
                     lockBoundary.forceActiveFocus();
@@ -906,8 +928,7 @@ PanelWindow {
                 }
             });
         } else {
-            hyprSubmapProc.command = ["hyprctl", "dispatch", "hl.dsp.submap(\"reset\")"];
-            hyprSubmapProc.running = true;
+            window.syncHyprLockSubmap(false);
         }
     }
 

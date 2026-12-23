@@ -122,6 +122,7 @@ Item {
     function stopFingerprintAuth(): void {
         fprintRetryTimer.stop();
         fprintErrorResetTimer.stop();
+        notificationPostUnlockFprintTimer.stop();
         root.isFingerprintListening = false;
         root.isFingerprintError = false;
         if (fprintProc.running) {
@@ -130,6 +131,29 @@ Item {
     }
 
     function completeUnlock(): void {
+        if (NotificationHistory.isUnlockingNotificationsOnly) {
+            NotificationHistory.isUnlockingNotificationsOnly = false;
+            NotificationHistory.isLockNotificationsUnlocked = true;
+            root.stopFingerprintAuth();
+            root.stopBiometricTimers();
+            if (authProc.running) {
+                authProc.running = false;
+            }
+            hiddenInput.text = "";
+            root.isAuthenticating = false;
+            root.isError = false;
+            root.isFingerprintError = false;
+            root.powerIntroActive = false;
+            root.biometricStage = "idle";
+            root.biometricOutcome = "none";
+            root.biometricRingProgress = 0.0;
+            root.passToVerify = "";
+            hiddenInput.forceActiveFocus();
+            // Aguarda 2.5s antes de rearmar a digital para evitar duplo match imediato com o dedo ainda encostado
+            notificationPostUnlockFprintTimer.restart();
+            return;
+        }
+
         root.stopFingerprintAuth();
         root.stopBiometricTimers();
         if (authProc.running) {
@@ -233,6 +257,21 @@ Item {
 
     Component.onDestruction: {
         root.stopFingerprintAuth();
+    }
+
+    Connections {
+        target: NotificationHistory
+        function onIsUnlockingNotificationsOnlyChanged() {
+            if (NotificationHistory.isUnlockingNotificationsOnly && root.visible) {
+                root.viewMode = "password";
+                root.activityDetected();
+                hiddenInput.forceActiveFocus();
+                if (!hiddenInput.activeFocus) {
+                    focusWatcherTimer.restart();
+                }
+                root.startFingerprintAuth();
+            }
+        }
     }
 
     onVisibleChanged: {
@@ -363,6 +402,18 @@ Item {
         }
     }
 
+    // Cooldown após desbloquear notificações na tela de bloqueio para evitar segundo desbloqueio acidental
+    Timer {
+        id: notificationPostUnlockFprintTimer
+        interval: 2500
+        repeat: false
+        onTriggered: {
+            if (root.viewMode === "password" && root.visible) {
+                root.startFingerprintAuth();
+            }
+        }
+    }
+
     // Canal 1: Backend nativo em C (~/.local/bin/qs-auth) para autenticação imediata por senha via PAM
     Process {
         id: authProc
@@ -482,6 +533,11 @@ Item {
         Keys.onEscapePressed: {
             root.activityDetected();
             hiddenInput.text = "";
+            if (NotificationHistory.isUnlockingNotificationsOnly) {
+                NotificationHistory.isUnlockingNotificationsOnly = false;
+                NotificationHistory.pendingLockExpandNotifId = "";
+                WidgetManager.pendingLockExpandMedia = false;
+            }
         }
     }
 
@@ -541,6 +597,24 @@ Item {
                             loops: Animation.Infinite
                             NumberAnimation { to: 0.35; duration: 300; easing.type: Easing.InOutQuad }
                             NumberAnimation { to: 1.0; duration: 300; easing.type: Easing.InOutQuad }
+                        }
+                    }
+
+                    // Ícone discreto quando aguardando digital para liberar visualização das notificações
+                    Text {
+                        visible: NotificationHistory.isUnlockingNotificationsOnly && root.passwordLength === 0
+                        text: "󰈷"
+                        font.family: "JetBrainsMono Nerd Font"
+                        font.pixelSize: 14
+                        renderType: Text.CurveRendering
+                        color: Theme.accent
+                        anchors.verticalCenter: parent.verticalCenter
+
+                        SequentialAnimation on opacity {
+                            running: NotificationHistory.isUnlockingNotificationsOnly && root.passwordLength === 0
+                            loops: Animation.Infinite
+                            NumberAnimation { to: 0.35; duration: 700; easing.type: Easing.InOutSine }
+                            NumberAnimation { to: 1.0; duration: 700; easing.type: Easing.InOutSine }
                         }
                     }
 
