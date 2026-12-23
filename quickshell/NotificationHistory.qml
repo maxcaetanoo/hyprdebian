@@ -26,6 +26,7 @@ QtObject {
 
     function openMenu(): void {
         root.isMenuOpen = true;
+        root.clearPendingNormalPopups();
         root.dismissAllPopupsRequested();
     }
 
@@ -84,8 +85,15 @@ QtObject {
     }
 
     // Processo de salvamento atômico no diretório centralizado de cache
+    property bool savePending: false
     property var saverProc: Process {
         id: saverProc
+        onExited: (exitCode, status) => {
+            if (root.savePending) {
+                root.savePending = false;
+                root.saveHistory();
+            }
+        }
     }
 
     // Processo para ações diretas da notificação final do Timer e Alarmes (Repetir / Finalizar / Soneca / Encerrar)
@@ -106,8 +114,17 @@ QtObject {
     }
 
     function saveHistory(): void {
+        if (saverProc.running) {
+            root.savePending = true;
+            return;
+        }
         let payload = JSON.stringify(root.history);
-        saverProc.command = ["sh", "-c", "mkdir -p '" + Theme.cacheDir + "' && cat << 'EOF' > " + root.cachePath + "\n" + payload + "\nEOF"];
+        let tmpPath = root.cachePath + ".tmp";
+        saverProc.command = [
+            "sh", "-c",
+            "mkdir -p \"$1\" && printf '%s' \"$2\" > \"$3\" && mv -f \"$3\" \"$4\"",
+            "_", Theme.cacheDir, payload, tmpPath, root.cachePath
+        ];
         saverProc.running = true;
     }
 
@@ -644,6 +661,94 @@ QtObject {
         }
     }
 
+    function updatePendingPopupFlags(target, clearPending, clearCritical): void {
+        if (!target || !root.history || root.history.length === 0) return;
+
+        let targetEntryId = "";
+        if (typeof target === "string") {
+            targetEntryId = target.trim();
+        } else {
+            if (target.id !== undefined && typeof target.id === "string") {
+                targetEntryId = target.id.trim();
+            }
+            if (targetEntryId.length === 0 && root.liveNotifs) {
+                let keys = Object.keys(root.liveNotifs);
+                for (let k = 0; k < keys.length; k++) {
+                    if (root.liveNotifs[keys[k]] === target) {
+                        targetEntryId = keys[k];
+                        break;
+                    }
+                }
+            }
+        }
+
+        let tApp = (typeof target === "object" && target.appName) ? String(target.appName).trim() : "";
+        let tSum = (typeof target === "object" && target.summary) ? String(target.summary).trim() : "";
+        let tBody = (typeof target === "object" && target.body) ? String(target.body).trim() : "";
+
+        let changed = false;
+        let nextHistory = [];
+        for (let i = 0; i < root.history.length; i++) {
+            let h = root.history[i];
+            if (!h) continue;
+            let matched = (targetEntryId.length > 0 && h.id === targetEntryId)
+                || (targetEntryId.length === 0
+                    && (h.pendingCriticalPopup === true || h.pendingPopup === true)
+                    && (h.appName || "") === tApp
+                    && (h.summary || "") === tSum
+                    && (h.body || "") === tBody);
+            if (matched) {
+                let nextPending = clearPending ? false : Boolean(h.pendingPopup);
+                let nextCritical = clearCritical ? false : Boolean(h.pendingCriticalPopup);
+                if (nextPending !== Boolean(h.pendingPopup) || nextCritical !== Boolean(h.pendingCriticalPopup)) {
+                    let copy = Object.assign({}, h);
+                    copy.pendingPopup = nextPending;
+                    copy.pendingCriticalPopup = nextCritical;
+                    nextHistory.push(copy);
+                    changed = true;
+                    continue;
+                }
+            }
+            nextHistory.push(h);
+        }
+        if (changed) {
+            root.history = nextHistory;
+            root.saveHistory();
+        }
+    }
+
+    // Marca qualquer notificação como já interagida pelo usuário (encerra reexibição como popup mantendo no histórico)
+    function markCriticalInteracted(target): void {
+        root.updatePendingPopupFlags(target, true, true);
+    }
+
+    // Marca notificação comum cujo temporizador expirou naturalmente (não volta em reinícios)
+    function markNormalPopupCompleted(target): void {
+        root.updatePendingPopupFlags(target, true, false);
+    }
+
+    // Limpa popups pendentes de notificações comuns ao abrir a central de notificações
+    function clearPendingNormalPopups(): void {
+        if (!root.history || root.history.length === 0) return;
+        let changed = false;
+        let nextHistory = [];
+        for (let i = 0; i < root.history.length; i++) {
+            let h = root.history[i];
+            if (h && h.pendingPopup === true && h.pendingCriticalPopup !== true && !h.isFinalTimer && !h.isAlarm) {
+                let copy = Object.assign({}, h);
+                copy.pendingPopup = false;
+                nextHistory.push(copy);
+                changed = true;
+            } else {
+                nextHistory.push(h);
+            }
+        }
+        if (changed) {
+            root.history = nextHistory;
+            root.saveHistory();
+        }
+    }
+
     // Adiciona uma notificação ao histórico (mais recente no topo, substituindo alerta anterior do mesmo timer)
     function addNotification(item, liveNotif): void {
         if (!item) return;
@@ -654,6 +759,9 @@ QtObject {
         let savedActions = (item.actions && Array.isArray(item.actions))
             ? item.actions
             : root.extractActionsMeta(liveNotif);
+        let effUrgency = (item.urgency !== undefined) ? Number(item.urgency) : 1;
+        let isCriticalUrgency = (effUrgency === 2 || Boolean(item.pendingCriticalPopup));
+        let effExpireTimeout = (item.expireTimeout !== undefined) ? Number(item.expireTimeout) : -1;
 
         let entry = {
             "id": entryId,
@@ -663,7 +771,10 @@ QtObject {
             "summary": item.summary ? String(item.summary).trim() : "",
             "body": item.body ? String(item.body).trim() : "",
             "image": item.image ? String(item.image).trim() : "",
-            "urgency": (item.urgency !== undefined) ? Number(item.urgency) : 1,
+            "urgency": effUrgency,
+            "expireTimeout": effExpireTimeout,
+            "pendingCriticalPopup": isCriticalUrgency,
+            "pendingPopup": Boolean(item.pendingPopup),
             "timerId": tid,
             "timerName": tname,
             "isFinalTimer": Boolean(item.isFinalTimer),
