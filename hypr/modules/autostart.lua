@@ -78,8 +78,27 @@ local function runDeferredAutostart(ctx)
     hl.timer(dismissHyprlandNotifications, { timeout = 500, type = "oneshot" })
 end
 
+local function launchQuickshell()
+    hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XCURSOR_THEME HYPRCURSOR_THEME XCURSOR_SIZE HYPRCURSOR_SIZE LD_LIBRARY_PATH QT_PLUGIN_PATH QT_QPA_PLATFORMTHEME QSG_RHI_BACKEND QML_DISABLE_DISTANCEFIELD MESA_LOADER_DRIVER_OVERRIDE ELECTRON_OZONE_PLATFORM_HINT LIBVA_DRIVER_NAME && env -u QT_QUICK_BACKEND QSG_RHI_BACKEND=opengl QML_DISABLE_DISTANCEFIELD=1 quickshell -d")
+end
+
 function M.setup(ctx)
     local pendingFile = ctx.userCacheDir .. "/autostart_pending"
+    local bootWatchdogChecks = 0
+
+    local function ensureQuickshellRunningDuringBoot()
+        if _G.__qsHyprAutostartDone or not isPendingFlagSet(pendingFile) then
+            return
+        end
+        bootWatchdogChecks = bootWatchdogChecks + 1
+        if bootWatchdogChecks > 20 then
+            return
+        end
+        if not isQuickshellOpen() then
+            launchQuickshell()
+        end
+        hl.timer(ensureQuickshellRunningDuringBoot, { timeout = 1500, type = "oneshot" })
+    end
 
     _G.onQuickshellOverviewReady = function()
         if _G.__qsHyprAutostartDone or not isPendingFlagSet(pendingFile) then
@@ -94,14 +113,17 @@ function M.setup(ctx)
     end
 
     -- Única exceção iniciada diretamente no boot do Hyprland: o próprio Quickshell.
-    -- Todo o restante do autostart aguarda Quickshell aberto + OverviewWorkspacesScreen.qml pronto.
+    -- Todo o restante do autostart aguarda Quickshell aberto + OverviewWorkspacesScreen.qml pronto,
+    -- com watchdog garantindo que o sistema não prossiga sem o Quickshell em execução.
     hl.on("hyprland.start", function()
         os.remove(ctx.userCacheDir .. "/mirror_mode")
         ctx.isMirrored = false
         _G.__qsHyprAutostartDone = false
+        bootWatchdogChecks = 0
         setPendingFlag(pendingFile, true)
 
-        hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XCURSOR_THEME HYPRCURSOR_THEME XCURSOR_SIZE HYPRCURSOR_SIZE LD_LIBRARY_PATH QT_PLUGIN_PATH QT_QPA_PLATFORMTHEME QSG_RHI_BACKEND QML_DISABLE_DISTANCEFIELD MESA_LOADER_DRIVER_OVERRIDE ELECTRON_OZONE_PLATFORM_HINT LIBVA_DRIVER_NAME && env -u QT_QUICK_BACKEND QSG_RHI_BACKEND=opengl QML_DISABLE_DISTANCEFIELD=1 quickshell -d")
+        launchQuickshell()
+        hl.timer(ensureQuickshellRunningDuringBoot, { timeout = 1500, type = "oneshot" })
     end)
 
     hl.on("config.reloaded", function()

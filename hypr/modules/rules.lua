@@ -153,6 +153,12 @@ function M.setup(ctx)
     })
 
     hl.layer_rule({
+        name    = "qs-startup-transition-no-anim",
+        match   = { namespace = "^qs-startup-transition$" },
+        no_anim = true,
+    })
+
+    hl.layer_rule({
         name    = "qs-widget-reveal-backdrop-no-anim",
         match   = { namespace = "^qs-widget-reveal-backdrop$" },
         no_anim = true,
