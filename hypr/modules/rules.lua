@@ -134,6 +134,13 @@ function M.setup(ctx)
     })
 
     hl.layer_rule({
+        name    = "qs-quick-access-lightweight",
+        match   = { namespace = "^qs-quick-access$" },
+        no_anim = true,
+        no_blur = true,
+    })
+
+    hl.layer_rule({
         name    = "qs-wallpaper-no-anim",
         match   = { namespace = "^qs-wallpaper$" },
         no_anim = true,
