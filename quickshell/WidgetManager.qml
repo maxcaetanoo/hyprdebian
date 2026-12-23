@@ -85,6 +85,9 @@ QtObject {
 
     // Modo Pseudo Game Bar (Widget Overlay sobre janelas)
     property bool overlayActive: false
+    property bool quickAccessExpanded: false
+    property bool isScreenLocked: false
+    property bool quickAccessModalEscapeActive: false
     property bool pinnedRevealed: false
     property bool gameModeEnabled: false
     property string activeChosenWidgetId: ""
@@ -2137,7 +2140,11 @@ QtObject {
                 if (payload === "qs:widget_overlay_toggle") {
                     root.toggleOverlay();
                 } else if (payload === "qs:widget_overlay_reveal_pinned") {
-                    root.revealPinned();
+                    root.togglePinnedReveal();
+                } else if (payload === "qs:quick_access_toggle") {
+                    if (!root.isScreenLocked) {
+                        root.quickAccessExpanded = !root.quickAccessExpanded;
+                    }
                 } else if (payload === "qs:widget_overlay_escape") {
                     root.handlePinnedRevealEscape();
                 }
@@ -2187,10 +2194,18 @@ QtObject {
         root.hoveredPinnedWidgetId = "";
     }
 
-    // Esc (capturado globalmente pelo Hyprland) fecha o WidgetGameBar (ou encerra edição de nota primeiro) e oculta revelações do duplo Ctrl
+    function togglePinnedReveal() {
+        if (root.pinnedRevealed) {
+            root.hidePinned();
+        } else {
+            root.revealPinned();
+        }
+    }
+
+    // Esc (capturado globalmente pelo Hyprland) fecha o WidgetGameBar (ou encerra edição de nota/central rápida primeiro) e oculta revelações do Alt+Space
     function handlePinnedRevealEscape() {
         if (root.overlayActive) {
-            if (StickyNotesStore.isOverlayTyping) return;
+            if (StickyNotesStore.isOverlayTyping || root.quickAccessModalEscapeActive) return;
             root.closeOverlay();
             return;
         }
