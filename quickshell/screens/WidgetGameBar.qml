@@ -16,7 +16,6 @@ Scope {
     readonly property real hubSize: 44
     readonly property real optionSize: 44
     readonly property real ringRadius: 60
-    readonly property real edgeMargin: 16
 
     readonly property bool isQuickAccessExpanded: WidgetManager.quickAccessExpanded
     property bool isRingMorphingOut: false
@@ -33,6 +32,9 @@ Scope {
     property real savedHubNx: 0.96
     property real savedHubNy: 0.84
     property bool isRecordActive: false
+    property bool isRecordPaused: false
+    property bool isRecordAudioEnabled: true
+    property int screenshotDelaySec: 0
     property int selectedCircleIndex: -1
     property int hoveredCircleIndex: -1
     property var quickApps: []
@@ -57,6 +59,53 @@ Scope {
     }
 
     readonly property var activeRingItems: {
+        if (gameBarScope.radialMenuMode === "screenshot") {
+            return [
+                { kind: "screenshot", id: "shot_full", icon: "󰹑", label: I18n.t("captureFullScreen"), activeColor: Theme.accent },
+                { kind: "screenshot", id: "shot_area", icon: "󰩭", label: I18n.t("captureArea"), activeColor: Theme.accent },
+                { kind: "screenshot", id: "shot_window", icon: "󰖲", label: I18n.t("captureWindow"), activeColor: Theme.accent },
+                {
+                    kind: "screenshot",
+                    id: "shot_delay",
+                    icon: "󰔛",
+                    label: I18n.t("captureDelay") + ": " + gameBarScope.screenshotDelaySec + "s",
+                    activeColor: Theme.accent,
+                    isToggle: true,
+                    isOn: gameBarScope.screenshotDelaySec > 0
+                },
+                { kind: "screenshot", id: "shot_more", icon: "󰍜", label: I18n.t("moreOptions"), activeColor: Theme.accent }
+            ];
+        }
+        if (gameBarScope.radialMenuMode === "record") {
+            if (gameBarScope.isRecordActive) {
+                return [
+                    { kind: "record", id: "rec_stop", icon: "", label: I18n.t("recordingStop"), activeColor: Theme.powerOff, isAlert: true },
+                    {
+                        kind: "record",
+                        id: "rec_pause_toggle",
+                        icon: gameBarScope.isRecordPaused ? "󰐊" : "󰏤",
+                        label: gameBarScope.isRecordPaused ? I18n.t("resume") : I18n.t("pause"),
+                        activeColor: Theme.accent
+                    },
+                    { kind: "record", id: "rec_more", icon: "󰍜", label: I18n.t("moreOptions"), activeColor: Theme.accent }
+                ];
+            }
+            return [
+                { kind: "record", id: "rec_full", icon: "", label: I18n.t("recordingFullScreen"), activeColor: Theme.accent },
+                { kind: "record", id: "rec_area", icon: "󰩭", label: I18n.t("captureArea"), activeColor: Theme.accent },
+                { kind: "record", id: "rec_window", icon: "󰖲", label: I18n.t("recordingWindow"), activeColor: Theme.accent },
+                {
+                    kind: "record",
+                    id: "rec_audio",
+                    icon: "󰍬",
+                    label: gameBarScope.isRecordAudioEnabled ? I18n.t("recordingAudioOn") : I18n.t("recordingAudioOff"),
+                    activeColor: Theme.accent,
+                    isToggle: true,
+                    isOn: gameBarScope.isRecordAudioEnabled
+                },
+                { kind: "record", id: "rec_more", icon: "󰍜", label: I18n.t("moreOptions"), activeColor: Theme.accent }
+            ];
+        }
         if (gameBarScope.radialMenuMode === "power") {
             return [
                 { kind: "power", id: "shutdown", icon: "", label: I18n.t("shutdown"), activeColor: Theme.powerOff },
@@ -97,8 +146,16 @@ Scope {
         }
         return [
             { kind: "main", id: "screenshot", icon: "", label: I18n.t("screenshot"), activeColor: Theme.accent },
-            { kind: "main", id: "record", icon: gameBarScope.isRecordActive ? "" : "", label: gameBarScope.isRecordActive ? I18n.t("recordingStop") : I18n.t("recordingFullScreen"), activeColor: Theme.powerOff },
-            { kind: "main", id: "gamemode", icon: "󰊗", label: I18n.t("gameMode"), activeColor: Theme.accent },
+            { kind: "main", id: "record", icon: gameBarScope.isRecordActive ? "" : "", label: I18n.t("screenRecord"), activeColor: Theme.powerOff },
+            {
+                kind: "main",
+                id: "gamemode",
+                icon: "󰊗",
+                label: I18n.t("gameMode"),
+                activeColor: Theme.accent,
+                isToggle: true,
+                isOn: WidgetManager.gameModeEnabled
+            },
             { kind: "main", id: "power", icon: "", label: I18n.t("powerMenu"), activeColor: Theme.powerOff },
             { kind: "main", id: "apps", icon: "󰀻", label: I18n.t("quickApps"), activeColor: Theme.accent },
             { kind: "main", id: "lock", icon: "", label: I18n.t("lockScreenAction"), activeColor: Theme.lock }
@@ -136,10 +193,11 @@ Scope {
     function computeCenterBounds(winW, winH): var {
         let w = (winW > 0) ? winW : (WidgetManager.screenWidth > 0 ? WidgetManager.screenWidth : 1920);
         let h = (winH > 0) ? winH : (WidgetManager.screenHeight > 0 ? WidgetManager.screenHeight : 1080);
-        let minX = gameBarScope.edgeMargin + (gameBarScope.hubSize / 2);
-        let maxX = Math.max(minX, w - gameBarScope.edgeMargin - (gameBarScope.hubSize / 2));
-        let minY = gameBarScope.edgeMargin + (gameBarScope.hubSize / 2);
-        let maxY = Math.max(minY, h - gameBarScope.edgeMargin - (gameBarScope.hubSize / 2));
+        let halfHub = gameBarScope.hubSize / 2;
+        let minX = halfHub;
+        let maxX = Math.max(minX, w - halfHub);
+        let minY = halfHub;
+        let maxY = Math.max(minY, h - halfHub);
         return {
             w: w,
             h: h,
@@ -156,19 +214,81 @@ Scope {
         gameBarScope.dragStartCenterX = currentCx;
         gameBarScope.dragStartCenterY = currentCy;
         gameBarScope.isHubDragging = true;
-        if (gameBarScope.isQuickAccessExpanded) {
-            gameBarScope.setQuickAccessExpanded(false);
-        }
     }
 
-    function applyHubDragDelta(totalDx, totalDy, winW, winH): void {
+    function resolveBarClearance(cx, cy, minX, maxX, minY, maxY, winW, padRadius): var {
+        let x = Math.max(minX, Math.min(maxX, cx));
+        let y = Math.max(minY, Math.min(maxY, cy));
+        let barW = (WidgetManager.dynamicBarWidth > 0) ? WidgetManager.dynamicBarWidth : 160;
+        let barH = (WidgetManager.dynamicBarHeight > 0) ? WidgetManager.dynamicBarHeight : 44;
+        let barGap = 9;
+        let halfForbiddenW = (barW * 0.5) + barGap + padRadius;
+        let barCenterX = winW * 0.5;
+        let barLeftX = barCenterX - halfForbiddenW;
+        let barRightX = barCenterX + halfForbiddenW;
+        let barBottomY = 5 + barH + barGap + padRadius;
+
+        if (x > barLeftX && x < barRightX && y < barBottomY) {
+            let bestDist = Infinity;
+            let bestX = x;
+            let bestY = y;
+
+            if (barBottomY <= maxY) {
+                let dDown = barBottomY - y;
+                if (dDown < bestDist) {
+                    bestDist = dDown;
+                    bestX = x;
+                    bestY = barBottomY;
+                }
+            }
+            if (barLeftX >= minX) {
+                let dLeft = x - barLeftX;
+                if (dLeft < bestDist) {
+                    bestDist = dLeft;
+                    bestX = barLeftX;
+                    bestY = y;
+                }
+            }
+            if (barRightX <= maxX) {
+                let dRight = barRightX - x;
+                if (dRight < bestDist) {
+                    bestDist = dRight;
+                    bestX = barRightX;
+                    bestY = y;
+                }
+            }
+
+            x = bestX;
+            y = bestY;
+        }
+
+        return { x: x, y: y };
+    }
+
+    function applyHubDragDelta(totalDx, totalDy, winW, winH, expandPad, bottomReserve): void {
         let b = gameBarScope.computeCenterBounds(winW, winH);
         let spanX = Math.max(1, b.maxX - b.minX);
         let spanY = Math.max(1, b.maxY - b.minY);
-        let targetCx = Math.max(b.minX, Math.min(b.maxX, gameBarScope.dragStartCenterX + totalDx));
-        let targetCy = Math.max(b.minY, Math.min(b.maxY, gameBarScope.dragStartCenterY + totalDy));
-        gameBarScope.savedHubNx = gameBarScope.clamp01((targetCx - b.minX) / spanX);
-        gameBarScope.savedHubNy = gameBarScope.clamp01((targetCy - b.minY) / spanY);
+        let isExpanded = gameBarScope.isQuickAccessExpanded && expandPad > 0;
+        let clampMinX = isExpanded ? expandPad : b.minX;
+        let clampMaxX = isExpanded ? Math.max(clampMinX, b.w - expandPad) : b.maxX;
+        let clampMinY = isExpanded ? expandPad : b.minY;
+        let clampMaxY = isExpanded ? Math.max(clampMinY, b.h - (expandPad + bottomReserve)) : b.maxY;
+        let clearancePad = isExpanded ? expandPad : (gameBarScope.hubSize / 2);
+
+        let resolved = gameBarScope.resolveBarClearance(
+            gameBarScope.dragStartCenterX + totalDx,
+            gameBarScope.dragStartCenterY + totalDy,
+            clampMinX,
+            clampMaxX,
+            clampMinY,
+            clampMaxY,
+            b.w,
+            clearancePad
+        );
+
+        gameBarScope.savedHubNx = gameBarScope.clamp01((resolved.x - b.minX) / spanX);
+        gameBarScope.savedHubNy = gameBarScope.clamp01((resolved.y - b.minY) / spanY);
     }
 
     // Coreografia polar em 800ms: item 0 nasce no topo e os demais saem dele um a um em sentido horário
@@ -484,6 +604,10 @@ Scope {
         if (WidgetManager.overlayActive) WidgetManager.closeOverlay();
     }
 
+    function adjustScreenshotDelay(delta): void {
+        gameBarScope.screenshotDelaySec = Math.max(0, Math.min(30, gameBarScope.screenshotDelaySec + delta));
+    }
+
     function launchQuickApp(appItem): void {
         if (!appItem || !appItem.exec) return;
         let cmd = appItem.terminal ? ("kitty -e " + appItem.exec) : appItem.exec;
@@ -498,16 +622,9 @@ Scope {
 
         if (item.kind === "main") {
             if (item.id === "screenshot") {
-                gameBarScope.closeAllRevealOverlays();
-                screenshotDelayTimer.restart();
+                gameBarScope.switchSubmenu("screenshot");
             } else if (item.id === "record") {
-                if (gameBarScope.isRecordActive) {
-                    gameBarScope.setQuickAccessExpanded(false);
-                    gameBarScope.runScreenCmd([Theme.binDir + "/qs-screen", "record", "stop"]);
-                } else {
-                    gameBarScope.closeAllRevealOverlays();
-                    recordDelayTimer.restart();
-                }
+                gameBarScope.switchSubmenu("record");
             } else if (item.id === "gamemode") {
                 WidgetManager.toggleGameMode();
             } else if (item.id === "power") {
@@ -519,6 +636,60 @@ Scope {
                 ipcDelayTimer.pendingArgs = ["quickshell", "ipc", "call", "lockScreen", "lock"];
                 ipcDelayTimer.restart();
             }
+            return;
+        }
+
+        if (item.kind === "screenshot") {
+            if (item.id === "shot_delay") {
+                gameBarScope.adjustScreenshotDelay(1);
+                return;
+            }
+            if (item.id === "shot_more") {
+                gameBarScope.closeAllRevealOverlays();
+                ipcDelayTimer.pendingArgs = ["quickshell", "ipc", "call", "controlCenter", "openScreenshot"];
+                ipcDelayTimer.restart();
+                return;
+            }
+            let shotType = (item.id === "shot_area") ? "area" : ((item.id === "shot_window") ? "window" : "full");
+            let args = [Theme.binDir + "/qs-screen", "screenshot", shotType];
+            if (gameBarScope.screenshotDelaySec > 0) {
+                args.push(String(gameBarScope.screenshotDelaySec));
+            }
+            gameBarScope.closeAllRevealOverlays();
+            screenshotDelayTimer.pendingArgs = args;
+            screenshotDelayTimer.restart();
+            return;
+        }
+
+        if (item.kind === "record") {
+            if (item.id === "rec_audio") {
+                gameBarScope.isRecordAudioEnabled = !gameBarScope.isRecordAudioEnabled;
+                return;
+            }
+            if (item.id === "rec_stop") {
+                gameBarScope.closeAllRevealOverlays();
+                gameBarScope.runScreenCmd([Theme.binDir + "/qs-screen", "record", "stop"]);
+                return;
+            }
+            if (item.id === "rec_pause_toggle") {
+                let recAction = gameBarScope.isRecordPaused ? "resume" : "pause";
+                gameBarScope.runScreenCmd([Theme.binDir + "/qs-screen", "record", recAction]);
+                return;
+            }
+            if (item.id === "rec_more") {
+                gameBarScope.closeAllRevealOverlays();
+                ipcDelayTimer.pendingArgs = ["quickshell", "ipc", "call", "controlCenter", "openRecord"];
+                ipcDelayTimer.restart();
+                return;
+            }
+            let recType = (item.id === "rec_area") ? "area" : ((item.id === "rec_window") ? "window" : "full");
+            let args = [Theme.binDir + "/qs-screen", "record", recType];
+            if (gameBarScope.isRecordAudioEnabled) {
+                args.push("audio");
+            }
+            gameBarScope.closeAllRevealOverlays();
+            recordDelayTimer.pendingArgs = args;
+            recordDelayTimer.restart();
             return;
         }
 
@@ -654,6 +825,7 @@ Scope {
                 try {
                     let d = JSON.parse((line || "").trim());
                     gameBarScope.isRecordActive = Boolean(d.recording);
+                    gameBarScope.isRecordPaused = Boolean(d.paused);
                 } catch (e) {}
             }
         }
@@ -680,16 +852,26 @@ Scope {
 
     Timer {
         id: screenshotDelayTimer
+        property var pendingArgs: [Theme.binDir + "/qs-screen", "screenshot", "full"]
         interval: 220
         repeat: false
-        onTriggered: gameBarScope.runScreenCmd([Theme.binDir + "/qs-screen", "screenshot", "full"])
+        onTriggered: {
+            if (pendingArgs && pendingArgs.length > 0) {
+                gameBarScope.runScreenCmd(pendingArgs);
+            }
+        }
     }
 
     Timer {
         id: recordDelayTimer
+        property var pendingArgs: [Theme.binDir + "/qs-screen", "record", "full", "audio"]
         interval: 220
         repeat: false
-        onTriggered: gameBarScope.runScreenCmd([Theme.binDir + "/qs-screen", "record", "full", "audio"])
+        onTriggered: {
+            if (pendingArgs && pendingArgs.length > 0) {
+                gameBarScope.runScreenCmd(pendingArgs);
+            }
+        }
     }
 
     Timer {
@@ -936,18 +1118,28 @@ Scope {
                 id: quickAccessWin
 
                 readonly property real expandPad: gameBarScope.ringRadius + (gameBarScope.optionSize / 2) + 16
-                readonly property real topBarReserve: 58
                 readonly property real bottomTooltipReserve: 38
                 readonly property var bounds: gameBarScope.computeCenterBounds(quickAccessWin.width, quickAccessWin.height)
-
-                readonly property real expandedMinX: expandPad
-                readonly property real expandedMaxX: Math.max(expandedMinX, quickAccessWin.width - expandPad)
-                readonly property real expandedCenterX: Math.max(expandedMinX, Math.min(expandedMaxX, bounds.cx))
-
-                readonly property bool horizontallyOverlapsBar: Math.abs(expandedCenterX - (quickAccessWin.width * 0.5)) < ((WidgetManager.dynamicBarWidth * 0.5) + expandPad)
-                readonly property real expandedMinY: (horizontallyOverlapsBar ? topBarReserve : 0) + expandPad
-                readonly property real expandedMaxY: Math.max(expandedMinY, quickAccessWin.height - (expandPad + bottomTooltipReserve))
-                readonly property real expandedCenterY: Math.max(expandedMinY, Math.min(expandedMaxY, bounds.cy))
+                readonly property var collapsedCenter: gameBarScope.resolveBarClearance(
+                    bounds.cx,
+                    bounds.cy,
+                    bounds.minX,
+                    bounds.maxX,
+                    bounds.minY,
+                    bounds.maxY,
+                    bounds.w,
+                    gameBarScope.hubSize / 2
+                )
+                readonly property var expandedCenter: gameBarScope.resolveBarClearance(
+                    bounds.cx,
+                    bounds.cy,
+                    expandPad,
+                    Math.max(expandPad, bounds.w - expandPad),
+                    expandPad,
+                    Math.max(expandPad, bounds.h - (expandPad + bottomTooltipReserve)),
+                    bounds.w,
+                    expandPad
+                )
 
                 readonly property bool isHubIdleDiscreet: !WidgetManager.overlayActive
                     && !gameBarScope.isQuickAccessExpanded
@@ -1027,8 +1219,8 @@ Scope {
                     id: hubScene
 
                     property bool hasInitializedGeo: false
-                    property real animCenterX: gameBarScope.isQuickAccessExpanded ? quickAccessWin.expandedCenterX : quickAccessWin.bounds.cx
-                    property real animCenterY: gameBarScope.isQuickAccessExpanded ? quickAccessWin.expandedCenterY : quickAccessWin.bounds.cy
+                    property real animCenterX: gameBarScope.isQuickAccessExpanded ? quickAccessWin.expandedCenter.x : quickAccessWin.collapsedCenter.x
+                    property real animCenterY: gameBarScope.isQuickAccessExpanded ? quickAccessWin.expandedCenter.y : quickAccessWin.collapsedCenter.y
 
                     Connections {
                         target: quickAccessWin
@@ -1151,6 +1343,16 @@ Scope {
                                 gameBarScope.setQuickAccessExpanded(false);
                             }
                             event.accepted = true;
+                        } else if (gameBarScope.radialMenuMode === "screenshot"
+                            && (event.key === Qt.Key_Plus || event.key === Qt.Key_Equal || event.text === "+")) {
+                            gameBarScope.selectedCircleIndex = 3;
+                            gameBarScope.adjustScreenshotDelay(1);
+                            event.accepted = true;
+                        } else if (gameBarScope.radialMenuMode === "screenshot"
+                            && (event.key === Qt.Key_Minus || event.key === Qt.Key_Underscore || event.text === "-")) {
+                            gameBarScope.selectedCircleIndex = 3;
+                            gameBarScope.adjustScreenshotDelay(-1);
+                            event.accepted = true;
                         } else if (event.key === Qt.Key_D && (event.modifiers & Qt.MetaModifier) && WidgetManager.overlayActive) {
                             WidgetManager.closeOverlay();
                             event.accepted = true;
@@ -1183,10 +1385,12 @@ Scope {
                                         readonly property int itemCount: Math.max(1, gameBarScope.activeRingItems.length)
                                         readonly property var pose: gameBarScope.computeCirclePose(optionBtn.index, optionBtn.itemCount, gameBarScope.ringAnimProgress, gameBarScope.ringRadius)
                                         readonly property bool isAppItem: modelData.kind === "app"
-                                        readonly property bool isGameModeOption: modelData.kind === "main" && modelData.id === "gamemode"
+                                        readonly property bool isToggleOption: Boolean(modelData.isToggle)
+                                        readonly property bool isToggleOn: Boolean(modelData.isOn)
                                         readonly property bool isRecordOption: modelData.kind === "main" && modelData.id === "record"
-                                        readonly property bool isOptionActive: (isGameModeOption && WidgetManager.gameModeEnabled)
+                                        readonly property bool isOptionActive: (isToggleOption && isToggleOn)
                                             || (isRecordOption && gameBarScope.isRecordActive)
+                                            || Boolean(modelData.isAlert)
                                         readonly property bool isHighlighted: optionBtn.isHovered || optionBtn.isSelected
 
                                         circleSize: gameBarScope.optionSize
@@ -1203,13 +1407,13 @@ Scope {
                                         iconText: isAppItem ? "" : (modelData.icon || "")
                                         iconSize: (modelData.kind === "addApp") ? 18 : 17
                                         iconColor: {
-                                            if (isRecordOption && gameBarScope.isRecordActive) return Theme.powerOff;
+                                            if ((isRecordOption && gameBarScope.isRecordActive) || modelData.isAlert) return Theme.powerOff;
                                             if (modelData.kind === "power") return isHighlighted ? (modelData.activeColor || Theme.accent) : Theme.fg;
                                             if (isOptionActive || isHighlighted) return modelData.activeColor || Theme.accent;
                                             return Theme.fg;
                                         }
-                                        iconOpacity: isGameModeOption
-                                            ? (WidgetManager.gameModeEnabled ? 1.0 : (isHighlighted ? 0.85 : 0.40))
+                                        iconOpacity: isToggleOption
+                                            ? (isToggleOn ? 1.0 : (isHighlighted ? 0.85 : 0.40))
                                             : 1.0
                                         isPulseActive: isRecordOption && gameBarScope.isRecordActive
 
@@ -1221,7 +1425,19 @@ Scope {
                                             }
                                         }
 
-                                        onClicked: gameBarScope.triggerRingItem(optionBtn.modelData)
+                                        onClicked: mouse => {
+                                            if (optionBtn.modelData.id === "shot_delay" && mouse && mouse.button === Qt.RightButton) {
+                                                gameBarScope.adjustScreenshotDelay(-1);
+                                                return;
+                                            }
+                                            gameBarScope.triggerRingItem(optionBtn.modelData);
+                                        }
+
+                                        onWheeled: angleDeltaY => {
+                                            if (optionBtn.modelData.id === "shot_delay" && angleDeltaY !== 0) {
+                                                gameBarScope.adjustScreenshotDelay(angleDeltaY > 0 ? 1 : -1);
+                                            }
+                                        }
 
                                         Item {
                                             anchors.fill: parent
@@ -1259,6 +1475,7 @@ Scope {
                                     }
                                 }
 
+                                // Legenda flutuante leve e sem bordas (sólida quando aberta para maior destaque)
                                 Item {
                                     id: tooltipPill
 
@@ -1280,7 +1497,7 @@ Scope {
                                     SmoothRect {
                                         anchors.fill: parent
                                         radius: 14
-                                        color: Theme.isBarTranslucent ? Theme.barGlassBg : Theme.bg
+                                        color: Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, 1.0)
                                     }
 
                                     Text {
@@ -1327,6 +1544,8 @@ Scope {
                         readonly property bool isSubmenu: gameBarScope.radialMenuMode !== "main"
 
                         circleSize: gameBarScope.hubSize
+                        centerFillOpacity: 1.0
+                        edgeFillOpacity: gameBarScope.isQuickAccessExpanded ? 0.92 : 0.55
                         dragEnabled: true
                         dragSpaceItem: hubScene
                         x: Math.round(hubScene.animCenterX - (width / 2))
@@ -1339,7 +1558,9 @@ Scope {
                             totalDx,
                             totalDy,
                             quickAccessWin.bounds.w,
-                            quickAccessWin.bounds.h
+                            quickAccessWin.bounds.h,
+                            quickAccessWin.expandPad,
+                            quickAccessWin.bottomTooltipReserve
                         )
 
                         onDragEnded: wasDragged => {
