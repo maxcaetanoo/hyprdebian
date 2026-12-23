@@ -376,7 +376,27 @@ function M.setup(ctx)
     hl.bind(mainMod .. " + Print", hl.dsp.event("qs:capture_open"))
     hl.bind(mainMod .. " + L",     hl.dsp.event("qs:lock_screen"))
 
+    local function bindHardwareAndMediaControls()
+        local baseOpts = { locked = true }
+        local repeatOpts = { locked = true, repeating = true }
+
+        hl.bind("XF86AudioRaiseVolume", hl.dsp.exec_cmd(ctx.userBinDir .. "/qs-control volume-up; quickshell ipc call osd volumeSync"), repeatOpts)
+        hl.bind("XF86AudioLowerVolume", hl.dsp.exec_cmd(ctx.userBinDir .. "/qs-control volume-down; quickshell ipc call osd volumeSync"), repeatOpts)
+        hl.bind("XF86AudioMute",        hl.dsp.exec_cmd(ctx.userBinDir .. "/qs-control toggle-mute; quickshell ipc call osd volumeSync"), repeatOpts)
+        hl.bind("XF86AudioMicMute",     hl.dsp.exec_cmd(ctx.userBinDir .. "/qs-control toggle-mic-mute; quickshell ipc call osd micSync"), repeatOpts)
+        hl.bind("XF86MonBrightnessUp",  hl.dsp.exec_cmd(ctx.userBinDir .. "/qs-control brightness-up; quickshell ipc call osd brightnessSync"), repeatOpts)
+        hl.bind("XF86MonBrightnessDown",hl.dsp.exec_cmd(ctx.userBinDir .. "/qs-control brightness-down; quickshell ipc call osd brightnessSync"), repeatOpts)
+
+        hl.bind("XF86AudioNext",  hl.dsp.exec_cmd("qs-tray next; quickshell ipc call osd mediaAction next"),       baseOpts)
+        hl.bind("XF86AudioPause", hl.dsp.exec_cmd("qs-tray play-pause; quickshell ipc call osd mediaAction toggle"), baseOpts)
+        hl.bind("XF86AudioPlay",  hl.dsp.exec_cmd("qs-tray play-pause; quickshell ipc call osd mediaAction toggle"), baseOpts)
+        hl.bind("XF86AudioPrev",  hl.dsp.exec_cmd("qs-tray prev; quickshell ipc call osd mediaAction prev"),       baseOpts)
+    end
+
     hl.define_submap("lock", function()
+        bindHardwareAndMediaControls()
+        hl.bind("mouse:275", hl.dsp.exec_cmd(ctx.userBinDir .. "/qs-media prev; quickshell ipc call osd mediaAction prev"), { mouse = true })
+        hl.bind("mouse:276", hl.dsp.exec_cmd(ctx.userBinDir .. "/qs-media next; quickshell ipc call osd mediaAction next"), { mouse = true })
         hl.bind("catchall", function() end, { non_consuming = true })
     end)
 
@@ -454,12 +474,7 @@ function M.setup(ctx)
     hl.bind(mainMod .. " + mouse:273", hl.dsp.window.resize(), { mouse = true })
 
     -- Áudio, Brilho, Alternância de Tema (XF86Tools/Fn+F11) e Mídia
-    hl.bind("XF86AudioRaiseVolume", hl.dsp.exec_cmd(ctx.userBinDir .. "/qs-control volume-up; quickshell ipc call osd volumeSync"), { locked = true, repeating = true })
-    hl.bind("XF86AudioLowerVolume", hl.dsp.exec_cmd(ctx.userBinDir .. "/qs-control volume-down; quickshell ipc call osd volumeSync"), { locked = true, repeating = true })
-    hl.bind("XF86AudioMute",        hl.dsp.exec_cmd(ctx.userBinDir .. "/qs-control toggle-mute; quickshell ipc call osd volumeSync"), { locked = true, repeating = true })
-    hl.bind("XF86AudioMicMute",     hl.dsp.exec_cmd(ctx.userBinDir .. "/qs-control toggle-mic-mute; quickshell ipc call osd micSync"),   { locked = true, repeating = true })
-    hl.bind("XF86MonBrightnessUp",  hl.dsp.exec_cmd(ctx.userBinDir .. "/qs-control brightness-up; quickshell ipc call osd brightnessSync"), { locked = true, repeating = true })
-    hl.bind("XF86MonBrightnessDown",hl.dsp.exec_cmd(ctx.userBinDir .. "/qs-control brightness-down; quickshell ipc call osd brightnessSync"), { locked = true, repeating = true })
+    bindHardwareAndMediaControls()
 
     hl.bind("XF86Tools",            hl.dsp.exec_cmd(ctx.userBinDir .. "/qs-theme toggle"), { locked = true })
     hl.bind("code:452",             hl.dsp.exec_cmd(ctx.userBinDir .. "/qs-theme toggle"), { locked = true })
@@ -468,11 +483,6 @@ function M.setup(ctx)
     hl.bind("CTRL + XF86Tools",     hl.dsp.event("qs:bar_translucent_toggle"), { locked = true })
     hl.bind("CTRL + code:452",      hl.dsp.event("qs:bar_translucent_toggle"), { locked = true })
     hl.bind("CTRL + F24",           hl.dsp.event("qs:bar_translucent_toggle"), { locked = true })
-
-    hl.bind("XF86AudioNext",  hl.dsp.exec_cmd("qs-tray next"),       { locked = true })
-    hl.bind("XF86AudioPause", hl.dsp.exec_cmd("qs-tray play-pause"), { locked = true })
-    hl.bind("XF86AudioPlay",  hl.dsp.exec_cmd("qs-tray play-pause"), { locked = true })
-    hl.bind("XF86AudioPrev",  hl.dsp.exec_cmd("qs-tray prev"),       { locked = true })
 end
 
 return M
