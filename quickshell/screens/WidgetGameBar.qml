@@ -1,11 +1,46 @@
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Hyprland
 import ".."
+import "../components"
+import "../i18n"
 
 Scope {
     id: gameBarScope
+
+    readonly property string hubCachePath: Theme.cacheDir + "/gamebar_hub.json"
+    readonly property string quickAppsCachePath: Theme.cacheDir + "/gamebar_quick_apps.json"
+    readonly property int maxQuickApps: 6
+    readonly property real hubSize: 44
+    readonly property real optionSize: 44
+    readonly property real ringRadius: 60
+    readonly property real edgeMargin: 16
+
+    readonly property bool isQuickAccessExpanded: WidgetManager.quickAccessExpanded
+    property bool isRingMorphingOut: false
+    property bool isClosingRing: false
+    property bool isBackdropActive: WidgetManager.overlayActive
+    property real ringAnimProgress: 0.0
+    property real collapseBlend: 0.0
+    property string radialMenuMode: "main"
+    property string pendingSubmenuMode: "main"
+    property bool isAppPickerOpen: false
+    property bool isHubDragging: false
+    property real dragStartCenterX: 0
+    property real dragStartCenterY: 0
+    property real savedHubNx: 0.96
+    property real savedHubNy: 0.84
+    property bool isRecordActive: false
+    property int selectedCircleIndex: -1
+    property int hoveredCircleIndex: -1
+    property var quickApps: []
+
+    readonly property bool isRingActive: gameBarScope.isQuickAccessExpanded
+        || gameBarScope.isClosingRing
+        || gameBarScope.isAppPickerOpen
+    readonly property bool isRingVisibleState: gameBarScope.isQuickAccessExpanded && !gameBarScope.isRingMorphingOut
 
     readonly property string focusScreenName: {
         if (Hyprland.focusedMonitor && Hyprland.focusedMonitor.name) {
@@ -21,145 +56,1365 @@ Scope {
         return screens[0].name;
     }
 
+    readonly property var activeRingItems: {
+        if (gameBarScope.radialMenuMode === "power") {
+            return [
+                { kind: "power", id: "shutdown", icon: "", label: I18n.t("shutdown"), activeColor: Theme.powerOff },
+                { kind: "power", id: "reboot", icon: "", label: I18n.t("reboot"), activeColor: Theme.reboot },
+                { kind: "power", id: "lock", icon: "", label: I18n.t("lockScreenAction"), activeColor: Theme.lock },
+                { kind: "power", id: "suspend", icon: "󰤄", label: I18n.t("suspend"), activeColor: Theme.accent },
+                { kind: "power", id: "logout", icon: "", label: I18n.t("logout"), activeColor: Theme.logout }
+            ];
+        }
+        if (gameBarScope.radialMenuMode === "apps") {
+            let items = [];
+            let list = Array.isArray(gameBarScope.quickApps) ? gameBarScope.quickApps : [];
+            let limit = Math.min(gameBarScope.maxQuickApps, list.length);
+            for (let i = 0; i < limit; i++) {
+                let app = list[i];
+                if (!app || !app.exec) continue;
+                items.push({
+                    kind: "app",
+                    appIndex: i,
+                    id: app.exec,
+                    name: app.name || app.exec,
+                    exec: app.exec,
+                    icon: app.icon || "",
+                    terminal: Boolean(app.terminal),
+                    label: app.name || app.exec
+                });
+            }
+            if (items.length < gameBarScope.maxQuickApps) {
+                items.push({
+                    kind: "addApp",
+                    id: "addApp",
+                    icon: "󰐕",
+                    label: I18n.t("quickAppsAdd"),
+                    activeColor: Theme.accent
+                });
+            }
+            return items;
+        }
+        return [
+            { kind: "main", id: "screenshot", icon: "", label: I18n.t("screenshot"), activeColor: Theme.accent },
+            { kind: "main", id: "record", icon: gameBarScope.isRecordActive ? "" : "", label: gameBarScope.isRecordActive ? I18n.t("recordingStop") : I18n.t("recordingFullScreen"), activeColor: Theme.powerOff },
+            { kind: "main", id: "gamemode", icon: "󰊗", label: I18n.t("gameMode"), activeColor: Theme.accent },
+            { kind: "main", id: "power", icon: "", label: I18n.t("powerMenu"), activeColor: Theme.powerOff },
+            { kind: "main", id: "apps", icon: "󰀻", label: I18n.t("quickApps"), activeColor: Theme.accent },
+            { kind: "main", id: "lock", icon: "", label: I18n.t("lockScreenAction"), activeColor: Theme.lock }
+        ];
+    }
+
+    readonly property var addedAppExecs: {
+        let out = [];
+        let list = Array.isArray(gameBarScope.quickApps) ? gameBarScope.quickApps : [];
+        for (let i = 0; i < list.length; i++) {
+            if (list[i] && list[i].exec) out.push(list[i].exec);
+        }
+        return out;
+    }
+
+    readonly property string activeTooltipText: {
+        if (gameBarScope.isAppPickerOpen || gameBarScope.isRingMorphingOut) return "";
+        let idx = (gameBarScope.hoveredCircleIndex >= 0) ? gameBarScope.hoveredCircleIndex : gameBarScope.selectedCircleIndex;
+        let items = gameBarScope.activeRingItems;
+        if (idx >= 0 && idx < items.length && items[idx]) {
+            return items[idx].label || "";
+        }
+        return "";
+    }
+
+    function setQuickAccessExpanded(expanded): void {
+        WidgetManager.quickAccessExpanded = Boolean(expanded);
+    }
+
+    function clamp01(val): real {
+        if (isNaN(val)) return 0.5;
+        return Math.max(0.0, Math.min(1.0, val));
+    }
+
+    function computeCenterBounds(winW, winH): var {
+        let w = (winW > 0) ? winW : (WidgetManager.screenWidth > 0 ? WidgetManager.screenWidth : 1920);
+        let h = (winH > 0) ? winH : (WidgetManager.screenHeight > 0 ? WidgetManager.screenHeight : 1080);
+        let minX = gameBarScope.edgeMargin + (gameBarScope.hubSize / 2);
+        let maxX = Math.max(minX, w - gameBarScope.edgeMargin - (gameBarScope.hubSize / 2));
+        let minY = gameBarScope.edgeMargin + (gameBarScope.hubSize / 2);
+        let maxY = Math.max(minY, h - gameBarScope.edgeMargin - (gameBarScope.hubSize / 2));
+        return {
+            w: w,
+            h: h,
+            minX: minX,
+            maxX: maxX,
+            minY: minY,
+            maxY: maxY,
+            cx: minX + (maxX - minX) * gameBarScope.savedHubNx,
+            cy: minY + (maxY - minY) * gameBarScope.savedHubNy
+        };
+    }
+
+    function beginHubDrag(currentCx, currentCy): void {
+        gameBarScope.dragStartCenterX = currentCx;
+        gameBarScope.dragStartCenterY = currentCy;
+        gameBarScope.isHubDragging = true;
+        if (gameBarScope.isQuickAccessExpanded) {
+            gameBarScope.setQuickAccessExpanded(false);
+        }
+    }
+
+    function applyHubDragDelta(totalDx, totalDy, winW, winH): void {
+        let b = gameBarScope.computeCenterBounds(winW, winH);
+        let spanX = Math.max(1, b.maxX - b.minX);
+        let spanY = Math.max(1, b.maxY - b.minY);
+        let targetCx = Math.max(b.minX, Math.min(b.maxX, gameBarScope.dragStartCenterX + totalDx));
+        let targetCy = Math.max(b.minY, Math.min(b.maxY, gameBarScope.dragStartCenterY + totalDy));
+        gameBarScope.savedHubNx = gameBarScope.clamp01((targetCx - b.minX) / spanX);
+        gameBarScope.savedHubNy = gameBarScope.clamp01((targetCy - b.minY) / spanY);
+    }
+
+    // Coreografia polar em 800ms: item 0 nasce no topo e os demais saem dele um a um em sentido horário
+    function computeCirclePose(idx, totalCount, progress, radius): var {
+        let n = Math.max(1, totalCount);
+        let p = Math.max(0.0, Math.min(1.0, progress));
+        let topAngle = -Math.PI / 2;
+
+        if (n === 1) {
+            let e = 1.0 - Math.pow(1.0 - p, 3);
+            return {
+                x: 0,
+                y: -radius * e,
+                scale: 0.35 + (0.65 * e),
+                opacity: Math.min(1.0, p / 0.25)
+            };
+        }
+
+        let t0End = 0.16;
+        let slotSpan = (1.0 - t0End) / (n - 1);
+        let stepAngle = (Math.PI * 2) / n;
+
+        if (idx === 0) {
+            let local = Math.max(0.0, Math.min(1.0, p / t0End));
+            let e = 1.0 - Math.pow(1.0 - local, 3);
+            return {
+                x: 0,
+                y: -radius * e,
+                scale: 0.35 + (0.65 * e),
+                opacity: Math.min(1.0, local / 0.35)
+            };
+        }
+
+        let startT = t0End + ((idx - 1) * slotSpan);
+        if (p <= startT) {
+            return {
+                x: 0,
+                y: -radius,
+                scale: 0.35,
+                opacity: 0.0
+            };
+        }
+
+        let local = Math.max(0.0, Math.min(1.0, (p - startT) / slotSpan));
+        let e = 1.0 - Math.pow(1.0 - local, 3);
+        let curAngle = topAngle + (idx * stepAngle * e);
+        let popT = Math.min(1.0, local / 0.30);
+
+        return {
+            x: Math.cos(curAngle) * radius,
+            y: Math.sin(curAngle) * radius,
+            scale: 0.45 + (0.55 * popT),
+            opacity: Math.min(1.0, local / 0.18)
+        };
+    }
+
+    function startClockwiseReveal(): void {
+        ringOpenAnim.stop();
+        collapseAnim.stop();
+        gameBarScope.isClosingRing = false;
+        gameBarScope.collapseBlend = 1.0;
+        gameBarScope.ringAnimProgress = 0.0;
+        ringOpenAnim.start();
+    }
+
+    function syncEscapeGuard(): void {
+        WidgetManager.quickAccessModalEscapeActive = Boolean(
+            gameBarScope.isAppPickerOpen || gameBarScope.isQuickAccessExpanded
+        );
+    }
+
+    function saveHubPosition(): void {
+        let payload = JSON.stringify({
+            nx: Number(gameBarScope.savedHubNx.toFixed(4)),
+            ny: Number(gameBarScope.savedHubNy.toFixed(4))
+        });
+        hubCacheSaver.running = false;
+        hubCacheSaver.command = [
+            "/bin/sh",
+            "-c",
+            "mkdir -p '" + Theme.cacheDir + "' && printf '%s' '" + payload + "' > '" + gameBarScope.hubCachePath + ".tmp' && mv -f '" + gameBarScope.hubCachePath + ".tmp' '" + gameBarScope.hubCachePath + "'"
+        ];
+        hubCacheSaver.running = true;
+    }
+
+    function saveQuickApps(): void {
+        let payload = JSON.stringify(gameBarScope.quickApps || []);
+        let b64 = Qt.btoa(unescape(encodeURIComponent(payload)));
+        quickAppsSaver.running = false;
+        quickAppsSaver.command = [
+            "/bin/sh",
+            "-c",
+            "mkdir -p '" + Theme.cacheDir + "' && printf '%s' '" + b64 + "' | base64 -d > '" + gameBarScope.quickAppsCachePath + ".tmp' && mv -f '" + gameBarScope.quickAppsCachePath + ".tmp' '" + gameBarScope.quickAppsCachePath + "'"
+        ];
+        quickAppsSaver.running = true;
+    }
+
+    function addQuickApp(app): void {
+        if (!app || !app.exec) return;
+        let current = Array.isArray(gameBarScope.quickApps) ? gameBarScope.quickApps.slice() : [];
+        if (current.length >= gameBarScope.maxQuickApps) {
+            gameBarScope.isAppPickerOpen = false;
+            return;
+        }
+        for (let i = 0; i < current.length; i++) {
+            if (current[i] && current[i].exec === app.exec) {
+                gameBarScope.isAppPickerOpen = false;
+                return;
+            }
+        }
+        current.push({
+            name: app.name || app.exec,
+            exec: app.exec,
+            icon: app.icon || "",
+            terminal: Boolean(app.terminal)
+        });
+        gameBarScope.quickApps = current;
+        gameBarScope.saveQuickApps();
+        gameBarScope.isAppPickerOpen = false;
+        gameBarScope.selectedCircleIndex = -1;
+    }
+
+    function removeQuickAppAt(ringIndex): bool {
+        if (gameBarScope.radialMenuMode !== "apps") return false;
+        let items = gameBarScope.activeRingItems;
+        if (ringIndex < 0 || ringIndex >= items.length) return false;
+        let item = items[ringIndex];
+        if (!item || item.kind !== "app") return false;
+
+        let current = Array.isArray(gameBarScope.quickApps) ? gameBarScope.quickApps.slice() : [];
+        if (item.appIndex < 0 || item.appIndex >= current.length) return false;
+        current.splice(item.appIndex, 1);
+        gameBarScope.quickApps = current;
+        gameBarScope.saveQuickApps();
+
+        let nextCount = Math.min(gameBarScope.maxQuickApps, current.length + (current.length < gameBarScope.maxQuickApps ? 1 : 0));
+        if (gameBarScope.selectedCircleIndex >= nextCount) {
+            gameBarScope.selectedCircleIndex = Math.max(0, nextCount - 1);
+        }
+        if (gameBarScope.hoveredCircleIndex === ringIndex) {
+            gameBarScope.hoveredCircleIndex = -1;
+        }
+        return true;
+    }
+
+    function switchSubmenu(nextMode): void {
+        if (gameBarScope.radialMenuMode === nextMode && !gameBarScope.isRingMorphingOut) return;
+        ringOpenAnim.stop();
+        gameBarScope.isAppPickerOpen = false;
+        gameBarScope.hoveredCircleIndex = -1;
+        gameBarScope.selectedCircleIndex = -1;
+        gameBarScope.pendingSubmenuMode = nextMode;
+        gameBarScope.isRingMorphingOut = true;
+        collapseAnim.restart();
+        submenuSwitchTimer.restart();
+    }
+
+    function stepRingSelection(delta): void {
+        let count = gameBarScope.activeRingItems.length;
+        if (count <= 0) return;
+        if (gameBarScope.selectedCircleIndex < 0 || gameBarScope.selectedCircleIndex >= count) {
+            gameBarScope.selectedCircleIndex = (delta >= 0) ? 0 : (count - 1);
+        } else {
+            gameBarScope.selectedCircleIndex = (gameBarScope.selectedCircleIndex + delta + count) % count;
+        }
+    }
+
+    function selectRingDirection(dirX, dirY): void {
+        let count = gameBarScope.activeRingItems.length;
+        if (count <= 0) return;
+        if (count === 1) {
+            gameBarScope.selectedCircleIndex = 0;
+            return;
+        }
+
+        let topAngle = -Math.PI / 2;
+        let stepAngle = (Math.PI * 2) / count;
+        let bestProj = -Infinity;
+        let entries = [];
+
+        for (let i = 0; i < count; i++) {
+            let ang = topAngle + (i * stepAngle);
+            let ux = Math.cos(ang);
+            let uy = Math.sin(ang);
+            let proj = (ux * dirX) + (uy * dirY);
+            if (proj > bestProj) bestProj = proj;
+            entries.push({ idx: i, ux: ux, uy: uy, proj: proj });
+        }
+
+        let candidates = [];
+        for (let j = 0; j < entries.length; j++) {
+            if (entries[j].proj >= bestProj - 0.05) {
+                candidates.push(entries[j]);
+            }
+        }
+
+        let curIdx = gameBarScope.selectedCircleIndex;
+
+        // 1. Eixo vertical em colunas laterais: percorre a mesma lateral antes de ir ao extremo central
+        if (Math.abs(dirY) > 0 && curIdx >= 0 && curIdx < entries.length) {
+            let cur = entries[curIdx];
+            if (Math.abs(cur.ux) > 0.15) {
+                let curSideSign = (cur.ux > 0) ? 1 : -1;
+                let bestSameSide = null;
+                let bestDist = Infinity;
+                for (let s = 0; s < entries.length; s++) {
+                    let e = entries[s];
+                    if (e.idx === curIdx) continue;
+                    if ((e.ux * curSideSign) <= 0.15) continue;
+                    let stepY = (e.uy - cur.uy) * dirY;
+                    if (stepY > 0.05 && stepY < bestDist) {
+                        bestDist = stepY;
+                        bestSameSide = e;
+                    }
+                }
+                if (bestSameSide) {
+                    gameBarScope.selectedCircleIndex = bestSameSide.idx;
+                    return;
+                }
+                if (bestProj <= cur.proj + 0.05) {
+                    return;
+                }
+            }
+        }
+
+        // 2. Eixo horizontal: prioriza a mesma faixa vertical antes de subir/descer no anel (ex.: base do submenu Power)
+        if (Math.abs(dirX) > 0 && curIdx >= 0 && curIdx < entries.length) {
+            let cur = entries[curIdx];
+            let bestHoriz = null;
+            let bestHorizScore = Infinity;
+            for (let h = 0; h < entries.length; h++) {
+                let e = entries[h];
+                if (e.idx === curIdx) continue;
+                let stepX = (e.ux - cur.ux) * dirX;
+                if (stepX <= 0.08) continue;
+                let score = (2.5 * Math.abs(e.uy - cur.uy)) + stepX;
+                if (score < bestHorizScore) {
+                    bestHorizScore = score;
+                    bestHoriz = e;
+                }
+            }
+            if (bestHoriz) {
+                gameBarScope.selectedCircleIndex = bestHoriz.idx;
+                return;
+            }
+        }
+
+        if (candidates.length === 1) {
+            gameBarScope.selectedCircleIndex = candidates[0].idx;
+            return;
+        }
+
+        for (let k = 0; k < candidates.length; k++) {
+            if (candidates[k].idx === curIdx) {
+                gameBarScope.selectedCircleIndex = candidates[(k + 1) % candidates.length].idx;
+                return;
+            }
+        }
+
+        if (curIdx >= 0 && curIdx < entries.length) {
+            let cur = entries[curIdx];
+            let bestTie = candidates[0];
+            let bestAlign = -Infinity;
+            for (let m = 0; m < candidates.length; m++) {
+                let c = candidates[m];
+                let align = (Math.abs(dirX) > 0) ? (c.uy * cur.uy) : (c.ux * cur.ux);
+                if (align > bestAlign) {
+                    bestAlign = align;
+                    bestTie = c;
+                }
+            }
+            if (bestAlign > 0.05) {
+                gameBarScope.selectedCircleIndex = bestTie.idx;
+                return;
+            }
+        }
+
+        // Em empates vindos do centro ou de eixo perpendicular, prioriza o item superior/mais próximo no sentido horário
+        let bestDefault = candidates[0];
+        for (let d = 1; d < candidates.length; d++) {
+            let c = candidates[d];
+            if (Math.abs(dirX) > 0) {
+                if (c.uy < bestDefault.uy - 0.05) bestDefault = c;
+            } else if (c.ux > bestDefault.ux + 0.05) {
+                bestDefault = c;
+            }
+        }
+        gameBarScope.selectedCircleIndex = bestDefault.idx;
+    }
+
+    function refreshRecordStatus(): void {
+        if (!screenRecStatusProc.running) {
+            screenRecStatusProc.running = true;
+        }
+    }
+
+    function runScreenCmd(args): void {
+        screenRecActionProc.running = false;
+        screenRecActionProc.command = args;
+        screenRecActionProc.running = true;
+        Qt.callLater(() => gameBarScope.refreshRecordStatus());
+    }
+
+    function runIpcCmd(args): void {
+        ipcActionProc.running = false;
+        ipcActionProc.command = args;
+        ipcActionProc.running = true;
+    }
+
+    function closeAllRevealOverlays(): void {
+        gameBarScope.isAppPickerOpen = false;
+        gameBarScope.setQuickAccessExpanded(false);
+        if (WidgetManager.overlayActive) WidgetManager.closeOverlay();
+    }
+
+    function launchQuickApp(appItem): void {
+        if (!appItem || !appItem.exec) return;
+        let cmd = appItem.terminal ? ("kitty -e " + appItem.exec) : appItem.exec;
+        gameBarScope.closeAllRevealOverlays();
+        appLaunchProc.running = false;
+        appLaunchProc.command = [Theme.binDir + "/qs-search", "launch", cmd];
+        appLaunchProc.running = true;
+    }
+
+    function triggerRingItem(item): void {
+        if (!item) return;
+
+        if (item.kind === "main") {
+            if (item.id === "screenshot") {
+                gameBarScope.closeAllRevealOverlays();
+                screenshotDelayTimer.restart();
+            } else if (item.id === "record") {
+                if (gameBarScope.isRecordActive) {
+                    gameBarScope.setQuickAccessExpanded(false);
+                    gameBarScope.runScreenCmd([Theme.binDir + "/qs-screen", "record", "stop"]);
+                } else {
+                    gameBarScope.closeAllRevealOverlays();
+                    recordDelayTimer.restart();
+                }
+            } else if (item.id === "gamemode") {
+                WidgetManager.toggleGameMode();
+            } else if (item.id === "power") {
+                gameBarScope.switchSubmenu("power");
+            } else if (item.id === "apps") {
+                gameBarScope.switchSubmenu("apps");
+            } else if (item.id === "lock") {
+                gameBarScope.closeAllRevealOverlays();
+                ipcDelayTimer.pendingArgs = ["quickshell", "ipc", "call", "lockScreen", "lock"];
+                ipcDelayTimer.restart();
+            }
+            return;
+        }
+
+        if (item.kind === "power") {
+            gameBarScope.closeAllRevealOverlays();
+            if (item.id === "lock") {
+                ipcDelayTimer.pendingArgs = ["quickshell", "ipc", "call", "lockScreen", "lock"];
+                ipcDelayTimer.restart();
+            } else {
+                sessionActionProc.command = [Theme.binDir + "/qs-session", item.id];
+                sessionActionProc.startDetached();
+            }
+            return;
+        }
+
+        if (item.kind === "app") {
+            gameBarScope.launchQuickApp(item);
+            return;
+        }
+
+        if (item.kind === "addApp") {
+            gameBarScope.isAppPickerOpen = true;
+        }
+    }
+
+    Component.onDestruction: {
+        WidgetManager.quickAccessModalEscapeActive = false;
+    }
+
+    NumberAnimation {
+        id: ringOpenAnim
+        target: gameBarScope
+        property: "ringAnimProgress"
+        from: 0.0
+        to: 1.0
+        duration: 800
+        easing.type: Easing.Linear
+    }
+
+    NumberAnimation {
+        id: collapseAnim
+        target: gameBarScope
+        property: "collapseBlend"
+        to: 0.0
+        duration: 155
+        easing.type: Easing.OutCubic
+        onFinished: {
+            if (!gameBarScope.isQuickAccessExpanded && !gameBarScope.isRingMorphingOut) {
+                gameBarScope.isClosingRing = false;
+            }
+        }
+    }
+
+    Timer {
+        id: backdropUnloadTimer
+        interval: 210
+        repeat: false
+        onTriggered: {
+            if (!WidgetManager.overlayActive) {
+                gameBarScope.isBackdropActive = false;
+            }
+        }
+    }
+
+    Process {
+        id: hubCacheLoader
+        command: ["cat", gameBarScope.hubCachePath]
+        running: true
+        stdout: SplitParser {
+            onRead: line => {
+                let trimmed = (line || "").trim();
+                if (trimmed.length === 0) return;
+                try {
+                    let parsed = JSON.parse(trimmed);
+                    if (typeof parsed.nx === "number") {
+                        gameBarScope.savedHubNx = gameBarScope.clamp01(parsed.nx);
+                    }
+                    if (typeof parsed.ny === "number") {
+                        gameBarScope.savedHubNy = gameBarScope.clamp01(parsed.ny);
+                    }
+                } catch (e) {}
+            }
+        }
+    }
+
+    Process {
+        id: quickAppsLoader
+        command: ["cat", gameBarScope.quickAppsCachePath]
+        running: true
+        stdout: SplitParser {
+            onRead: data => {
+                let trimmed = (data || "").trim();
+                if (trimmed.length === 0) return;
+                try {
+                    let parsed = JSON.parse(trimmed);
+                    if (Array.isArray(parsed)) {
+                        gameBarScope.quickApps = parsed.slice(0, gameBarScope.maxQuickApps);
+                    }
+                } catch (e) {}
+            }
+        }
+    }
+
+    Process {
+        id: hubCacheSaver
+    }
+
+    Process {
+        id: quickAppsSaver
+    }
+
+    Process {
+        id: screenRecActionProc
+    }
+
+    Process {
+        id: ipcActionProc
+    }
+
+    Process {
+        id: sessionActionProc
+    }
+
+    Process {
+        id: appLaunchProc
+    }
+
+    Process {
+        id: screenRecStatusProc
+        command: [Theme.binDir + "/qs-screen", "record", "status"]
+        stdout: SplitParser {
+            onRead: line => {
+                try {
+                    let d = JSON.parse((line || "").trim());
+                    gameBarScope.isRecordActive = Boolean(d.recording);
+                } catch (e) {}
+            }
+        }
+    }
+
+    Timer {
+        id: submenuSwitchTimer
+        interval: 160
+        repeat: false
+        onTriggered: {
+            gameBarScope.radialMenuMode = gameBarScope.pendingSubmenuMode;
+            gameBarScope.isRingMorphingOut = false;
+            Qt.callLater(() => gameBarScope.startClockwiseReveal());
+        }
+    }
+
+    Timer {
+        id: screenRecPollTimer
+        interval: 1000
+        repeat: true
+        running: WidgetManager.overlayActive || gameBarScope.isQuickAccessExpanded || gameBarScope.isRecordActive
+        onTriggered: gameBarScope.refreshRecordStatus()
+    }
+
+    Timer {
+        id: screenshotDelayTimer
+        interval: 220
+        repeat: false
+        onTriggered: gameBarScope.runScreenCmd([Theme.binDir + "/qs-screen", "screenshot", "full"])
+    }
+
+    Timer {
+        id: recordDelayTimer
+        interval: 220
+        repeat: false
+        onTriggered: gameBarScope.runScreenCmd([Theme.binDir + "/qs-screen", "record", "full", "audio"])
+    }
+
+    Timer {
+        id: ipcDelayTimer
+        property var pendingArgs: []
+        interval: 60
+        repeat: false
+        onTriggered: {
+            if (pendingArgs && pendingArgs.length > 0) {
+                gameBarScope.runIpcCmd(pendingArgs);
+                pendingArgs = [];
+            }
+        }
+    }
+
+    onRadialMenuModeChanged: gameBarScope.syncEscapeGuard()
+    onIsAppPickerOpenChanged: gameBarScope.syncEscapeGuard()
+
+    Connections {
+        target: WidgetManager
+        function onQuickAccessExpandedChanged() {
+            if (WidgetManager.quickAccessExpanded) {
+                gameBarScope.refreshRecordStatus();
+                gameBarScope.isRingMorphingOut = false;
+                gameBarScope.startClockwiseReveal();
+            } else {
+                ringOpenAnim.stop();
+                submenuSwitchTimer.stop();
+                gameBarScope.isRingMorphingOut = false;
+                if (gameBarScope.collapseBlend > 0.01) {
+                    gameBarScope.isClosingRing = true;
+                    collapseAnim.restart();
+                } else {
+                    gameBarScope.isClosingRing = false;
+                }
+                gameBarScope.radialMenuMode = "main";
+                gameBarScope.pendingSubmenuMode = "main";
+                gameBarScope.isAppPickerOpen = false;
+                gameBarScope.selectedCircleIndex = -1;
+                gameBarScope.hoveredCircleIndex = -1;
+            }
+            gameBarScope.syncEscapeGuard();
+        }
+        function onOverlayActiveChanged() {
+            if (WidgetManager.overlayActive) {
+                backdropUnloadTimer.stop();
+                gameBarScope.isBackdropActive = true;
+                gameBarScope.refreshRecordStatus();
+            } else {
+                backdropUnloadTimer.restart();
+                gameBarScope.setQuickAccessExpanded(false);
+            }
+        }
+        function onIsScreenLockedChanged() {
+            if (WidgetManager.isScreenLocked) {
+                gameBarScope.setQuickAccessExpanded(false);
+            }
+        }
+    }
+
     Variants {
         model: Quickshell.screens
 
-        delegate: PanelWindow {
-            id: root
+        delegate: Scope {
+            id: monitorScope
             required property var modelData
-            screen: modelData
 
             readonly property bool isPrimaryFocusHost: !gameBarScope.focusScreenName
-                || !modelData
-                || modelData.name === gameBarScope.focusScreenName
-            property bool hasEnteredFrame: false
+                || !monitorScope.modelData
+                || monitorScope.modelData.name === gameBarScope.focusScreenName
 
-            anchors {
-                top: true
-                bottom: true
-                left: true
-                right: true
-            }
-            color: "transparent"
+            // 1. Scrim escuro do Super+D carregado sob demanda apenas enquanto o overlay estiver aberto
+            LazyLoader {
+                id: backdropLoader
+                active: gameBarScope.isBackdropActive
 
-            exclusionMode: ExclusionMode.Ignore
-            WlrLayershell.namespace: "qs-gamebar-backdrop"
-            WlrLayershell.layer: WlrLayer.Top
-            WlrLayershell.keyboardFocus: (WidgetManager.overlayActive && root.isPrimaryFocusHost && !StickyNotesStore.isOverlayTyping)
-                ? WlrKeyboardFocus.Exclusive
-                : WlrKeyboardFocus.None
+                component: PanelWindow {
+                    id: backdropWin
 
-            visible: WidgetManager.overlayActive || backdrop.opacity > 0.01
+                    screen: monitorScope.modelData
+                    property bool hasEnteredFrame: false
 
-            mask: Region {
-                item: WidgetManager.overlayActive ? backdrop : emptyMask
-            }
-
-            Item {
-                id: emptyMask
-                width: 0
-                height: 0
-            }
-
-            Timer {
-                id: revealFallbackTimer
-                interval: 120
-                repeat: false
-                onTriggered: {
-                    if (WidgetManager.overlayActive) root.hasEnteredFrame = true;
-                }
-            }
-
-            Connections {
-                target: WidgetManager
-                function onOverlayActiveChanged() {
-                    if (WidgetManager.overlayActive) {
-                        root.hasEnteredFrame = false;
-                        revealFallbackTimer.restart();
-                        if (root.isPrimaryFocusHost && !StickyNotesStore.isOverlayTyping) {
-                            keyScope.forceActiveFocus();
-                        }
-                    } else {
-                        revealFallbackTimer.stop();
-                        root.hasEnteredFrame = false;
-                        StickyNotesStore.clearOverlayEditorTyping();
+                    anchors {
+                        top: true
+                        bottom: true
+                        left: true
+                        right: true
                     }
-                }
-            }
+                    color: "transparent"
 
-            Component.onCompleted: {
-                if (WidgetManager.overlayActive) {
-                    revealFallbackTimer.restart();
-                    if (isPrimaryFocusHost && !StickyNotesStore.isOverlayTyping) {
-                        keyScope.forceActiveFocus();
-                    }
-                }
-            }
+                    exclusionMode: ExclusionMode.Ignore
+                    WlrLayershell.namespace: "qs-gamebar-backdrop"
+                    WlrLayershell.layer: WlrLayer.Top
+                    WlrLayershell.keyboardFocus: (WidgetManager.overlayActive
+                        && monitorScope.isPrimaryFocusHost
+                        && !StickyNotesStore.isOverlayTyping
+                        && !gameBarScope.isQuickAccessExpanded)
+                        ? WlrKeyboardFocus.Exclusive
+                        : WlrKeyboardFocus.None
 
-            Connections {
-                target: StickyNotesStore
-                function onIsOverlayTypingChanged() {
-                    if (WidgetManager.overlayActive && root.isPrimaryFocusHost && !StickyNotesStore.isOverlayTyping) {
-                        Qt.callLater(() => keyScope.forceActiveFocus());
-                    }
-                }
-            }
-
-            // Escopo de teclado para controle e saída (Esc / Super+D)
-            Item {
-                id: keyScope
-                anchors.fill: parent
-                focus: root.isPrimaryFocusHost
-
-                Connections {
-                    target: keyScope.Window.window
-                    ignoreUnknownSignals: true
-                    function onFrameSwapped() {
-                        if (WidgetManager.overlayActive && !root.hasEnteredFrame) {
-                            revealFallbackTimer.stop();
-                            root.hasEnteredFrame = true;
-                        }
-                    }
-                    function onActiveChanged() {
-                        if (keyScope.Window.window && keyScope.Window.window.active
-                            && WidgetManager.overlayActive && root.isPrimaryFocusHost && !StickyNotesStore.isOverlayTyping) {
-                            keyScope.forceActiveFocus();
-                        }
-                    }
-                }
-
-                Keys.onEscapePressed: event => {
-                    WidgetManager.closeOverlay();
-                    event.accepted = true;
-                }
-
-                Keys.onPressed: event => {
-                    if (event.key === Qt.Key_Escape) {
-                        WidgetManager.closeOverlay();
-                        event.accepted = true;
-                    } else if (event.key === Qt.Key_D && (event.modifiers & Qt.MetaModifier)) {
-                        WidgetManager.closeOverlay();
-                        event.accepted = true;
-                    }
-                }
-
-                // Fundo escuro translúcido estilo Game Bar sobre todas as janelas em todas as telas
-                Rectangle {
-                    id: backdrop
-                    anchors.fill: parent
                     visible: WidgetManager.overlayActive || backdrop.opacity > 0.01
-                    color: Qt.rgba(0, 0, 0, 0.65)
-                    opacity: (WidgetManager.overlayActive && root.hasEnteredFrame) ? 1.0 : 0.0
-                    Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
 
-                    // Captura todos os cliques fora dos botões e widgets em qualquer monitor, fechando o modo
+                    mask: Region {
+                        item: WidgetManager.overlayActive ? backdrop : emptyBackdropMask
+                    }
+
+                    Item {
+                        id: emptyBackdropMask
+                        width: 0
+                        height: 0
+                    }
+
+                    Timer {
+                        id: revealFallbackTimer
+                        interval: 120
+                        repeat: false
+                        onTriggered: {
+                            if (WidgetManager.overlayActive) backdropWin.hasEnteredFrame = true;
+                        }
+                    }
+
+                    Connections {
+                        target: WidgetManager
+                        function onOverlayActiveChanged() {
+                            if (WidgetManager.overlayActive) {
+                                backdropWin.hasEnteredFrame = false;
+                                revealFallbackTimer.restart();
+                                if (monitorScope.isPrimaryFocusHost && !StickyNotesStore.isOverlayTyping && !gameBarScope.isQuickAccessExpanded) {
+                                    keyScope.forceActiveFocus();
+                                }
+                            } else {
+                                revealFallbackTimer.stop();
+                                backdropWin.hasEnteredFrame = false;
+                                StickyNotesStore.clearOverlayEditorTyping();
+                            }
+                        }
+                        function onQuickAccessExpandedChanged() {
+                            if (WidgetManager.overlayActive && monitorScope.isPrimaryFocusHost && !StickyNotesStore.isOverlayTyping && !gameBarScope.isQuickAccessExpanded) {
+                                Qt.callLater(() => keyScope.forceActiveFocus());
+                            }
+                        }
+                    }
+
+                    Component.onCompleted: {
+                        if (WidgetManager.overlayActive) {
+                            revealFallbackTimer.restart();
+                            if (monitorScope.isPrimaryFocusHost && !StickyNotesStore.isOverlayTyping && !gameBarScope.isQuickAccessExpanded) {
+                                keyScope.forceActiveFocus();
+                            }
+                        }
+                    }
+
+                    Connections {
+                        target: StickyNotesStore
+                        function onIsOverlayTypingChanged() {
+                            if (WidgetManager.overlayActive && monitorScope.isPrimaryFocusHost && !StickyNotesStore.isOverlayTyping && !gameBarScope.isQuickAccessExpanded) {
+                                Qt.callLater(() => keyScope.forceActiveFocus());
+                            }
+                        }
+                    }
+
+                    Item {
+                        id: keyScope
+                        anchors.fill: parent
+                        focus: monitorScope.isPrimaryFocusHost && !gameBarScope.isQuickAccessExpanded
+
+                        Connections {
+                            target: keyScope.Window.window
+                            ignoreUnknownSignals: true
+                            function onFrameSwapped() {
+                                if (WidgetManager.overlayActive && !backdropWin.hasEnteredFrame) {
+                                    revealFallbackTimer.stop();
+                                    backdropWin.hasEnteredFrame = true;
+                                }
+                            }
+                            function onActiveChanged() {
+                                if (keyScope.Window.window && keyScope.Window.window.active
+                                    && WidgetManager.overlayActive && monitorScope.isPrimaryFocusHost
+                                    && !StickyNotesStore.isOverlayTyping && !gameBarScope.isQuickAccessExpanded) {
+                                    keyScope.forceActiveFocus();
+                                }
+                            }
+                        }
+
+                        Keys.onReturnPressed: event => {
+                            gameBarScope.setQuickAccessExpanded(true);
+                            event.accepted = true;
+                        }
+                        Keys.onEnterPressed: event => {
+                            gameBarScope.setQuickAccessExpanded(true);
+                            event.accepted = true;
+                        }
+                        Keys.onSpacePressed: event => {
+                            gameBarScope.setQuickAccessExpanded(true);
+                            event.accepted = true;
+                        }
+
+                        Keys.onEscapePressed: event => {
+                            WidgetManager.closeOverlay();
+                            event.accepted = true;
+                        }
+
+                        Keys.onPressed: event => {
+                            if (event.key === Qt.Key_Escape) {
+                                WidgetManager.closeOverlay();
+                                event.accepted = true;
+                            } else if (event.key === Qt.Key_D && (event.modifiers & Qt.MetaModifier)) {
+                                WidgetManager.closeOverlay();
+                                event.accepted = true;
+                            }
+                        }
+
+                        Rectangle {
+                            id: backdrop
+                            anchors.fill: parent
+                            visible: WidgetManager.overlayActive || backdrop.opacity > 0.01
+                            color: Qt.rgba(0, 0, 0, 0.65)
+                            opacity: (WidgetManager.overlayActive && backdropWin.hasEnteredFrame) ? 1.0 : 0.0
+                            Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                enabled: WidgetManager.overlayActive
+                                hoverEnabled: true
+                                cursorShape: Qt.ArrowCursor
+                                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                onClicked: {
+                                    if (gameBarScope.isAppPickerOpen) {
+                                        gameBarScope.isAppPickerOpen = false;
+                                    } else if (gameBarScope.isQuickAccessExpanded) {
+                                        gameBarScope.setQuickAccessExpanded(false);
+                                    } else {
+                                        WidgetManager.closeOverlay();
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2. Superfície Única Leve do AssistiveTouch (sem blur/canvas, canvas fixo para arraste fluido em 60fps e carregamento radial sob demanda)
+            PanelWindow {
+                id: quickAccessWin
+
+                readonly property real expandPad: gameBarScope.ringRadius + (gameBarScope.optionSize / 2) + 16
+                readonly property real topBarReserve: 58
+                readonly property real bottomTooltipReserve: 38
+                readonly property var bounds: gameBarScope.computeCenterBounds(quickAccessWin.width, quickAccessWin.height)
+
+                readonly property real expandedMinX: expandPad
+                readonly property real expandedMaxX: Math.max(expandedMinX, quickAccessWin.width - expandPad)
+                readonly property real expandedCenterX: Math.max(expandedMinX, Math.min(expandedMaxX, bounds.cx))
+
+                readonly property bool horizontallyOverlapsBar: Math.abs(expandedCenterX - (quickAccessWin.width * 0.5)) < ((WidgetManager.dynamicBarWidth * 0.5) + expandPad)
+                readonly property real expandedMinY: (horizontallyOverlapsBar ? topBarReserve : 0) + expandPad
+                readonly property real expandedMaxY: Math.max(expandedMinY, quickAccessWin.height - (expandPad + bottomTooltipReserve))
+                readonly property real expandedCenterY: Math.max(expandedMinY, Math.min(expandedMaxY, bounds.cy))
+
+                readonly property bool isHubIdleDiscreet: !WidgetManager.overlayActive
+                    && !gameBarScope.isQuickAccessExpanded
+                    && !hubButton.isHovered
+                    && !gameBarScope.isHubDragging
+
+                screen: monitorScope.modelData
+                anchors {
+                    top: true
+                    bottom: true
+                    left: true
+                    right: true
+                }
+                color: "transparent"
+                exclusionMode: ExclusionMode.Ignore
+                WlrLayershell.namespace: "qs-quick-access"
+                WlrLayershell.layer: WlrLayer.Overlay
+                WlrLayershell.keyboardFocus: (monitorScope.isPrimaryFocusHost
+                    && !WidgetManager.isScreenLocked
+                    && !StickyNotesStore.isOverlayTyping
+                    && gameBarScope.isQuickAccessExpanded)
+                    ? WlrKeyboardFocus.Exclusive
+                    : WlrKeyboardFocus.None
+
+                visible: monitorScope.isPrimaryFocusHost && !WidgetManager.isScreenLocked
+
+                mask: Region {
+                    Region {
+                        item: (!quickAccessWin.visible)
+                            ? emptyQuickMask
+                            : (gameBarScope.isHubDragging
+                                ? fullScreenDragMask
+                                : ((gameBarScope.isAppPickerOpen || (!WidgetManager.overlayActive && gameBarScope.isQuickAccessExpanded))
+                                    ? dismissMaskLayer
+                                    : hubButton))
+                    }
+                    Region { item: (quickAccessWin.visible && radialRingLoader.item && radialRingLoader.item.optAt(0)) ? radialRingLoader.item.optAt(0) : emptyQuickMask }
+                    Region { item: (quickAccessWin.visible && radialRingLoader.item && radialRingLoader.item.optAt(1)) ? radialRingLoader.item.optAt(1) : emptyQuickMask }
+                    Region { item: (quickAccessWin.visible && radialRingLoader.item && radialRingLoader.item.optAt(2)) ? radialRingLoader.item.optAt(2) : emptyQuickMask }
+                    Region { item: (quickAccessWin.visible && radialRingLoader.item && radialRingLoader.item.optAt(3)) ? radialRingLoader.item.optAt(3) : emptyQuickMask }
+                    Region { item: (quickAccessWin.visible && radialRingLoader.item && radialRingLoader.item.optAt(4)) ? radialRingLoader.item.optAt(4) : emptyQuickMask }
+                    Region { item: (quickAccessWin.visible && radialRingLoader.item && radialRingLoader.item.optAt(5)) ? radialRingLoader.item.optAt(5) : emptyQuickMask }
+                    Region { item: (quickAccessWin.visible && gameBarScope.isAppPickerOpen && appPickerLoader.item) ? appPickerLoader.item : emptyQuickMask }
+                }
+
+                Item {
+                    id: emptyQuickMask
+                    width: 0
+                    height: 0
+                }
+
+                Item {
+                    id: fullScreenDragMask
+                    anchors.fill: parent
+                }
+
+                Item {
+                    id: dismissMaskLayer
+                    anchors.fill: parent
+                    visible: quickAccessWin.visible && (gameBarScope.isAppPickerOpen || (!WidgetManager.overlayActive && gameBarScope.isQuickAccessExpanded))
+
                     MouseArea {
                         anchors.fill: parent
-                        enabled: WidgetManager.overlayActive
-                        hoverEnabled: true
-                        cursorShape: Qt.ArrowCursor
+                        enabled: dismissMaskLayer.visible
                         acceptedButtons: Qt.LeftButton | Qt.RightButton
-                        onClicked: WidgetManager.closeOverlay()
+                        onClicked: {
+                            if (gameBarScope.isAppPickerOpen) {
+                                gameBarScope.isAppPickerOpen = false;
+                            } else {
+                                gameBarScope.setQuickAccessExpanded(false);
+                            }
+                        }
+                    }
+                }
+
+                Item {
+                    id: hubScene
+
+                    property bool hasInitializedGeo: false
+                    property real animCenterX: gameBarScope.isQuickAccessExpanded ? quickAccessWin.expandedCenterX : quickAccessWin.bounds.cx
+                    property real animCenterY: gameBarScope.isQuickAccessExpanded ? quickAccessWin.expandedCenterY : quickAccessWin.bounds.cy
+
+                    Connections {
+                        target: quickAccessWin
+                        function onWidthChanged() {
+                            if (quickAccessWin.width > 0 && !hubScene.hasInitializedGeo) {
+                                Qt.callLater(() => { hubScene.hasInitializedGeo = true; });
+                            }
+                        }
+                    }
+
+                    Component.onCompleted: {
+                        if (quickAccessWin.width > 0 && quickAccessWin.height > 0) {
+                            Qt.callLater(() => { hubScene.hasInitializedGeo = true; });
+                        }
+                    }
+
+                    Behavior on animCenterX {
+                        enabled: hubScene.hasInitializedGeo && !gameBarScope.isHubDragging
+                        NumberAnimation { duration: 240; easing.type: Easing.OutBack; easing.overshoot: 1.08 }
+                    }
+                    Behavior on animCenterY {
+                        enabled: hubScene.hasInitializedGeo && !gameBarScope.isHubDragging
+                        NumberAnimation { duration: 240; easing.type: Easing.OutBack; easing.overshoot: 1.08 }
+                    }
+
+                    anchors.fill: parent
+                    focus: !StickyNotesStore.isOverlayTyping && !gameBarScope.isAppPickerOpen && gameBarScope.isQuickAccessExpanded
+                    opacity: quickAccessWin.isHubIdleDiscreet ? 0.22 : 1.0
+
+                    Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+
+                    onVisibleChanged: {
+                        if (visible && focus) {
+                            Qt.callLater(() => hubScene.forceActiveFocus());
+                        }
+                    }
+
+                    Connections {
+                        target: gameBarScope
+                        function onIsAppPickerOpenChanged() {
+                            if (!gameBarScope.isAppPickerOpen && gameBarScope.isQuickAccessExpanded && !StickyNotesStore.isOverlayTyping) {
+                                Qt.callLater(() => hubScene.forceActiveFocus());
+                            }
+                        }
+                    }
+
+                    Connections {
+                        target: WidgetManager
+                        function onQuickAccessExpandedChanged() {
+                            if (WidgetManager.quickAccessExpanded && monitorScope.isPrimaryFocusHost && !StickyNotesStore.isOverlayTyping && !gameBarScope.isAppPickerOpen) {
+                                Qt.callLater(() => hubScene.forceActiveFocus());
+                            }
+                        }
+                    }
+
+                    Keys.onLeftPressed: event => {
+                        gameBarScope.selectRingDirection(-1, 0);
+                        event.accepted = true;
+                    }
+                    Keys.onUpPressed: event => {
+                        gameBarScope.selectRingDirection(0, -1);
+                        event.accepted = true;
+                    }
+                    Keys.onRightPressed: event => {
+                        gameBarScope.selectRingDirection(1, 0);
+                        event.accepted = true;
+                    }
+                    Keys.onDownPressed: event => {
+                        gameBarScope.selectRingDirection(0, 1);
+                        event.accepted = true;
+                    }
+                    Keys.onTabPressed: event => {
+                        gameBarScope.stepRingSelection(1);
+                        event.accepted = true;
+                    }
+                    Keys.onBacktabPressed: event => {
+                        gameBarScope.stepRingSelection(-1);
+                        event.accepted = true;
+                    }
+                    Keys.onReturnPressed: event => {
+                        let items = gameBarScope.activeRingItems;
+                        if (gameBarScope.selectedCircleIndex >= 0 && gameBarScope.selectedCircleIndex < items.length) {
+                            gameBarScope.triggerRingItem(items[gameBarScope.selectedCircleIndex]);
+                        }
+                        event.accepted = true;
+                    }
+                    Keys.onEnterPressed: event => {
+                        let items = gameBarScope.activeRingItems;
+                        if (gameBarScope.selectedCircleIndex >= 0 && gameBarScope.selectedCircleIndex < items.length) {
+                            gameBarScope.triggerRingItem(items[gameBarScope.selectedCircleIndex]);
+                        }
+                        event.accepted = true;
+                    }
+                    Keys.onSpacePressed: event => {
+                        let items = gameBarScope.activeRingItems;
+                        if (gameBarScope.selectedCircleIndex >= 0 && gameBarScope.selectedCircleIndex < items.length) {
+                            gameBarScope.triggerRingItem(items[gameBarScope.selectedCircleIndex]);
+                        }
+                        event.accepted = true;
+                    }
+                    Keys.onPressed: event => {
+                        if (event.key === Qt.Key_Delete) {
+                            let targetIdx = (gameBarScope.selectedCircleIndex >= 0)
+                                ? gameBarScope.selectedCircleIndex
+                                : gameBarScope.hoveredCircleIndex;
+                            if (gameBarScope.removeQuickAppAt(targetIdx)) {
+                                event.accepted = true;
+                            }
+                        } else if (event.key === Qt.Key_Backspace) {
+                            if (gameBarScope.radialMenuMode !== "main") {
+                                gameBarScope.switchSubmenu("main");
+                                event.accepted = true;
+                            }
+                        } else if (event.key === Qt.Key_Escape) {
+                            if (gameBarScope.isAppPickerOpen) {
+                                gameBarScope.isAppPickerOpen = false;
+                            } else if (gameBarScope.radialMenuMode !== "main") {
+                                gameBarScope.switchSubmenu("main");
+                            } else {
+                                gameBarScope.setQuickAccessExpanded(false);
+                            }
+                            event.accepted = true;
+                        } else if (event.key === Qt.Key_D && (event.modifiers & Qt.MetaModifier) && WidgetManager.overlayActive) {
+                            WidgetManager.closeOverlay();
+                            event.accepted = true;
+                        }
+                    }
+
+                    // Anel Radial + Legenda carregados sob demanda via Loader (0 nós e 0 timers em repouso)
+                    Loader {
+                        id: radialRingLoader
+                        anchors.fill: parent
+                        active: gameBarScope.isRingActive
+
+                        sourceComponent: Component {
+                            Item {
+                                anchors.fill: parent
+
+                                function optAt(idx) {
+                                    return (idx >= 0 && idx < optionRepeater.count) ? optionRepeater.itemAt(idx) : null;
+                                }
+
+                                Repeater {
+                                    id: optionRepeater
+                                    model: gameBarScope.activeRingItems
+
+                                    delegate: DynamicCircleButton {
+                                        id: optionBtn
+                                        required property var modelData
+                                        required property int index
+
+                                        readonly property int itemCount: Math.max(1, gameBarScope.activeRingItems.length)
+                                        readonly property var pose: gameBarScope.computeCirclePose(optionBtn.index, optionBtn.itemCount, gameBarScope.ringAnimProgress, gameBarScope.ringRadius)
+                                        readonly property bool isAppItem: modelData.kind === "app"
+                                        readonly property bool isGameModeOption: modelData.kind === "main" && modelData.id === "gamemode"
+                                        readonly property bool isRecordOption: modelData.kind === "main" && modelData.id === "record"
+                                        readonly property bool isOptionActive: (isGameModeOption && WidgetManager.gameModeEnabled)
+                                            || (isRecordOption && gameBarScope.isRecordActive)
+                                        readonly property bool isHighlighted: optionBtn.isHovered || optionBtn.isSelected
+
+                                        circleSize: gameBarScope.optionSize
+                                        x: Math.round(hubScene.animCenterX + (pose.x * gameBarScope.collapseBlend) - (width / 2))
+                                        y: Math.round(hubScene.animCenterY + (pose.y * gameBarScope.collapseBlend) - (height / 2))
+                                        opacity: pose.opacity * gameBarScope.collapseBlend
+                                        scale: gameBarScope.isRingVisibleState
+                                            ? pose.scale
+                                            : (0.35 + (0.65 * gameBarScope.collapseBlend))
+                                        visible: opacity > 0.01
+                                        z: (optionBtn.index === 0) ? 15 : (optionBtn.isSelected ? 14 : (14 - optionBtn.index))
+
+                                        isSelected: gameBarScope.selectedCircleIndex === optionBtn.index
+                                        iconText: isAppItem ? "" : (modelData.icon || "")
+                                        iconSize: (modelData.kind === "addApp") ? 18 : 17
+                                        iconColor: {
+                                            if (isRecordOption && gameBarScope.isRecordActive) return Theme.powerOff;
+                                            if (modelData.kind === "power") return isHighlighted ? (modelData.activeColor || Theme.accent) : Theme.fg;
+                                            if (isOptionActive || isHighlighted) return modelData.activeColor || Theme.accent;
+                                            return Theme.fg;
+                                        }
+                                        iconOpacity: isGameModeOption
+                                            ? (WidgetManager.gameModeEnabled ? 1.0 : (isHighlighted ? 0.85 : 0.40))
+                                            : 1.0
+                                        isPulseActive: isRecordOption && gameBarScope.isRecordActive
+
+                                        onIsHoveredChanged: {
+                                            if (optionBtn.isHovered) {
+                                                gameBarScope.hoveredCircleIndex = optionBtn.index;
+                                            } else if (gameBarScope.hoveredCircleIndex === optionBtn.index) {
+                                                gameBarScope.hoveredCircleIndex = -1;
+                                            }
+                                        }
+
+                                        onClicked: gameBarScope.triggerRingItem(optionBtn.modelData)
+
+                                        Item {
+                                            anchors.fill: parent
+                                            visible: optionBtn.isAppItem
+
+                                            Image {
+                                                id: quickAppIcon
+                                                anchors.centerIn: parent
+                                                width: 22
+                                                height: 22
+                                                source: (optionBtn.modelData.icon && optionBtn.modelData.icon.startsWith("/"))
+                                                    ? ("file://" + optionBtn.modelData.icon)
+                                                    : ""
+                                                visible: status === Image.Ready
+                                                fillMode: Image.PreserveAspectFit
+                                                sourceSize.width: 44
+                                                sourceSize.height: 44
+                                                smooth: true
+                                                mipmap: true
+                                                asynchronous: true
+                                            }
+
+                                            Text {
+                                                anchors.centerIn: parent
+                                                visible: !quickAppIcon.visible
+                                                text: "󰣆"
+                                                font.family: "JetBrainsMono Nerd Font Propo"
+                                                font.pixelSize: 17
+                                                renderType: Text.CurveRendering
+                                                antialiasing: true
+                                                color: optionBtn.isHighlighted ? Theme.accent : Theme.fg
+                                                Behavior on color { ColorAnimation { duration: 150 } }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Item {
+                                    id: tooltipPill
+
+                                    readonly property bool shouldShow: gameBarScope.activeTooltipText.length > 0
+
+                                    x: Math.round(hubScene.animCenterX - (width / 2))
+                                    y: Math.round(hubScene.animCenterY + gameBarScope.ringRadius + (gameBarScope.optionSize / 2) + 12)
+                                    width: Math.max(48, tooltipLabel.implicitWidth + 22)
+                                    height: 28
+                                    opacity: shouldShow ? 1.0 : 0.0
+                                    scale: shouldShow ? 1.0 : 0.88
+                                    visible: opacity > 0.01
+                                    z: 16
+
+                                    Behavior on width { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                                    Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                                    Behavior on scale { NumberAnimation { duration: 170; easing.type: Easing.OutBack; easing.overshoot: 1.1 } }
+
+                                    SmoothRect {
+                                        anchors.fill: parent
+                                        radius: 14
+                                        color: Theme.isBarTranslucent ? Theme.barGlassBg : Theme.bg
+                                    }
+
+                                    Text {
+                                        id: tooltipLabel
+                                        anchors.centerIn: parent
+                                        text: gameBarScope.activeTooltipText
+                                        font.family: "JetBrainsMono Nerd Font"
+                                        font.bold: true
+                                        font.pixelSize: 11
+                                        color: Theme.fg
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Popup sob demanda para escolher programas ao clicar em +
+                    Loader {
+                        id: appPickerLoader
+
+                        readonly property real estW: appPickerLoader.item ? appPickerLoader.item.width : 320
+                        readonly property real estH: appPickerLoader.item ? appPickerLoader.item.height : 264
+                        readonly property real idealX: hubScene.animCenterX - (estW / 2)
+                        readonly property real idealY: hubScene.animCenterY - (estH / 2)
+
+                        active: gameBarScope.isAppPickerOpen
+                        sourceComponent: Component {
+                            QuickAppsPicker {
+                                addedExecs: gameBarScope.addedAppExecs
+                                onAppChosen: app => gameBarScope.addQuickApp(app)
+                                onCloseRequested: gameBarScope.isAppPickerOpen = false
+                            }
+                        }
+
+                        x: Math.round(Math.max(16, Math.min(quickAccessWin.width - estW - 16, idealX)))
+                        y: Math.round(Math.max(58, Math.min(quickAccessWin.height - estH - 16, idealY)))
+                        z: 30
+                    }
+
+                    // Botão Circular Central (canvas fixo para arraste fluido em 60fps como no iPhone)
+                    DynamicCircleButton {
+                        id: hubButton
+
+                        readonly property bool isSubmenu: gameBarScope.radialMenuMode !== "main"
+
+                        circleSize: gameBarScope.hubSize
+                        dragEnabled: true
+                        dragSpaceItem: hubScene
+                        x: Math.round(hubScene.animCenterX - (width / 2))
+                        y: Math.round(hubScene.animCenterY - (height / 2))
+                        z: 20
+
+                        onDragStarted: gameBarScope.beginHubDrag(hubScene.animCenterX, hubScene.animCenterY)
+
+                        onDragMoved: (totalDx, totalDy) => gameBarScope.applyHubDragDelta(
+                            totalDx,
+                            totalDy,
+                            quickAccessWin.bounds.w,
+                            quickAccessWin.bounds.h
+                        )
+
+                        onDragEnded: wasDragged => {
+                            gameBarScope.isHubDragging = false;
+                            if (wasDragged) {
+                                gameBarScope.saveHubPosition();
+                            }
+                        }
+
+                        onClicked: {
+                            if (gameBarScope.isAppPickerOpen) {
+                                gameBarScope.isAppPickerOpen = false;
+                            } else if (hubButton.isSubmenu) {
+                                gameBarScope.switchSubmenu("main");
+                            } else {
+                                gameBarScope.setQuickAccessExpanded(!gameBarScope.isQuickAccessExpanded);
+                            }
+                        }
+
+                        Text {
+                            anchors.centerIn: parent
+                            visible: hubButton.isSubmenu
+                            text: ""
+                            font.family: "JetBrainsMono Nerd Font Propo"
+                            font.pixelSize: 18
+                            renderType: Text.CurveRendering
+                            antialiasing: true
+                            color: hubButton.isHovered ? Theme.accent : Theme.muted
+                            Behavior on color { ColorAnimation { duration: 150 } }
+                        }
+
+                        Item {
+                            anchors.centerIn: parent
+                            width: 28
+                            height: 28
+                            visible: !hubButton.isSubmenu
+
+                            SmoothRect {
+                                anchors.centerIn: parent
+                                width: gameBarScope.isQuickAccessExpanded ? 28 : 26
+                                height: width
+                                radius: width / 2
+                                color: gameBarScope.isQuickAccessExpanded
+                                    ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20)
+                                    : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.14)
+
+                                Behavior on width { NumberAnimation { duration: 200; easing.type: Easing.OutBack } }
+                                Behavior on color { ColorAnimation { duration: 150 } }
+                            }
+
+                            SmoothRect {
+                                anchors.centerIn: parent
+                                width: gameBarScope.isQuickAccessExpanded ? 20 : 18
+                                height: width
+                                radius: width / 2
+                                color: gameBarScope.isQuickAccessExpanded
+                                    ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.36)
+                                    : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.28)
+
+                                Behavior on width { NumberAnimation { duration: 200; easing.type: Easing.OutBack } }
+                                Behavior on color { ColorAnimation { duration: 150 } }
+                            }
+
+                            SmoothRect {
+                                anchors.centerIn: parent
+                                width: gameBarScope.isQuickAccessExpanded ? 11 : 10
+                                height: width
+                                radius: width / 2
+                                color: (gameBarScope.isQuickAccessExpanded || hubButton.isHovered) ? Theme.accent : Theme.fg
+                                opacity: (gameBarScope.isQuickAccessExpanded || hubButton.isHovered) ? 1.0 : 0.90
+
+                                Behavior on width { NumberAnimation { duration: 200; easing.type: Easing.OutBack } }
+                                Behavior on color { ColorAnimation { duration: 150 } }
+                            }
+                        }
                     }
                 }
             }
