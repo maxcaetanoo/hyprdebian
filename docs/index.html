@@ -108,6 +108,20 @@
     pointer-events: none !important;
     visibility: hidden !important;
   }
+  .desktop-stage.locked-active .depth-clock-layer {
+    pointer-events: none;
+    cursor: default;
+  }
+  .lock-vignette {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    pointer-events: none;
+    opacity: 0;
+    background: radial-gradient(circle at center, rgba(0,0,0,0) 0%, rgba(0,0,0,0) 58%, rgba(0,0,0,0.34) 94%, rgba(0,0,0,0.44) 100%);
+    transition: opacity 0.48s var(--smooth);
+  }
+  .desktop-stage.locked-active .lock-vignette { opacity: 1; }
 
   .wallpaper-layer { position: absolute; inset: 0; z-index: 0; }
   .wallpaper-svg, .depth-foreground-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -888,40 +902,81 @@
     z-index: 30; pointer-events: auto;
   }
 
-  /* Fullscreen Lock Screen Overlay */
+  /* Fullscreen Lock Screen Overlay (1:1 LockWindow.qml + LockScreen.qml) */
   .lock-overlay {
     position: absolute; inset: 0; z-index: 75;
-    display: flex; flex-direction: column; align-items: center; justify-content: space-between;
-    padding: 14px 20px 18px;
-    background: radial-gradient(circle at center, rgba(0,0,0,0) 46%, rgba(0,0,0,0.46) 100%);
     opacity: 0; visibility: hidden; pointer-events: none;
     transition: opacity 0.48s var(--smooth), visibility 0.48s;
   }
   .lock-overlay.active { opacity: 1; visibility: visible; pointer-events: auto; }
 
   .lock-island {
-    height: 38px; min-width: 112px; border-radius: 19px; padding: 0 14px;
-    display: flex; align-items: center; justify-content: center; gap: 8px;
-    transition: width 0.24s var(--jelly), height 0.24s var(--jelly), border-radius 0.24s ease, border-color 0.15s ease;
+    position: absolute;
+    top: 5px;
+    left: 50%;
+    transform: translateX(-50%);
+    height: 38px;
+    min-width: 44px;
+    border-radius: 19px;
+    padding: 0 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: width 0.24s var(--jelly), height 0.24s var(--jelly), border-radius 0.24s ease, border-color 0.15s ease, padding 0.2s ease;
   }
+  .lock-island.power-mode { width: 152px; padding: 0 14px; }
   .lock-island.biometric-expanded { width: 116px !important; height: 116px !important; border-radius: 28px !important; padding: 0; }
   .lock-island.shake { animation: lockShake 0.24s ease-in-out; border-color: var(--danger) !important; }
-  @keyframes lockShake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-10px); } 65% { transform: translateX(9px); } }
-  .lock-compact-content { display: flex; align-items: center; gap: 8px; }
-  .lock-island.biometric-expanded .lock-compact-content { display: none; }
-  .lock-bio-ring-wrap { display: none; position: relative; width: 72px; height: 72px; place-items: center; }
+  @keyframes lockShake {
+    0%, 100% { transform: translateX(-50%); }
+    25% { transform: translateX(calc(-50% - 10px)); }
+    65% { transform: translateX(calc(-50% + 9px)); }
+  }
+  .lock-compact-content { display: flex; align-items: center; justify-content: center; gap: 10px; }
+  .lock-island.biometric-expanded .lock-compact-content,
+  .lock-island.power-mode .lock-compact-content { display: none; }
+  .lock-user-btn {
+    border: 0; background: transparent; padding: 0; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center;
+    color: var(--fg); transition: color 0.15s ease, transform 0.15s var(--jelly);
+  }
+  .lock-user-btn:hover { color: var(--accent); transform: scale(1.08); }
+  .lock-power-content { display: none; align-items: center; justify-content: center; gap: 12px; }
+  .lock-island.power-mode .lock-power-content { display: flex; }
+  .lock-pwr-opt {
+    width: 32px; height: 32px; border: 0; background: transparent; border-radius: 10px;
+    color: var(--muted); cursor: pointer; display: grid; place-items: center;
+    transition: transform 0.2s var(--jelly), color 0.16s ease;
+  }
+  .lock-pwr-opt.off:hover { color: var(--power-off); transform: scale(1.22); }
+  .lock-pwr-opt.reb:hover { color: var(--color2); transform: scale(1.22); }
+  .lock-pwr-opt.out:hover { color: var(--accent); transform: scale(1.22); }
+  .lock-bio-ring-wrap { display: none; position: relative; width: 68px; height: 68px; place-items: center; }
   .lock-island.biometric-expanded .lock-bio-ring-wrap { display: grid; }
   .bio-ring-svg { position: absolute; inset: 0; transform: rotate(-90deg); }
   .bio-ring-prog { transition: stroke-dashoffset 0.36s cubic-bezier(0.65, 0, 0.35, 1), stroke 0.15s ease; }
-  .lock-finger-pulse { animation: pulseSoft 1.4s infinite ease-in-out; }
+  .lock-finger-pulse { display: none; animation: pulseSoft 1.4s infinite ease-in-out; }
   @keyframes pulseSoft { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
-  .lock-dots { display: flex; gap: 5px; align-items: center; }
-  .lock-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--fg); animation: dotPop 0.16s var(--jelly); }
+  .lock-dots { display: none; gap: 6px; align-items: center; }
+  .lock-dots.has-dots { display: flex; }
+  .lock-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: dotPop 0.16s var(--jelly); }
   @keyframes dotPop { from { transform: scale(0.3); } to { transform: scale(1); } }
-  .lock-hidden-input { width: 78px; background: transparent; border: 0; outline: none; font-size: 11px; color: var(--fg); }
+  .lock-hidden-input { position: absolute; width: 0; height: 0; opacity: 0; border: 0; padding: 0; pointer-events: none; }
 
   /* Bottom iPhone 17 Liquid Glass Notifications Stack (360px) */
-  .lock-bottom-stage { width: 360px; max-width: calc(100% - 24px); display: flex; flex-direction: column; align-items: center; gap: 8px; padding-top: 20px; }
+  .lock-bottom-stage {
+    position: absolute;
+    left: 50%;
+    bottom: 14px;
+    transform: translateX(-50%);
+    width: 360px;
+    max-width: calc(100% - 24px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding-top: 20px;
+  }
   .lock-cards-animator { width: 100%; display: flex; flex-direction: column; gap: 8px; transition: transform 0.26s var(--smooth), opacity 0.22s ease; }
   .lock-cards-animator.hidden-tray { opacity: 0; transform: translateY(24px); pointer-events: none; }
   .lock-stack-wrap { position: relative; width: 100%; }
@@ -1089,7 +1144,7 @@
       </svg>
     </div>
 
-    <div id="depthClock" class="depth-clock-layer unlocked-only" style="left: 50%; top: 15%;">
+    <div id="depthClock" class="depth-clock-layer" style="left: 50%; top: 15%;">
       <div id="depthClockTime" class="depth-clock-time glass-mode" style="font-size: 98px;">16:00</div>
       <div id="depthClockDate" class="depth-clock-date" style="font-size: 15px;">Wednesday, December 23</div>
     </div>
@@ -1097,6 +1152,8 @@
     <svg id="depthForeground" class="depth-foreground-svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
       <path d="M0 900 L0 685 L210 580 L480 695 L790 275 L1060 660 L1320 530 L1600 665 L1600 900 Z" fill="rgba(15,16,26,0.92)"/>
     </svg>
+
+    <div id="lockVignette" class="lock-vignette"></div>
 
     <div class="autohide-hotzone unlocked-only" id="barHotzone"></div>
 
@@ -1169,27 +1226,27 @@
       </div>
     </div>
 
-    <!-- Fullscreen Lock Screen -->
+    <!-- Fullscreen Lock Screen (1:1 LockScreen.qml + LockWindow.qml + LockNotificationsPanel.qml) -->
     <div id="lockOverlay" class="lock-overlay">
-      <div id="lockIsland" class="lock-island notif-glass">
+      <div id="lockIsland" class="lock-island liquid-glass">
         <div class="lock-compact-content">
-          <span id="lockUserGlyph" class="nf" style="font-size:14px;"></span>
+          <button id="lockUserBtn" class="lock-user-btn" title="Power Options"><span id="lockUserGlyph" class="nf" style="font-size:15px;"></span></button>
           <span id="lockFingerPulse" class="nf lock-finger-pulse" style="color:var(--accent);font-size:14px;"></span>
           <div id="lockDotsRow" class="lock-dots"></div>
-          <input id="lockPassInput" class="lock-hidden-input" type="password" placeholder="••••">
+          <input id="lockPassInput" class="lock-hidden-input" type="password" autocomplete="off">
+        </div>
+        <div class="lock-power-content">
+          <button id="lockPwrOff" class="lock-pwr-opt off" title="Shutdown"></button>
+          <button id="lockPwrReb" class="lock-pwr-opt reb" title="Reboot"></button>
+          <button id="lockPwrOut" class="lock-pwr-opt out" title="Logout"></button>
         </div>
         <div class="lock-bio-ring-wrap">
-          <svg class="bio-ring-svg" width="72" height="72" viewBox="0 0 72 72">
-            <circle cx="36" cy="36" r="31" fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="4.2"/>
-            <circle id="bioRingProg" class="bio-ring-prog" cx="36" cy="36" r="31" fill="none" stroke="#30d158" stroke-width="4.2" stroke-linecap="round" stroke-dasharray="194.78" stroke-dashoffset="194.78"/>
+          <svg class="bio-ring-svg" width="68" height="68" viewBox="0 0 68 68">
+            <circle cx="34" cy="34" r="29" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="4.2"/>
+            <circle id="bioRingProg" class="bio-ring-prog" cx="34" cy="34" r="29" fill="none" stroke="#30d158" stroke-width="4.2" stroke-linecap="round" stroke-dasharray="182.21" stroke-dashoffset="182.21"/>
           </svg>
-          <span id="bioRingIcon" class="nf" style="font-size:26px;"></span>
+          <span id="bioRingIcon" class="nf" style="font-size:30px;"></span>
         </div>
-      </div>
-
-      <div id="lockCenterClock" style="text-align:center;pointer-events:none;">
-        <div id="lockBigTime" style="font-size:96px;font-weight:800;line-height:0.92;letter-spacing:-0.04em;opacity:0.92;">16:00</div>
-        <div id="lockBigDate" style="font-size:15px;opacity:0.86;margin-top:6px;">Wednesday, December 23</div>
       </div>
 
       <div id="lockBottomStage" class="lock-bottom-stage">
@@ -1604,6 +1661,7 @@
     ],
     barTimerMode: false,
     isLocked: false,
+    lockViewMode: "password",
     lockNotifsUnlocked: false,
     lockPromptingAuth: false,
     lockNotifsPeek: true,
@@ -1733,12 +1791,12 @@
       ],
       tour: [
         {
-          target: ".hyprbar",
+          target: ".hypr-window:not(.hidden-ws) .hyprbar",
           title: { "en-US": "Move & Resize Windows", "pt-BR": "Mover e Organizar Janelas" },
           text: { "en-US": "Drag any window by its top bar to reposition it across the workspace.", "pt-BR": "Arraste qualquer janela pela barra superior para movê-la pelo espaço de trabalho." }
         },
         {
-          target: ".hyprbar-dots",
+          target: ".hypr-window:not(.hidden-ws) .hyprbar-dots",
           title: { "en-US": "Window Controls", "pt-BR": "Botões da Janela" },
           text: { "en-US": "Red closes the window, yellow minimizes it into the top bar tray, and green maximizes it.", "pt-BR": "O botão vermelho fecha a janela, o amarelo minimiza para a barra superior e o verde maximiza." }
         },
@@ -1863,7 +1921,7 @@
           prepare: () => { state.activePanel = "control"; state.ccSubmenu = "main"; state.ccQuickExpanded = false; renderBarState(); renderPanel(); }
         },
         {
-          target: "#ccProf1",
+          target: "#ccSysStatusBox",
           title: { "en-US": "Power Modes, Language & Edit", "pt-BR": "Perfis de Energia, Idioma & Edição" },
           text: { "en-US": "Switch between Eco, Balanced, and Performance battery profiles, toggle en-US/pt-BR language on the right, or click the top pencil to rearrange cards.", "pt-BR": "Alterne entre os perfis Eco, Equilibrado e Desempenho, mude o idioma en-US/pt-BR ao lado, ou use o lápis no topo para reorganizar a Central." },
           prepare: () => { state.activePanel = "control"; state.ccSubmenu = "main"; state.ccQuickExpanded = false; renderBarState(); renderPanel(); }
@@ -1976,10 +2034,16 @@
           }
         },
         {
-          target: "#dynamicPill",
-          title: { "en-US": "Popups & History Access", "pt-BR": "Popups e Acesso Rápido" },
-          text: { "en-US": "Open or close this panel anytime from the top bar bell icon, while live alerts briefly appear in the top-right corner and pause on hover.", "pt-BR": "Abra ou feche este painel pelo ícone do sino na barra superior; novos avisos surgem no canto superior direito e pausam ao passar o mouse." },
-          prepare: () => { state.activePanel = "notifications"; renderBarState(); renderPanel(); }
+          target: "#notifPopupsStack .notif-popup-card",
+          title: { "en-US": "Floating Popups (Hover to Pause)", "pt-BR": "Popups Flutuantes (Pausa no Hover)" },
+          text: { "en-US": "New alerts briefly pop up here in the top-right corner and pause their drain bar while hovered—click to open Notification Center anytime.", "pt-BR": "Novos alertas surgem aqui no canto superior direito e pausam a barra de tempo quando você passa o cursor—clique para abrir a Central." },
+          prepare: () => {
+            state.activePanel = null;
+            renderBarState();
+            renderPanel();
+            $("notifPopupsStack").innerHTML = "";
+            spawnNotification("System", "Update Ready", "Everything is up to date.", false, "Open");
+          }
         }
       ]
     },
@@ -1987,26 +2051,27 @@
       chip: { "en-US": "6. Lock Screen", "pt-BR": "6. Tela de Bloqueio" },
       title: { "en-US": "Lock Screen, Biometrics & Notifications", "pt-BR": "Tela de Bloqueio, Digital & Notificações" },
       what: {
-        "en-US": "Unlock seamlessly using fingerprint or password (`1234`), preview stacked notifications without leaving the screen, and control music or volume while locked.",
-        "pt-BR": "Desbloqueie por impressão digital ou senha (`1234`), leia notificações empilhadas sem sair da tela de bloqueio e controle música ou volume mesmo bloqueado."
+        "en-US": "Unlock seamlessly using fingerprint or password (`1234`), keep your depth wallpaper clock behind foreground peaks, preview stacked music & notifications at the bottom, and adjust volume or tracks while locked.",
+        "pt-BR": "Desbloqueie com digital ou senha (`1234`), mantenha o relógio de profundidade atrás da paisagem, veja música e notificações empilhadas na base e controle volume ou faixas mesmo bloqueado."
       },
       how: {
         "en-US": [
-          "Touch your fingerprint sensor or type password `1234` + Enter in the top pill to unlock immediately.",
-          "Move your cursor near the bottom center edge to peek at your stacked notification miniature; click it and verify once with fingerprint or password to read & expand everything safely while staying locked.",
-          "While locked, volume, brightness, and mouse side buttons show a compact card cleanly above the clock."
+          "Type password `1234` + Enter anywhere on the lock screen (the compact top user pill grows with animated dots), use your fingerprint sensor, or click the user icon to switch to Shutdown / Reboot / Logout options.",
+          "Hover near the bottom center edge to reveal the stacked miniature; click it and verify once with fingerprint or password to expand cards safely while locked—then drag anywhere (`>= 80px`) or swipe with two fingers to unlock.",
+          "While locked, volume, brightness, and mouse side buttons display a compact status card above the bottom stack without leaving the Lock Screen."
         ],
         "pt-BR": [
-          "Passe a digital ou digite a senha `1234` + Enter na pílula do topo para desbloquear na hora.",
-          "Aproxime o cursor da borda inferior central para revelar as notificações empilhadas; clique para autenticar com digital ou senha e ler tudo sem desbloquear a área de trabalho.",
-          "Mesmo com a tela bloqueada, volume, brilho e botões laterais do mouse para trocar música continuam funcionando."
+          "Digite `1234` + Enter em qualquer ponto da tela (a pílula compacta no topo expande com as bolinhas), passe a digital, ou clique no ícone de usuário para abrir Desligar / Reiniciar / Sair.",
+          "Aproxime o cursor da borda inferior central para revelar as notificações e a música empilhadas; clique para autenticar com digital ou senha e expandir os cards—depois arraste a tela ou deslize dois dedos para desbloquear.",
+          "Mesmo bloqueado, volume, brilho e botões laterais do mouse exibem um card discreto na base sem sair da Tela de Bloqueio."
         ]
       },
-      keys: "Super+L (Lock) • Type 1234 + Enter • Fingerprint Sensor",
+      keys: "Super+L (Lock) • Type 1234 + Enter • Click User Icon (Power) • Drag >= 80px after Notif Auth",
       enterScene: () => setLocked(true),
       actions: [
         { label: { "en-US": "Touch Fingerprint", "pt-BR": "Passar Digital" }, cls: "good", fn: () => triggerLockBiometricAnim(true) },
         { label: { "en-US": "Fingerprint Fail", "pt-BR": "Falhar Digital" }, cls: "danger", fn: () => triggerLockBiometricAnim(false) },
+        { label: { "en-US": "User Power Mode", "pt-BR": "Menu Energia (Usuário)" }, cls: "secondary", fn: () => { if (!state.isLocked) setLocked(true); state.lockViewMode = state.lockViewMode === "power" ? "password" : "power"; renderLockDots(); } },
         { label: { "en-US": "Prev Track", "pt-BR": "Voltar Música" }, cls: "secondary", fn: () => prevTrackSim() },
         { label: { "en-US": "Next Track", "pt-BR": "Próxima Música" }, cls: "secondary", fn: () => nextTrackSim() },
         { label: { "en-US": "Volume +", "pt-BR": "Volume +" }, cls: "secondary", fn: () => { state.muted = false; state.volume = (state.volume + 10) % 105 || 15; showOsd("volume"); } }
@@ -2014,20 +2079,20 @@
       tour: [
         {
           target: "#lockIsland",
-          title: { "en-US": "Unlock Pill (Password or Fingerprint)", "pt-BR": "Desbloqueio (Senha ou Digital)" },
-          text: { "en-US": "Type 1234 + Enter directly here, or click Touch Fingerprint in the sidebar to see the biometric ring animation.", "pt-BR": "Digite 1234 + Enter direto nesta barra superior ou clique em Passar Digital na barra lateral para ver o anel biométrico." },
-          prepare: () => setLocked(true)
+          title: { "en-US": "Compact Pill (Password, Power & Biometrics)", "pt-BR": "Pílula de Bloqueio (Senha, Energia & Digital)" },
+          text: { "en-US": "Starts as a compact 44x38 user badge at the top: type 1234 + Enter to unlock, click the user icon for Shutdown/Reboot/Logout, or trigger Touch Fingerprint for the biometric ring.", "pt-BR": "Começa compacta (44x38) no topo só com o usuário: digite 1234 + Enter para desbloquear, clique no usuário para opções de energia ou teste Passar Digital para ver o anel biométrico." },
+          prepare: () => { setLocked(true); $("notifPopupsStack").innerHTML = ""; }
         },
         {
           target: "#lockFrontMini",
-          title: { "en-US": "Stacked Notifications Preview", "pt-BR": "Notificações Empilhadas" },
-          text: { "en-US": "Notifications and active music stack cleanly at the bottom. Hover near the bottom bar or click the stack to expand after verifying.", "pt-BR": "Notificações e a música em reprodução ficam empilhadas embaixo. Clique aqui para autenticar e ler tudo na própria tela de bloqueio." },
+          title: { "en-US": "Stacked Music & Notifications", "pt-BR": "Música & Notificações Empilhadas" },
+          text: { "en-US": "Active music and alerts stack at the bottom center. Click to authenticate with fingerprint or password and expand them while staying locked.", "pt-BR": "Música em reprodução e alertas ficam empilhados embaixo. Clique aqui para autenticar com digital ou senha e ler tudo sem sair do bloqueio." },
           prepare: () => { setLocked(true); state.lockNotifsPeek = true; renderLockNotifications(); }
         },
         {
-          target: "#lockBigTime",
+          target: "#lockStatusCard",
           title: { "en-US": "Volume & Track Feedback", "pt-BR": "Controles com Tela Bloqueada" },
-          text: { "en-US": "Volume, brightness, and mouse skip buttons show a sleek compact card without leaving the Lock Screen.", "pt-BR": "Ajustes de volume, brilho e botões de passar música exibem um aviso discreto sem destravar suas janelas." },
+          text: { "en-US": "Volume, brightness, and mouse skip buttons show this sleek status card right at the bottom without uncovering your desktop.", "pt-BR": "Ajustes de volume, brilho e botões de passar música exibem este card discreto na base sem destravar suas janelas." },
           prepare: () => { setLocked(true); showOsd("volume"); }
         }
       ]
@@ -2074,21 +2139,21 @@
           prepare: () => { state.activePanel = "overview"; renderBarState(); renderPanel(); }
         },
         {
-          target: "#dynamicPill",
+          target: "#searchQ",
           title: { "en-US": "Instant Search", "pt-BR": "Busca Rápida" },
-          text: { "en-US": "Type to filter apps and files instantly, then click an item to open it.", "pt-BR": "Digite para filtrar aplicativos e arquivos na hora e clique no resultado para abrir." },
+          text: { "en-US": "Type directly in this bar to filter apps and files instantly, then click a result to open it.", "pt-BR": "Digite nesta barra para filtrar aplicativos e arquivos na hora e clique no resultado para abrir." },
           prepare: () => { state.activePanel = "search"; renderBarState(); renderPanel(); }
         },
         {
-          target: "#dynamicPill",
+          target: "#clipTabsBar",
           title: { "en-US": "Clipboard History", "pt-BR": "Histórico de Transferência" },
-          text: { "en-US": "Filter between All, Favorites, or Images—star your important snippets or delete unwanted ones.", "pt-BR": "Filtre por Tudo, Favoritos ou Imagens; marque itens importantes com a estrela ou exclua o que não precisar." },
+          text: { "en-US": "Use these category tabs to switch between All, Favorites, Text, or Images—star important snippets or delete unwanted ones.", "pt-BR": "Use estas abas para filtrar por Tudo, Favoritos, Texto ou Imagens; marque itens importantes com a estrela ou exclua o que não precisar." },
           prepare: () => { state.activePanel = "clipboard"; renderBarState(); renderPanel(); }
         },
         {
-          target: "#dynamicPill",
+          target: "#timerCard",
           title: { "en-US": "Focus Timer & Calendar", "pt-BR": "Timer de Foco & Agenda" },
-          text: { "en-US": "Start, pause, or reset study sessions here—the running countdown also shows up inside your top bar clock.", "pt-BR": "Inicie, pause ou zere sessões de foco por aqui—e acompanhe a contagem também pelo relógio da barra superior." },
+          text: { "en-US": "Start, pause, or adjust study sessions right inside this timer card—the running countdown also shows up inside your top bar clock.", "pt-BR": "Inicie, pause ou ajuste sessões de foco neste card—e acompanhe a contagem também pelo relógio da barra superior." },
           prepare: () => { state.activePanel = "timer"; renderBarState(); renderPanel(); }
         }
       ]
@@ -2188,6 +2253,9 @@
     $("barBatGlyph").textContent = NF.bat3;
     $("homeMenuGlyph").textContent = NF.menu;
     $("lockUserGlyph").textContent = NF.user;
+    $("lockPwrOff").innerHTML = nf(NF.off, 16);
+    $("lockPwrReb").innerHTML = nf(NF.reb, 16);
+    $("lockPwrOut").innerHTML = nf(NF.out, 16);
     $("lockFingerPulse").textContent = NF.fprint;
     $("bioRingIcon").textContent = NF.fprint;
     renderQuickHub();
@@ -2235,7 +2303,7 @@
   // ------------------------------------------------------------------
   let osdTimer = null;
   function showOsd(kind, textOrVal) {
-    if (state.isLocked) { triggerLockStatusCard(kind); return; }
+    if (state.isLocked) { triggerLockStatusCard(kind, textOrVal); return; }
     const osd = $("osdCapsule");
     const track = $("osdBarTrack");
     const sub = $("osdSub");
@@ -2283,7 +2351,7 @@
   }
 
   let lockCardTimer = null;
-  function triggerLockStatusCard(kind) {
+  function triggerLockStatusCard(kind, textOrVal) {
     const card = $("lockStatusCard");
     const barWrap = $("lockStatusBarWrap");
     const sub = $("lockStatusSub");
@@ -2303,7 +2371,7 @@
       pct.textContent = state.brightness + "%";
       $("lockStatusBarFill").style.width = state.brightness + "%";
       barWrap.style.display = "block"; sub.style.display = "none";
-    } else {
+    } else if (kind === "media") {
       const trk = TRACKS[state.trackIdx];
       sq.innerHTML = nf(NF.music, 16, "color:var(--accent)");
       title.textContent = trk.title;
@@ -2311,9 +2379,18 @@
       barWrap.style.display = "none";
       sub.style.display = "block";
       sub.textContent = trk.artist;
+    } else {
+      sq.innerHTML = nf(NF.off, 16, "color:var(--accent)");
+      title.textContent = String(textOrVal || "System");
+      pct.textContent = "";
+      barWrap.style.display = "none";
+      sub.style.display = "block";
+      sub.textContent = "Simulated power action";
     }
     card.style.display = "flex";
     clearTimeout(lockCardTimer);
+    const activeTourStep = state.tourActive && TUTORIAL_STEPS[state.tutorialStep]?.tour?.[state.tourIdx];
+    if (activeTourStep && activeTourStep.target === "#lockStatusCard") return;
     lockCardTimer = setTimeout(() => { card.style.display = "none"; }, kind === "media" ? 2200 : 1800);
   }
 
@@ -2422,7 +2499,8 @@
     if (!n.critical && drain) {
       const iv = setInterval(() => {
         if (!document.body.contains(el)) { clearInterval(iv); return; }
-        if (paused) return;
+        const onPopupTour = state.tourActive && TUTORIAL_STEPS[state.tutorialStep]?.tour?.[state.tourIdx]?.target === "#notifPopupsStack .notif-popup-card";
+        if (paused || onPopupTour) return;
         pct -= 2.5;
         drain.style.width = Math.max(0, pct) + "%";
         if (pct <= 0) { clearInterval(iv); el.remove(); }
@@ -2435,17 +2513,19 @@
     if (!state.isLocked) setLocked(true);
     if (bioAnimLock) return;
     bioAnimLock = true;
+    state.lockViewMode = "password";
     const island = $("lockIsland");
+    island.classList.remove("power-mode");
     const ring = $("bioRingProg");
     const icon = $("bioRingIcon");
-    const circ = 194.78;
+    const circ = 182.21;
     island.classList.add("biometric-expanded");
     ring.style.strokeDashoffset = String(circ);
     ring.style.stroke = success ? "#30d158" : "#ff5f56";
-    icon.textContent = success ? NF.check : NF.close;
+    icon.textContent = NF.fprint;
     icon.style.color = success ? "#30d158" : "#ff5f56";
     requestAnimationFrame(() => requestAnimationFrame(() => {
-      ring.style.strokeDashoffset = success ? "0" : String(circ * 0.35);
+      ring.style.strokeDashoffset = success ? "0" : String(circ * 0.25);
     }));
     setTimeout(() => {
       island.classList.remove("biometric-expanded");
@@ -2455,6 +2535,7 @@
           state.lockPromptingAuth = false;
           state.lockNotifsUnlocked = true;
           renderLockNotifications();
+          renderLockDots();
         } else {
           exitLockClean();
           renderBarState();
@@ -2464,12 +2545,14 @@
         island.classList.remove("shake");
         void island.offsetWidth;
         island.classList.add("shake");
+        renderLockDots();
       }
     }, success ? 760 : 680);
   }
 
   function exitLockClean() {
     state.isLocked = false;
+    state.lockViewMode = "password";
     state.lockNotifsUnlocked = false;
     state.lockPromptingAuth = false;
     state.lockMediaExpanded = false;
@@ -2484,6 +2567,7 @@
   function setLocked(locked) {
     if (!locked) { exitLockClean(); renderBarState(); return; }
     state.isLocked = true;
+    state.lockViewMode = "password";
     state.activePanel = null;
     state.lockNotifsUnlocked = false;
     state.lockPromptingAuth = false;
@@ -2823,7 +2907,6 @@
     $("homeDateBtn").textContent = tr("dateShort");
     $("toggleTutBtn").textContent = tr("guideBtn");
     $("depthClockDate").textContent = tr("dateFull");
-    $("lockBigDate").textContent = tr("dateFull");
   }
 
   function syncWidgetsText() {
@@ -2987,7 +3070,7 @@
           </div>
 
           <!-- Module 4: System Status (Battery left, 3 icon-only Power Profile circles center, Lang pill right) -->
-          <div class="cc-box cc-sys-box ${editCls}">
+          <div id="ccSysStatusBox" class="cc-box cc-sys-box ${editCls}">
             <div style="display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;">
               ${nf(NF.bat3, 14)} <span>84%</span>
             </div>
@@ -3361,7 +3444,7 @@
     const filtered = state.clipboard.filter(c => state.clipboardTab==="all" || (state.clipboardTab==="fav"&&c.fav) || c.kind===state.clipboardTab);
     body.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-        <div style="display:flex;gap:5px;">
+        <div id="clipTabsBar" style="display:flex;gap:5px;">
           ${[["all","All"],["fav","Fav"],["text","Text"],["image","Img"]].map(([k,l]) => `<button class="pill-btn ${state.clipboardTab===k?"active":""}" data-ctab="${k}">${l}</button>`).join("")}
         </div>
         <button id="clipAddBtn" class="pill-btn">${nf(NF.clip, 11)} +</button>
@@ -3386,7 +3469,7 @@
     const t = state.timers;
     body.innerHTML = `
       <div style="font-size:12.5px;font-weight:700;margin-bottom:8px;">${nf(NF.timer, 14)} ${tr("timerTitle")}</div>
-      <div class="slider-row">
+      <div id="timerCard" class="slider-row">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <strong>${t.taskName}</strong>
           <span style="color:var(--accent);font-size:16px;font-weight:800;">${fmtSec(t.remaining)}</span>
@@ -3474,9 +3557,12 @@
   }
 
   function renderLockDots() {
+    const island = $("lockIsland");
     const row = $("lockDotsRow");
     const len = $("lockPassInput").value.length;
-    $("lockFingerPulse").style.display = len === 0 ? "inline-flex" : "none";
+    island.classList.toggle("power-mode", state.lockViewMode === "power");
+    $("lockFingerPulse").style.display = (state.lockPromptingAuth && len === 0) ? "inline-flex" : "none";
+    row.classList.toggle("has-dots", len > 0);
     row.innerHTML = Array.from({ length: len }, () => `<span class="lock-dot"></span>`).join("");
   }
 
@@ -3646,21 +3732,40 @@
   }
 
   let tourSettleTimer = null;
+  let tourSyncRaf = 0;
+  function stopTourSyncLoop() {
+    if (tourSyncRaf) { cancelAnimationFrame(tourSyncRaf); tourSyncRaf = 0; }
+    clearTimeout(tourSettleTimer);
+  }
   function startTour(idx) {
     const s = TUTORIAL_STEPS[state.tutorialStep];
     if (!s || !Array.isArray(s.tour) || s.tour.length === 0) return;
+    stopTourSyncLoop();
     state.tourActive = true;
     state.tourIdx = Math.max(0, Math.min(s.tour.length - 1, idx || 0));
     if (typeof s.enterScene === "function") s.enterScene();
     const cur = s.tour[state.tourIdx];
     if (cur && typeof cur.prepare === "function") cur.prepare();
     renderAll();
-    clearTimeout(tourSettleTimer);
-    tourSettleTimer = setTimeout(() => { if (state.tourActive) renderTourOverlay(); }, 270);
+
+    // Sync arrow & spotlight continuously through CSS / radial ring animations until settled
+    const settleMs = cur.target === "#quickHubBtn" ? 860 : 340;
+    const t0 = performance.now();
+    const syncFrame = now => {
+      if (!state.tourActive) { tourSyncRaf = 0; return; }
+      renderTourOverlay();
+      if (now - t0 < settleMs) {
+        tourSyncRaf = requestAnimationFrame(syncFrame);
+      } else {
+        tourSyncRaf = 0;
+        renderTourOverlay();
+      }
+    };
+    tourSyncRaf = requestAnimationFrame(syncFrame);
   }
 
   function endTour() {
-    clearTimeout(tourSettleTimer);
+    stopTourSyncLoop();
     state.tourActive = false;
     state.tourIdx = 0;
     const layer = $("tourOverlayLayer");
@@ -3685,25 +3790,8 @@
       return;
     }
 
-    layer.classList.add("active");
     const step = s.tour[state.tourIdx];
     const lang = state.locale;
-    const desk = $("desktop");
-    const dr = desk.getBoundingClientRect();
-    const targetEl = desk.querySelector(step.target) || $("dynamicPill");
-    const trRect = targetEl.getBoundingClientRect();
-
-    const tx = trRect.left - dr.left;
-    const ty = trRect.top - dr.top;
-    const tw = Math.max(24, trRect.width);
-    const th = Math.max(24, trRect.height);
-
-    const ring = $("tourFocusRing");
-    ring.style.left = Math.max(4, tx - 5) + "px";
-    ring.style.top = Math.max(4, ty - 5) + "px";
-    ring.style.width = (tw + 10) + "px";
-    ring.style.height = (th + 10) + "px";
-
     $("tourTipStep").textContent = tr("tourStepOf").replace("{i}", state.tourIdx + 1).replace("{n}", s.tour.length);
     $("tourTipTitle").textContent = step.title[lang];
     $("tourTipText").textContent = step.text[lang];
@@ -3715,10 +3803,32 @@
       ? `${tr("tourFinish")} ${nf(NF.check, 11)}`
       : `${tr("next")} ${nf(NF.caretR, 11)}`;
 
+    layer.classList.add("active");
+    const desk = $("desktop");
+    const dr = desk.getBoundingClientRect();
+    const targetEl = desk.querySelector(step.target) || $("dynamicPill");
+    const trRect = targetEl.getBoundingClientRect();
+
+    const tx = trRect.left - dr.left;
+    const ty = trRect.top - dr.top;
+    const tw = Math.max(24, trRect.width);
+    const th = Math.max(24, trRect.height);
+
+    const ring = $("tourFocusRing");
+    const ringLeft = Math.max(4, tx - 5);
+    const ringTop = Math.max(4, ty - 5);
+    const ringW = tw + 10;
+    const ringH = th + 10;
+    ring.style.left = ringLeft + "px";
+    ring.style.top = ringTop + "px";
+    ring.style.width = ringW + "px";
+    ring.style.height = ringH + "px";
+
     const tip = $("tourTooltip");
-    const tipW = tip.offsetWidth || 292;
-    const tipH = tip.offsetHeight || 160;
-    const gap = 56;
+    const tipRect = tip.getBoundingClientRect();
+    const tipW = tipRect.width || tip.offsetWidth || 292;
+    const tipH = tipRect.height || tip.offsetHeight || 168;
+    const gap = (step.target === "#quickHubBtn" && state.quickHubOpen) ? 104 : 52;
     const pad = 16;
 
     let lx = 0, ly = 0;
@@ -3738,20 +3848,27 @@
     tip.style.left = Math.round(lx) + "px";
     tip.style.top = Math.round(ly) + "px";
 
-    // Compute clean curved SVG arrow from tooltip edge to target edge
+    // Compute curved SVG arrow cleanly from tooltip edge to spotlight ring edge
     const tipCx = lx + tipW * 0.5, tipCy = ly + tipH * 0.5;
-    const tCx = tx + tw * 0.5, tCy = ty + th * 0.5;
+    const tCx = ringLeft + ringW * 0.5, tCy = ringTop + ringH * 0.5;
     let sx = tipCx, sy = tipCy, ex = tCx, ey = tCy;
+    let isHoriz = Math.abs(tCx - tipCx) > Math.abs(tCy - tipCy);
 
-    if (Math.abs(tCx - tipCx) > Math.abs(tCy - tipCy)) {
-      if (tCx > tipCx) { sx = lx + tipW; sy = tipCy; ex = tx - 7; ey = tCy; }
-      else { sx = lx; sy = tipCy; ex = tx + tw + 7; ey = tCy; }
+    if (isHoriz) {
+      if (tCx > tipCx) { sx = lx + tipW; sy = tipCy; ex = ringLeft - 3; ey = tCy; }
+      else { sx = lx; sy = tipCy; ex = ringLeft + ringW + 3; ey = tCy; }
     } else {
-      if (tCy > tipCy) { sx = tipCx; sy = ly + tipH; ex = tCx; ey = ty - 7; }
-      else { sx = tipCx; sy = ly; ex = tCx; ey = ty + th + 7; }
+      if (tCy > tipCy) { sx = tipCx; sy = ly + tipH; ex = tCx; ey = ringTop - 3; }
+      else { sx = tipCx; sy = ly; ex = tCx; ey = ringTop + ringH + 3; }
     }
-    const midX = (sx + ex) * 0.5;
-    const midY = (sy + ey) * 0.5 - Math.min(28, Math.hypot(ex - sx, ey - sy) * 0.16);
+    const dist = Math.hypot(ex - sx, ey - sy);
+    let midX = (sx + ex) * 0.5;
+    let midY = (sy + ey) * 0.5;
+    if (isHoriz) {
+      midY = Math.max(10, midY - Math.min(22, dist * 0.14));
+    } else {
+      midX += (tipCx < dr.width * 0.5 ? 24 : -24);
+    }
     $("tourArrowPath").setAttribute("d", `M ${sx.toFixed(1)} ${sy.toFixed(1)} Q ${midX.toFixed(1)} ${midY.toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}`);
   }
 
@@ -4746,6 +4863,8 @@
   window.addEventListener("resize", () => { renderWidgetsLayer(); positionHubElements(); renderTourOverlay(); });
 
   const pill = $("dynamicPill");
+  $("desktop").addEventListener("transitionend", () => { if (state.tourActive) renderTourOverlay(); });
+  $("desktop").addEventListener("animationend", () => { if (state.tourActive) renderTourOverlay(); });
   pill.addEventListener("mouseenter", () => { if (!state.activePanel) pill.classList.add("home-hover"); });
   pill.addEventListener("mouseleave", () => pill.classList.remove("home-hover"));
   $("desktop").addEventListener("mousedown", e => {
@@ -4812,7 +4931,59 @@
     };
   })();
 
-  $("lockPassInput").oninput = () => renderLockDots();
+  $("lockUserBtn").onclick = e => {
+    e.stopPropagation();
+    state.lockViewMode = "power";
+    renderLockDots();
+  };
+  $("lockPwrOff").onclick = e => { e.stopPropagation(); showOsd("system", "Shutdown"); };
+  $("lockPwrReb").onclick = e => { e.stopPropagation(); showOsd("system", "Reboot"); };
+  $("lockPwrOut").onclick = e => { e.stopPropagation(); exitLockClean(); renderAll(); };
+
+  // Focus hidden input when clicking Lock Screen + drag >= 80px to unlock when notifications are unlocked
+  (function wireLockInteractions() {
+    const ov = $("lockOverlay");
+    let px = 0, py = 0, canDragUnlock = false, triggered = false;
+    ov.addEventListener("mousedown", e => {
+      if (!state.isLocked || e.target.closest("#lockIsland") || e.target.closest("#lockBottomStage")) return;
+      if (state.lockViewMode === "power") { state.lockViewMode = "password"; renderLockDots(); }
+      $("lockPassInput").focus();
+      px = e.clientX; py = e.clientY;
+      triggered = false;
+      canDragUnlock = state.lockNotifsUnlocked;
+    });
+    window.addEventListener("mousemove", e => {
+      if (!canDragUnlock || triggered) return;
+      if (Math.hypot(e.clientX - px, e.clientY - py) >= 80) {
+        triggered = true;
+        canDragUnlock = false;
+        exitLockClean();
+        state.tutorialStep = 0;
+        TUTORIAL_STEPS[0].enterScene();
+        renderAll();
+      }
+    });
+    window.addEventListener("mouseup", () => { canDragUnlock = false; });
+    let swipeAcc = 0, swipeReset = null;
+    ov.addEventListener("wheel", e => {
+      if (!state.isLocked || !state.lockNotifsUnlocked || e.target.closest("#lockCardsAnimator")) return;
+      swipeAcc += Math.max(Math.abs(e.deltaY), Math.abs(e.deltaX));
+      clearTimeout(swipeReset);
+      swipeReset = setTimeout(() => { swipeAcc = 0; }, 350);
+      if (swipeAcc >= 200) {
+        swipeAcc = 0;
+        exitLockClean();
+        state.tutorialStep = 0;
+        TUTORIAL_STEPS[0].enterScene();
+        renderAll();
+      }
+    }, { passive: true });
+  })();
+
+  $("lockPassInput").oninput = () => {
+    if (state.lockViewMode === "power") state.lockViewMode = "password";
+    renderLockDots();
+  };
   $("lockPassInput").addEventListener("keydown", e => {
     if (e.key === "Enter") {
       const ok = $("lockPassInput").value === "1234";
@@ -4821,6 +4992,7 @@
       triggerLockBiometricAnim(ok);
     } else if (e.key === "Escape") {
       $("lockPassInput").value = "";
+      state.lockViewMode = "password";
       state.lockPromptingAuth = false;
       renderLockDots();
       renderLockNotifications();
@@ -4836,6 +5008,12 @@
 
   let lastCtrlUp = 0;
   window.addEventListener("keydown", e => {
+    if (state.isLocked && state.lockViewMode === "power" && e.key === "Escape") {
+      state.lockViewMode = "password";
+      renderLockDots();
+      $("lockPassInput").focus();
+      return;
+    }
     if (e.key === "Escape") {
       if (state.tourActive) { endTour(); return; }
       if (state.hubAppPickerOpen) { state.hubAppPickerOpen = false; renderQuickHub(); return; }
@@ -4893,7 +5071,6 @@
     const mm = String(d.getMinutes()).padStart(2, "0");
     const ss = String(d.getSeconds()).padStart(2, "0");
     $("depthClockTime").textContent = `${hh}:${mm}`;
-    $("lockBigTime").textContent = `${hh}:${mm}`;
     $("barTimeText").textContent = state.barTimerMode
       ? `${fmtSec(state.timers.remaining)}  ${NF.bell} ${state.timers.alertsDone}/${state.timers.alertsTotal}`
       : `${hh}:${mm}:${ss}`;
