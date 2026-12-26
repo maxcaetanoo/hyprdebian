@@ -37,7 +37,7 @@
     --accent-surf: rgba(137, 180, 250, 0.18);
     --surface: rgba(30, 30, 46, 0.85);
     --surface-hover: rgba(243, 245, 252, 0.08);
-    --win-bg: rgba(16, 17, 26, 0.88);
+    --win-bg: #1e1e2e;
     --border-subtle: rgba(255, 255, 255, 0.13);
     --spark-bg: rgba(0, 0, 0, 0.20);
     --input-bg: rgba(0, 0, 0, 0.28);
@@ -690,6 +690,12 @@
     background: var(--glass-bg);
     backdrop-filter: blur(20px);
     border-bottom: 1px solid var(--glass-rim);
+  }
+  .solid-mode .hyprbar {
+    background: var(--bg);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    border-bottom-color: var(--border-subtle);
   }
   .hyprbar:active { cursor: grabbing; }
   .hyprbar-dots { display: flex; align-items: center; gap: 8px; }
@@ -2337,7 +2343,7 @@
     tourIdx: 0,
     windows: [
       { id: "w1", ws: "1", title: "Terminal — Workspace 1", icon: NF.term, x: 16, y: 10, w: 460, h: 360, tiled: true, minimized: false, body: "Welcome to hyprdebian!\nDrag titlebar toward left/right/top/bottom edges to see Snap Zones.\nDouble-click bar or click green dot to toggle Tile / Float." },
-      { id: "w2", ws: "1", title: "Files — Home", icon: NF.folder, x: 492, y: 10, w: 460, h: 360, tiled: true, minimized: false, body: "Dwindle Tiling active!\nUse Tile Split (H/V), Swap Sides, or drag windows to snap side-by-side or stacked.\nSyncs automatically with Light & Dark color themes." },
+      { id: "w2", ws: "1", title: "Neovim — hyprland.lua", icon: NF.nvim, x: 492, y: 10, w: 460, h: 360, tiled: true, minimized: false, body: "Dwindle Tiling active!\nUse Tile Split (H/V), Swap Sides, or drag windows to snap side-by-side or stacked.\nSyncs automatically with Light & Dark color themes." },
       { id: "w3", ws: "2", title: "Browser — Reading", icon: NF.web, x: 295, y: 24, w: 360, h: 210, tiled: false, minimized: false, body: "Workspace 2 web window.\nSwitch workspaces anytime with Super + Number." },
       { id: "w4", ws: "3", title: "Spotify — Playing", icon: NF.spotify, x: 310, y: 36, w: 330, h: 184, tiled: false, minimized: false, body: "Closing Spotify hides it cleanly to the system tray while music keeps playing." },
       { id: "w5", ws: "M", title: "Scratchpad — Magic", icon: NF.magic, x: 300, y: 30, w: 340, h: 190, tiled: false, minimized: false, body: "Quick scratchpad overlay (Super+S)." }
@@ -3127,7 +3133,7 @@
     desktop.style.setProperty("--accent-surf", `rgba(${acRgb.join(", ")}, ${state.isDark ? 0.18 : 0.16})`);
     desktop.style.setProperty("--surface", `rgba(${bgRgb.join(", ")}, ${state.isDark ? 0.88 : 0.94})`);
     desktop.style.setProperty("--surface-hover", state.isDark ? `rgba(${fgRgb.join(", ")}, 0.08)` : "rgba(17, 17, 27, 0.08)");
-    desktop.style.setProperty("--win-bg", state.isDark ? `rgba(${bgRgb.join(", ")}, 0.90)` : "rgba(248, 249, 253, 0.92)");
+    desktop.style.setProperty("--win-bg", pal.bg);
     desktop.style.setProperty("--border-subtle", state.isDark ? "rgba(255, 255, 255, 0.14)" : "rgba(17, 17, 27, 0.14)");
     desktop.style.setProperty("--spark-bg", state.isDark ? "rgba(0, 0, 0, 0.20)" : "rgba(17, 17, 27, 0.06)");
     desktop.style.setProperty("--input-bg", state.isDark ? "rgba(0, 0, 0, 0.28)" : "rgba(17, 17, 27, 0.06)");
