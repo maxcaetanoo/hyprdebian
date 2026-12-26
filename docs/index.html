@@ -155,15 +155,7 @@
     -webkit-text-stroke: 1px rgba(255,255,255,0.44);
     filter: drop-shadow(0 6px 18px rgba(0,0,0,0.35));
   }
-  .desktop-stage.light-mode .depth-clock-time.glass-mode {
-    background: linear-gradient(180deg, rgba(20,22,36,0.84) 0%, rgba(20,22,36,0.34) 50%, rgba(20,22,36,0.74) 100%);
-    -webkit-background-clip: text;
-    background-clip: text;
-    -webkit-text-stroke: 1px rgba(255,255,255,0.68);
-    filter: drop-shadow(0 4px 14px rgba(17,20,35,0.16));
-  }
   .depth-clock-date { font-weight: 700; margin-top: 6px; color: #f3f5fc; text-shadow: 0 2px 10px rgba(0,0,0,0.45); }
-  .desktop-stage.light-mode .depth-clock-date { color: var(--fg); text-shadow: 0 1px 10px rgba(255,255,255,0.78); }
 
   /* Liquid Glass & Solid Mode */
   .liquid-glass {
@@ -337,6 +329,95 @@
     pointer-events: auto;
     overflow-y: auto;
   }
+  .dynamic-pill.search-mode .bar-panel-body { padding: 6px 12px 12px 12px; }
+  .search-header-row {
+    height: 38px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .search-header-input {
+    flex: 1;
+    height: 100%;
+    background: transparent;
+    border: 0;
+    outline: none;
+    font-size: 13px;
+    color: var(--fg);
+  }
+  .search-header-input::placeholder { color: var(--muted); }
+  .search-divider {
+    width: 100%;
+    height: 1px;
+    background: var(--border-subtle);
+    margin: 4px 0 6px 0;
+  }
+  .search-sector-title {
+    height: 20px;
+    padding-left: 6px;
+    display: flex;
+    align-items: center;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: var(--accent);
+    text-transform: uppercase;
+  }
+  .search-row, .search-opener-row {
+    width: 100%;
+    height: 34px;
+    border-radius: 8px;
+    padding: 0 10px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border: 0;
+    background: transparent;
+    color: var(--fg);
+    cursor: pointer;
+    text-align: left;
+    transition: background 0.12s ease;
+  }
+  .search-opener-row { height: 36px; }
+  .search-row.selected, .search-opener-row.selected {
+    background: rgba(var(--fg-rgb), 0.12);
+  }
+  .search-row-icon {
+    width: 20px;
+    height: 20px;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    transition: transform 0.17s var(--jelly), color 0.14s ease;
+  }
+  .search-row.selected .search-row-icon,
+  .search-opener-row.selected .search-row-icon {
+    transform: rotate(var(--tilt, 20deg)) scale(1.25);
+  }
+  .search-row-name {
+    flex: 1;
+    min-width: 0;
+    font-size: 13px;
+    color: var(--fg);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .search-row.selected .search-row-name,
+  .search-opener-row.selected .search-row-name { font-weight: 700; }
+  .search-back-btn {
+    width: 20px;
+    height: 24px;
+    border: 0;
+    padding: 0;
+    background: transparent;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    color: var(--muted);
+    transition: color 0.15s ease;
+  }
+  .search-back-btn:hover { color: var(--accent); }
   .bar-panel-body::-webkit-scrollbar { width: 4px; }
   .bar-panel-body::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.18); border-radius: 4px; }
 
@@ -880,8 +961,22 @@
   @keyframes popupEnter { from { opacity: 0; transform: translateX(52px); } to { opacity: 1; transform: translateX(0); } }
   .notif-drain { position: absolute; bottom: 0; left: 0; height: 3px; background: var(--accent); transition: width 0.1s linear; }
 
-  /* Quick Access Hub (1:1 DynamicCircleButton.qml & WidgetGameBar.qml: borderless radial gradient, AssistiveTouch rings, draggable compact & expanded) */
-  .quick-hub-scene { position: absolute; inset: 0; z-index: 50; pointer-events: none; transition: opacity 0.18s ease; }
+  /* Quick Access Hub (1:1 DynamicCircleButton.qml & WidgetGameBar.qml: theme-invariant palette, borderless radial gradient, AssistiveTouch rings, draggable compact & expanded) */
+  .quick-hub-scene {
+    position: absolute; inset: 0; z-index: 50; pointer-events: none; transition: opacity 0.18s ease;
+    --hub-bg: #141620;
+    --hub-bg-rgb: 20, 22, 32;
+    --hub-fg: #f3f5fc;
+    --hub-fg-rgb: 243, 245, 252;
+    --hub-muted: #a6adc8;
+    --hub-accent: #89b4fa;
+    --hub-accent-rgb: 137, 180, 250;
+    --hub-accent-surf: rgba(137, 180, 250, 0.20);
+    --hub-power: #f38ba8;
+    --hub-reboot: #a6e3a1;
+    --hub-lock: #f9e2af;
+    --hub-logout: #89b4fa;
+  }
   .quick-hub-scene.idle-discreet { opacity: 0.22; }
   .quick-hub-scene.idle-discreet:hover,
   .quick-hub-scene.open,
@@ -890,12 +985,12 @@
     position: absolute; z-index: 20;
     width: 44px; height: 44px; border-radius: 50%; border: 0; padding: 0;
     pointer-events: auto; cursor: grab;
-    background: radial-gradient(circle, rgba(var(--bg-rgb), 1.0) 0%, rgba(var(--bg-rgb), 0.94) 48%, rgba(var(--bg-rgb), 0.74) 78%, rgba(var(--bg-rgb), 0.55) 100%);
-    display: grid; place-items: center; color: var(--fg);
+    background: radial-gradient(circle, rgba(var(--hub-bg-rgb), 1.0) 0%, rgba(var(--hub-bg-rgb), 0.94) 48%, rgba(var(--hub-bg-rgb), 0.74) 78%, rgba(var(--hub-bg-rgb), 0.55) 100%);
+    display: grid; place-items: center; color: var(--hub-fg);
     transition: transform 0.16s var(--jelly), background 0.15s ease;
   }
   .quick-hub-scene.open .quick-hub-btn {
-    background: radial-gradient(circle, rgba(var(--bg-rgb), 1.0) 0%, rgba(var(--bg-rgb), 0.96) 55%, rgba(var(--bg-rgb), 0.92) 100%);
+    background: radial-gradient(circle, rgba(var(--hub-bg-rgb), 1.0) 0%, rgba(var(--hub-bg-rgb), 0.96) 55%, rgba(var(--hub-bg-rgb), 0.92) 100%);
   }
   .quick-hub-btn:hover { transform: scale(1.06); }
   .quick-hub-btn:active, .quick-hub-scene.dragging .quick-hub-btn { cursor: grabbing; transform: scale(0.94); }
@@ -904,25 +999,25 @@
   .quick-hub-scene.no-anim .quick-hub-tooltip { transition: none !important; }
 
   .hub-rings-wrap { position: relative; width: 28px; height: 28px; display: grid; place-items: center; pointer-events: none; }
-  .hub-ring-outer { position: absolute; width: 26px; height: 26px; border-radius: 50%; background: rgba(var(--fg-rgb), 0.14); transition: width 0.2s var(--jelly), height 0.2s var(--jelly), background 0.15s ease; }
-  .hub-ring-mid { position: absolute; width: 18px; height: 18px; border-radius: 50%; background: rgba(var(--fg-rgb), 0.28); transition: width 0.2s var(--jelly), height 0.2s var(--jelly), background 0.15s ease; }
-  .hub-dot-inner { position: relative; width: 10px; height: 10px; border-radius: 50%; background: var(--fg); opacity: 0.90; transition: width 0.2s var(--jelly), height 0.2s var(--jelly), background 0.15s ease, opacity 0.15s ease; }
+  .hub-ring-outer { position: absolute; width: 26px; height: 26px; border-radius: 50%; background: rgba(var(--hub-fg-rgb), 0.14); transition: width 0.2s var(--jelly), height 0.2s var(--jelly), background 0.15s ease; }
+  .hub-ring-mid { position: absolute; width: 18px; height: 18px; border-radius: 50%; background: rgba(var(--hub-fg-rgb), 0.28); transition: width 0.2s var(--jelly), height 0.2s var(--jelly), background 0.15s ease; }
+  .hub-dot-inner { position: relative; width: 10px; height: 10px; border-radius: 50%; background: var(--hub-fg); opacity: 0.90; transition: width 0.2s var(--jelly), height 0.2s var(--jelly), background 0.15s ease, opacity 0.15s ease; }
   .quick-hub-btn:hover .hub-dot-inner,
-  .quick-hub-scene.open .hub-dot-inner { background: var(--accent); opacity: 1; }
-  .quick-hub-scene.open .hub-ring-outer { width: 28px; height: 28px; background: var(--accent-surf); }
-  .quick-hub-scene.open .hub-ring-mid { width: 20px; height: 20px; background: rgba(var(--accent-rgb), 0.36); }
+  .quick-hub-scene.open .hub-dot-inner { background: var(--hub-accent); opacity: 1; }
+  .quick-hub-scene.open .hub-ring-outer { width: 28px; height: 28px; background: var(--hub-accent-surf); }
+  .quick-hub-scene.open .hub-ring-mid { width: 20px; height: 20px; background: rgba(var(--hub-accent-rgb), 0.36); }
   .quick-hub-scene.open .hub-dot-inner { width: 11px; height: 11px; }
 
   .dcircle-sat {
     position: absolute; width: 44px; height: 44px; border-radius: 50%; border: 0; padding: 0;
-    background: radial-gradient(circle, rgba(var(--bg-rgb), 1.0) 0%, rgba(var(--bg-rgb), 0.94) 48%, rgba(var(--bg-rgb), 0.74) 78%, rgba(var(--bg-rgb), 0.48) 100%);
-    color: var(--fg); cursor: pointer; display: grid; place-items: center;
+    background: radial-gradient(circle, rgba(var(--hub-bg-rgb), 1.0) 0%, rgba(var(--hub-bg-rgb), 0.94) 48%, rgba(var(--hub-bg-rgb), 0.74) 78%, rgba(var(--hub-bg-rgb), 0.48) 100%);
+    color: var(--hub-fg); cursor: pointer; display: grid; place-items: center;
     pointer-events: auto;
     transition: transform 0.14s var(--jelly), color 0.14s ease;
   }
   .dcircle-sat .dcircle-glow {
     position: absolute; inset: 0; border-radius: 50%; pointer-events: none; opacity: 0;
-    background: radial-gradient(circle, rgba(var(--accent-rgb), 0.28) 0%, rgba(var(--accent-rgb), 0.16) 65%, rgba(var(--accent-rgb), 0.04) 100%);
+    background: radial-gradient(circle, rgba(var(--hub-accent-rgb), 0.28) 0%, rgba(var(--hub-accent-rgb), 0.16) 65%, rgba(var(--hub-accent-rgb), 0.04) 100%);
     transition: opacity 0.14s ease;
   }
   .dcircle-sat.selected .dcircle-glow { opacity: 1; }
@@ -931,7 +1026,7 @@
   .dcircle-sat.pulse .nf { animation: pulseSoft 1.0s infinite ease-in-out; }
   .quick-hub-tooltip {
     position: absolute; height: 28px; padding: 0 12px; border-radius: 14px;
-    background: rgb(var(--bg-rgb)); color: var(--fg);
+    background: var(--hub-bg); color: var(--hub-fg);
     font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center;
     white-space: nowrap; pointer-events: none; z-index: 16;
     opacity: 0; transform: translateX(-50%) scale(0.9);
@@ -940,7 +1035,7 @@
   .quick-hub-tooltip.visible { opacity: 1; transform: translateX(-50%) scale(1); }
   .quick-apps-picker {
     position: absolute; width: 260px; border-radius: 16px; padding: 10px 12px;
-    background: rgb(var(--bg-rgb)); box-shadow: var(--shadow-elev);
+    background: var(--hub-bg); color: var(--hub-fg); box-shadow: 0 18px 42px rgba(0,0,0,0.48);
     z-index: 30; pointer-events: auto;
   }
 
@@ -1569,6 +1664,7 @@
     play:      C(0xf040a), // 󰐊
     pause:     C(0xf03e4), // 󰏤
     search:    C(0xf0349), // 󰍉
+    nvim:      C(0xe7c5),  // 
     clip:      C(0xf014c), // 󰅌
     cal:       C(0xf00ed), // 󰃭
     timer:     C(0xf051b), // 󰔛
@@ -1681,6 +1777,11 @@
       disabled: "Disabled",
       notifications: "Notifications",
       searchPlaceholder: "Search apps or files...",
+      programs: "Programs",
+      files: "Files",
+      openWith: "Open with...",
+      systemDefault: "System Default",
+      noResults: "No results found",
       overviewTitle: "Overview & Tray",
       timerTitle: "Task Timer",
       calendarTitle: "December 2026",
@@ -1774,6 +1875,11 @@
       disabled: "Desativado",
       notifications: "Notificações",
       searchPlaceholder: "Buscar apps ou arquivos...",
+      programs: "Programas",
+      files: "Arquivos",
+      openWith: "Abrir com...",
+      systemDefault: "Padrão do Sistema",
+      noResults: "Nenhum resultado encontrado",
       overviewTitle: "Overview & Bandeja",
       timerTitle: "Timer Task",
       calendarTitle: "Dezembro 2026",
@@ -2023,12 +2129,19 @@
       { id: "e2", day: 24, title: "Backup personal files", time: "09:00", color: "#a6e3a1", done: false }
     ],
     monitors: { mirror: false, primary: "eDP-1", extPos: "right" },
+    searchQuery: "",
+    searchSelectedIdx: 0,
+    searchOpenerFile: null,
+    searchOpenerIdx: 0,
+    searchIconTilt: 20,
     searchItems: [
-      { name: "Terminal", desc: "Command Line", cat: "App", glyph: NF.term },
-      { name: "Files", desc: "File Manager", cat: "App", glyph: NF.folder },
-      { name: "Firefox", desc: "Web Browser", cat: "App", glyph: NF.web },
-      { name: "Notes.txt", desc: "Documents / Personal", cat: "File", glyph: NF.file },
-      { name: "Project Plan.md", desc: "Workspace Documents", cat: "File", glyph: NF.file }
+      { name: "Terminal", cat: "App", glyph: NF.term },
+      { name: "Files", cat: "App", glyph: NF.folder },
+      { name: "Firefox", cat: "App", glyph: NF.web },
+      { name: "Neovim", cat: "App", glyph: NF.nvim },
+      { name: "Notes.txt", cat: "File", glyph: NF.file },
+      { name: "Project Plan.md", cat: "File", glyph: NF.file },
+      { name: "hyprland.lua", cat: "File", glyph: NF.file }
     ],
     widgetOverlay: false,
     pinnedRevealed: false,
@@ -2573,16 +2686,16 @@
       how: {
         "en-US": [
           "**Overview (`Super+Tab`)**: See all workspaces side by side; use arrow keys or click a card to jump, or click a red circle button to close any window.",
-          "**Search (`Super+A`)** & **Clipboard (`Super+V`)**: Filter apps, files, or copied text/screenshots—pin favorites with the star button.",
-          "**Focus Timer (`Super+T`)** & **Calendar**: Start study/work intervals with bells and check your daily reminders. Press `Esc` anytime to close."
+          "**Search (`Super+A`)**: Borderless search bar split into **Programs** and **Files**. Use `Up`/`Down` to highlight (the icon tilts playfully), `Tab` to jump between Programs and Files, or click any File to choose **Open with...** (`Neovim`, `System Default`, `Dolphin`, shortcuts `1`–`3`).",
+          "**Clipboard (`Super+V`)**, **Timer (`Super+T`)** & **Calendar**: Pin clipboard snippets with the star, control focus intervals, and check daily events. Press `Esc` anytime to step back or close."
         ],
         "pt-BR": [
-          "**Overview (`Super+Tab`)**: Veja todos os espaços lado a lado, clique para ir até um espaço ou use o círculo vermelho para fechar janelas.",
-          "**Busca (`Super+A`)** e **Clipboard (`Super+V`)**: Encontre apps, arquivos ou textos/prints copiados e marque favoritos com a estrela.",
-          "**Timer (`Super+T`)** e **Agenda**: Controle ciclos de foco com alarmes e visualize compromissos do dia. Aperte `Esc` para fechar qualquer painel."
+          "**Overview (`Super+Tab`)**: Veja todos os espaços lado a lado, use as setas ou clique para alternar, ou feche janelas pelo círculo vermelho.",
+          "**Busca (`Super+A`)**: Campo limpo sem bordas dividido em **Programas** e **Arquivos**. Use `Cima`/`Baixo` para destacar (o ícone gira suavemente), `Tab` para alternar entre Programas e Arquivos, ou clique em um Arquivo para abrir a tela **Abrir com...** (`Neovim`, `Padrão do Sistema`, `Dolphin`, teclas `1`–`3`).",
+          "**Clipboard (`Super+V`)**, **Timer (`Super+T`)** & **Agenda**: Fixe cópias favoritas com a estrela, controle ciclos de foco e acompanhe compromissos. Aperte `Esc` para voltar ou fechar."
         ]
       },
-      keys: "Super+Tab (Overview) • Super+A (Search) • Super+V (Clipboard) • Super+T (Timer)",
+      keys: "Super+Tab (Overview) • Super+A (Search) • Tab (Programs/Files) • 1-3 (Open With) • Super+V (Clipboard) • Super+T (Timer)",
       enterScene: () => {
         exitLockClean();
         state.activeWs = "1";
@@ -2592,7 +2705,8 @@
       },
       actions: [
         { label: { "en-US": "Overview", "pt-BR": "Overview" }, cls: "", fn: () => openPanel("overview") },
-        { label: { "en-US": "Search", "pt-BR": "Busca" }, cls: "secondary", fn: () => openPanel("search") },
+        { label: { "en-US": "Search", "pt-BR": "Busca" }, cls: "secondary", fn: () => { state.searchOpenerFile = null; openPanel("search"); } },
+        { label: { "en-US": "Search: Open With...", "pt-BR": "Busca: Abrir com..." }, cls: "secondary", fn: () => { state.activePanel = "search"; state.searchOpenerFile = state.searchItems.find(x => x.cat === "File"); state.searchOpenerIdx = 0; renderBarState(); renderPanel(); } },
         { label: { "en-US": "Clipboard", "pt-BR": "Clipboard" }, cls: "secondary", fn: () => openPanel("clipboard") },
         { label: { "en-US": "Timer", "pt-BR": "Timer" }, cls: "secondary", fn: () => openPanel("timer") },
         { label: { "en-US": "Calendar", "pt-BR": "Agenda" }, cls: "secondary", fn: () => openPanel("calendar") }
@@ -2606,9 +2720,15 @@
         },
         {
           target: "#searchQ",
-          title: { "en-US": "Instant Search", "pt-BR": "Busca Rápida" },
-          text: { "en-US": "Type directly in this bar to filter apps and files instantly, then click a result to open it.", "pt-BR": "Digite nesta barra para filtrar aplicativos e arquivos na hora e clique no resultado para abrir." },
-          prepare: () => { state.activePanel = "search"; renderBarState(); renderPanel(); }
+          title: { "en-US": "Clean Borderless Search", "pt-BR": "Busca Limpa Sem Bordas" },
+          text: { "en-US": "Type to filter Programs and Files, use Up/Down arrows (watch the selected icon tilt) or press Tab to jump directly between the Programs and Files sectors.", "pt-BR": "Digite para filtrar Programas e Arquivos, use Cima/Baixo (note o giro animado do ícone) ou aperte Tab para pular entre Programas e Arquivos." },
+          prepare: () => { state.activePanel = "search"; state.searchOpenerFile = null; state.searchQuery = ""; state.searchSelectedIdx = 0; renderBarState(); renderPanel(); }
+        },
+        {
+          target: "#searchOpenerList",
+          title: { "en-US": "Open File With App Picker", "pt-BR": "Abrir Arquivo com Seletor" },
+          text: { "en-US": "Clicking any item in the Files sector switches into the Open With screen (Neovim, System Default, or Dolphin, also via keys 1-3; Esc returns).", "pt-BR": "Ao clicar em qualquer item em Arquivos, a busca entra na tela Abrir com... (Neovim, Padrão do Sistema ou Dolphin, também pelas teclas 1-3; Esc retorna)." },
+          prepare: () => { state.activePanel = "search"; state.searchOpenerFile = state.searchItems.find(x => x.cat === "File"); state.searchOpenerIdx = 0; renderBarState(); renderPanel(); }
         },
         {
           target: "#clipTabsBar",
@@ -2806,7 +2926,7 @@
     dc.style.opacity = state.clockModel === "off" ? "0" : "1";
     dct.style.fontSize = state.clockSizePx + "px";
     dct.classList.toggle("glass-mode", state.clockModel === "glass");
-    dct.style.color = state.clockModel === "glass" ? "transparent" : "var(--fg)";
+    dct.style.color = state.clockModel === "glass" ? "transparent" : "#f3f5fc";
   }
 
   // ------------------------------------------------------------------
@@ -3041,6 +3161,12 @@
       state.activePanel = null;
     } else {
       state.activePanel = name;
+      if (name === "search") {
+        state.searchQuery = "";
+        state.searchSelectedIdx = 0;
+        state.searchOpenerFile = null;
+        state.searchOpenerIdx = 0;
+      }
       if (sub) state.ccSubmenu = sub;
     }
     renderBarState();
@@ -3176,54 +3302,54 @@
     const isPt = lang === "pt-BR";
     if (state.radialMenuMode === "screenshot") {
       return [
-        { kind: "screenshot", id: "shot_full", icon: NF.mon, label: isPt ? "Tela Cheia" : "Full Screen", activeColor: "var(--accent)" },
-        { kind: "screenshot", id: "shot_area", icon: NF.capture, label: isPt ? "Área" : "Area", activeColor: "var(--accent)" },
-        { kind: "screenshot", id: "shot_window", icon: NF.overview, label: isPt ? "Janela" : "Window", activeColor: "var(--accent)" },
-        { kind: "screenshot", id: "shot_delay", icon: NF.timer, label: (isPt ? "Atraso: " : "Delay: ") + state.hubDelaySec + "s", activeColor: "var(--accent)", isToggle: true, isOn: state.hubDelaySec > 0 },
-        { kind: "screenshot", id: "shot_more", icon: NF.menu, label: isPt ? "Mais" : "More", activeColor: "var(--accent)" }
+        { kind: "screenshot", id: "shot_full", icon: NF.mon, label: isPt ? "Tela Cheia" : "Full Screen", activeColor: "var(--hub-accent)" },
+        { kind: "screenshot", id: "shot_area", icon: NF.capture, label: isPt ? "Área" : "Area", activeColor: "var(--hub-accent)" },
+        { kind: "screenshot", id: "shot_window", icon: NF.overview, label: isPt ? "Janela" : "Window", activeColor: "var(--hub-accent)" },
+        { kind: "screenshot", id: "shot_delay", icon: NF.timer, label: (isPt ? "Atraso: " : "Delay: ") + state.hubDelaySec + "s", activeColor: "var(--hub-accent)", isToggle: true, isOn: state.hubDelaySec > 0 },
+        { kind: "screenshot", id: "shot_more", icon: NF.menu, label: isPt ? "Mais" : "More", activeColor: "var(--hub-accent)" }
       ];
     }
     if (state.radialMenuMode === "record") {
       if (state.recording) {
         return [
-          { kind: "record", id: "rec_stop", icon: NF.rec, label: isPt ? "Parar Gravação" : "Stop Record", activeColor: "var(--power-off)", isAlert: true },
-          { kind: "record", id: "rec_pause", icon: state.recordingPaused ? NF.play : NF.pause, label: state.recordingPaused ? (isPt ? "Retomar" : "Resume") : (isPt ? "Pausar" : "Pause"), activeColor: "var(--accent)" },
-          { kind: "record", id: "rec_more", icon: NF.menu, label: isPt ? "Mais" : "More", activeColor: "var(--accent)" }
+          { kind: "record", id: "rec_stop", icon: NF.rec, label: isPt ? "Parar Gravação" : "Stop Record", activeColor: "var(--hub-power)", isAlert: true },
+          { kind: "record", id: "rec_pause", icon: state.recordingPaused ? NF.play : NF.pause, label: state.recordingPaused ? (isPt ? "Retomar" : "Resume") : (isPt ? "Pausar" : "Pause"), activeColor: "var(--hub-accent)" },
+          { kind: "record", id: "rec_more", icon: NF.menu, label: isPt ? "Mais" : "More", activeColor: "var(--hub-accent)" }
         ];
       }
       return [
-        { kind: "record", id: "rec_full", icon: NF.rec, label: isPt ? "Gravar Tela" : "Record Screen", activeColor: "var(--accent)" },
-        { kind: "record", id: "rec_area", icon: NF.capture, label: isPt ? "Gravar Área" : "Record Area", activeColor: "var(--accent)" },
-        { kind: "record", id: "rec_window", icon: NF.overview, label: isPt ? "Gravar Janela" : "Record Window", activeColor: "var(--accent)" },
-        { kind: "record", id: "rec_audio", icon: NF.mic, label: state.hubRecAudio ? (isPt ? "Áudio ON" : "Audio ON") : (isPt ? "Áudio OFF" : "Audio OFF"), activeColor: "var(--accent)", isToggle: true, isOn: state.hubRecAudio },
-        { kind: "record", id: "rec_more", icon: NF.menu, label: isPt ? "Mais" : "More", activeColor: "var(--accent)" }
+        { kind: "record", id: "rec_full", icon: NF.rec, label: isPt ? "Gravar Tela" : "Record Screen", activeColor: "var(--hub-accent)" },
+        { kind: "record", id: "rec_area", icon: NF.capture, label: isPt ? "Gravar Área" : "Record Area", activeColor: "var(--hub-accent)" },
+        { kind: "record", id: "rec_window", icon: NF.overview, label: isPt ? "Gravar Janela" : "Record Window", activeColor: "var(--hub-accent)" },
+        { kind: "record", id: "rec_audio", icon: NF.mic, label: state.hubRecAudio ? (isPt ? "Áudio ON" : "Audio ON") : (isPt ? "Áudio OFF" : "Audio OFF"), activeColor: "var(--hub-accent)", isToggle: true, isOn: state.hubRecAudio },
+        { kind: "record", id: "rec_more", icon: NF.menu, label: isPt ? "Mais" : "More", activeColor: "var(--hub-accent)" }
       ];
     }
     if (state.radialMenuMode === "power") {
       return [
-        { kind: "power", id: "shutdown", icon: NF.off, label: isPt ? "Desligar" : "Shutdown", activeColor: "var(--power-off)" },
-        { kind: "power", id: "reboot", icon: NF.reb, label: isPt ? "Reiniciar" : "Reboot", activeColor: "var(--reboot)" },
-        { kind: "power", id: "lock", icon: NF.lock, label: isPt ? "Bloquear" : "Lock", activeColor: "var(--lock)" },
-        { kind: "power", id: "suspend", icon: NF.moon, label: isPt ? "Suspender" : "Suspend", activeColor: "var(--accent)" },
-        { kind: "power", id: "logout", icon: NF.out, label: isPt ? "Sair" : "Logout", activeColor: "var(--logout)" }
+        { kind: "power", id: "shutdown", icon: NF.off, label: isPt ? "Desligar" : "Shutdown", activeColor: "var(--hub-power)" },
+        { kind: "power", id: "reboot", icon: NF.reb, label: isPt ? "Reiniciar" : "Reboot", activeColor: "var(--hub-reboot)" },
+        { kind: "power", id: "lock", icon: NF.lock, label: isPt ? "Bloquear" : "Lock", activeColor: "var(--hub-lock)" },
+        { kind: "power", id: "suspend", icon: NF.moon, label: isPt ? "Suspender" : "Suspend", activeColor: "var(--hub-accent)" },
+        { kind: "power", id: "logout", icon: NF.out, label: isPt ? "Sair" : "Logout", activeColor: "var(--hub-logout)" }
       ];
     }
     if (state.radialMenuMode === "apps") {
       const items = state.quickApps.slice(0, 6).map((a, i) => ({
-        kind: "app", appIdx: i, id: a.id, icon: a.icon, label: a.name, activeColor: "var(--accent)"
+        kind: "app", appIdx: i, id: a.id, icon: a.icon, label: a.name, activeColor: "var(--hub-accent)"
       }));
       if (items.length < 6) {
-        items.push({ kind: "addApp", id: "addApp", icon: NF.plus, label: isPt ? "Adicionar" : "Add App", activeColor: "var(--accent)" });
+        items.push({ kind: "addApp", id: "addApp", icon: NF.plus, label: isPt ? "Adicionar" : "Add App", activeColor: "var(--hub-accent)" });
       }
       return items;
     }
     return [
-      { kind: "main", id: "screenshot", icon: NF.capture, label: isPt ? "Captura" : "Screenshot", activeColor: "var(--accent)" },
-      { kind: "main", id: "record", icon: NF.rec, label: isPt ? "Gravar Tela" : "Record", activeColor: "var(--power-off)" },
-      { kind: "main", id: "gamemode", icon: NF.game, label: tr("gameMode"), activeColor: "var(--accent)", isToggle: true, isOn: state.gameMode },
-      { kind: "main", id: "power", icon: NF.off, label: isPt ? "Energia" : "Power Menu", activeColor: "var(--power-off)" },
-      { kind: "main", id: "apps", icon: NF.apps, label: isPt ? "Acesso Rápido" : "Quick Apps", activeColor: "var(--accent)" },
-      { kind: "main", id: "lock", icon: NF.lock, label: isPt ? "Bloquear" : "Lock Screen", activeColor: "var(--lock)" }
+      { kind: "main", id: "screenshot", icon: NF.capture, label: isPt ? "Captura" : "Screenshot", activeColor: "var(--hub-accent)" },
+      { kind: "main", id: "record", icon: NF.rec, label: isPt ? "Gravar Tela" : "Record", activeColor: "var(--hub-power)" },
+      { kind: "main", id: "gamemode", icon: NF.game, label: tr("gameMode"), activeColor: "var(--hub-accent)", isToggle: true, isOn: state.gameMode },
+      { kind: "main", id: "power", icon: NF.off, label: isPt ? "Energia" : "Power Menu", activeColor: "var(--hub-power)" },
+      { kind: "main", id: "apps", icon: NF.apps, label: isPt ? "Acesso Rápido" : "Quick Apps", activeColor: "var(--hub-accent)" },
+      { kind: "main", id: "lock", icon: NF.lock, label: isPt ? "Bloquear" : "Lock Screen", activeColor: "var(--hub-lock)" }
     ];
   }
 
@@ -3323,16 +3449,16 @@
     wrap.classList.toggle("dragging", state.hubDragging);
 
     btn.innerHTML = isSub
-      ? nf(NF.caretL, 18, `color:${state.hubHoveredIdx===-2?"var(--accent)":"var(--muted)"}`)
+      ? nf(NF.caretL, 18, `color:${state.hubHoveredIdx===-2?"var(--hub-accent)":"var(--hub-muted)"}`)
       : `<div class="hub-rings-wrap"><span class="hub-ring-outer"></span><span class="hub-ring-mid"></span><span class="hub-dot-inner"></span></div>`;
 
     const items = getHubItems();
     layer.innerHTML = items.map((it, i) => {
       const isAct = (it.isToggle && it.isOn) || (it.kind === "main" && it.id === "record" && state.recording) || Boolean(it.isAlert);
       const isSel = state.hubSelectedIdx === i, isHi = isSel || state.hubHoveredIdx === i;
-      let col = "var(--fg)";
-      if ((it.kind === "main" && it.id === "record" && state.recording) || it.isAlert) col = "var(--power-off)";
-      else if (it.kind === "power") col = isHi ? it.activeColor : "var(--fg)";
+      let col = "var(--hub-fg)";
+      if ((it.kind === "main" && it.id === "record" && state.recording) || it.isAlert) col = "var(--hub-power)";
+      else if (it.kind === "power") col = isHi ? it.activeColor : "var(--hub-fg)";
       else if (isAct || isHi) col = it.activeColor;
       const op = it.isToggle ? (it.isOn ? 1 : (isHi ? 0.85 : 0.40)) : 1;
       const pulse = (it.kind === "main" && it.id === "record" && state.recording) ? "pulse" : "";
@@ -3354,8 +3480,8 @@
 
     if (state.hubAppPickerOpen) {
       const added = new Set(state.quickApps.map(a => a.id));
-      picker.innerHTML = `<div style="font-size:11px;font-weight:700;margin-bottom:8px;">Add Quick App (${state.quickApps.length}/6)</div>`
-        + QUICK_PICKER_CATALOG.map(a => `<div class="card-mini cc-box" style="min-height:36px;padding:6px 10px;margin-bottom:5px;opacity:${added.has(a.id)?0.45:1};" data-qpick="${a.id}">${nf(a.icon, 14, "color:var(--accent)")}<span style="flex:1;font-size:11px;font-weight:700;">${a.name}</span><span style="font-size:10px;color:var(--accent);">${added.has(a.id)?"Added":"+"}</span></div>`).join("");
+      picker.innerHTML = `<div style="font-size:11px;font-weight:700;color:var(--hub-fg);margin-bottom:8px;">Add Quick App (${state.quickApps.length}/6)</div>`
+        + QUICK_PICKER_CATALOG.map(a => `<div class="card-mini" style="min-height:36px;padding:6px 10px;margin-bottom:5px;display:flex;align-items:center;gap:10px;border-radius:10px;background:rgba(243,245,252,0.06);cursor:pointer;opacity:${added.has(a.id)?0.45:1};" data-qpick="${a.id}">${nf(a.icon, 14, "color:var(--hub-accent)")}<span style="flex:1;font-size:11px;font-weight:700;color:var(--hub-fg);">${a.name}</span><span style="font-size:10px;color:var(--hub-accent);">${added.has(a.id)?"Added":"+"}</span></div>`).join("");
       picker.querySelectorAll("[data-qpick]").forEach(row => row.onclick = () => {
         const app = QUICK_PICKER_CATALOG.find(x => x.id === row.dataset.qpick);
         if (app && !added.has(app.id) && state.quickApps.length < 6) {
@@ -3473,6 +3599,7 @@
     wrap.classList.toggle("has-panel", hasPanel);
     pill.classList.toggle("expanded", hasPanel);
     pill.classList.toggle("wp-mode", state.activePanel === "wallpaper");
+    pill.classList.toggle("search-mode", state.activePanel === "search");
 
     const panelWidths = {
       control: "360px", notifications: "360px", media: "410px",
@@ -4462,31 +4589,201 @@
     container.querySelector("#mPlayBtn").onclick = () => { state.playing = !state.playing; renderMediaPanel(container, embedded); };
   }
 
+  const SEARCH_TILT_POOL = [-60, -40, -20, 20, 40, 60];
+  function rollSearchIconTilt() {
+    const next = SEARCH_TILT_POOL.filter(a => a !== state.searchIconTilt);
+    state.searchIconTilt = next[Math.floor(Math.random() * next.length)] || 20;
+  }
+
   function renderSearchPanel(body) {
+    const q = (state.searchQuery || "").trim().toLowerCase();
+    const apps = state.searchItems.filter(x => x.cat === "App" && (!q || x.name.toLowerCase().includes(q)));
+    const files = state.searchItems.filter(x => x.cat === "File" && (!q || x.name.toLowerCase().includes(q)));
+    const combined = [...apps, ...files];
+    if (state.searchSelectedIdx >= combined.length) state.searchSelectedIdx = Math.max(0, combined.length - 1);
+
+    const openers = [
+      { id: "nvim", label: "Neovim", icon: NF.nvim },
+      { id: "system", label: tr("systemDefault"), icon: NF.gear },
+      { id: "dolphin", label: "Dolphin", icon: NF.folder }
+    ];
+
     body.innerHTML = `
-      <div style="display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:12px;border:1px solid var(--glass-rim);background:var(--input-bg);margin-bottom:8px;">
-        ${nf(NF.search, 14, "color:var(--accent)")}
-        <input id="searchQ" type="text" placeholder="${tr("searchPlaceholder")}" style="flex:1;background:transparent;border:0;outline:none;font-size:12px;">
+      <div class="search-header-row">
+        ${nf(NF.search, 14, `color:${q ? "var(--accent)" : "var(--muted)"}`)}
+        <input id="searchQ" class="search-header-input" type="text" value="${(state.searchQuery || "").replace(/"/g, "&quot;")}" placeholder="${tr("searchPlaceholder")}">
       </div>
-      <div id="searchResults" style="display:flex;flex-direction:column;gap:6px;"></div>
+      <div class="search-divider"></div>
+      <div id="searchBodyWrap"></div>
     `;
-    const inp = $("searchQ");
-    const draw = () => {
-      const q = inp.value.trim().toLowerCase();
-      const items = state.searchItems.filter(x => !q || x.name.toLowerCase().includes(q) || x.desc.toLowerCase().includes(q));
-      $("searchResults").innerHTML = items.map(x => `
-        <div class="card-mini cc-box" style="min-height:48px;">
-          <div class="squircle-36" style="color:var(--accent)">${nf(x.glyph, 16)}</div>
-          <div style="flex:1;min-width:0;">
-            <div style="font-size:12px;font-weight:700;">${x.name}</div>
-            <div style="font-size:10px;color:var(--muted);">${x.desc}</div>
+
+    const drawResults = () => {
+      const wrap = $("searchBodyWrap");
+      if (!wrap) return;
+      if (state.searchOpenerFile) {
+        wrap.innerHTML = `
+          <div id="searchOpenerList" style="display:flex;flex-direction:column;gap:4px;">
+            <div style="height:28px;display:flex;align-items:center;gap:8px;">
+              <button id="searchOpenerBack" class="search-back-btn" title="Back">${nf(NF.caretL, 15)}</button>
+              <span style="font-size:12px;font-weight:700;color:var(--accent);">${tr("openWith")}</span>
+            </div>
+            ${openers.map((op, idx) => {
+              const sel = state.searchOpenerIdx === idx;
+              return `
+                <button class="search-opener-row ${sel?"selected":""}" data-opidx="${idx}" style="--tilt:${state.searchIconTilt}deg;">
+                  <span class="search-row-icon" style="color:${sel?"var(--accent)":"var(--fg)"}">${nf(op.icon, 16)}</span>
+                  <span class="search-row-name">${op.label}</span>
+                </button>
+              `;
+            }).join("")}
           </div>
-          <span style="font-size:10px;color:var(--accent)">${x.cat==="File"?"Neovim":"Launch"}</span>
+        `;
+        $("searchOpenerBack").onclick = () => { state.searchOpenerFile = null; drawResults(); $("searchQ")?.focus(); };
+        wrap.querySelectorAll("[data-opidx]").forEach(btn => {
+          const i = Number(btn.dataset.opidx);
+          btn.onmouseenter = () => {
+            if (state.searchOpenerIdx !== i) { state.searchOpenerIdx = i; rollSearchIconTilt(); drawResults(); }
+          };
+          btn.onclick = () => {
+            const fName = state.searchOpenerFile.name;
+            state.searchOpenerFile = null;
+            state.activePanel = null;
+            renderBarState();
+            showOsd("theme", `${fName} • ${openers[i].label}`);
+          };
+        });
+        return;
+      }
+
+      if (combined.length === 0) {
+        wrap.innerHTML = `<div style="height:48px;display:flex;align-items:center;justify-content:center;gap:8px;color:var(--muted);font-size:13px;">${nf(NF.search, 15)} <span>${tr("noResults")}</span></div>`;
+        return;
+      }
+
+      let gIdx = 0;
+      const appsHtml = apps.length ? `
+        <div id="searchSectorApps">
+          <div class="search-sector-title">${tr("programs")}</div>
+          <div style="display:flex;flex-direction:column;gap:2px;">
+            ${apps.map(it => {
+              const i = gIdx++;
+              const sel = state.searchSelectedIdx === i;
+              return `
+                <button class="search-row ${sel?"selected":""}" data-sidx="${i}" style="--tilt:${state.searchIconTilt}deg;">
+                  <span class="search-row-icon" style="color:${sel?"var(--accent)":"var(--fg)"}">${nf(it.glyph, 16)}</span>
+                  <span class="search-row-name">${it.name}</span>
+                </button>
+              `;
+            }).join("")}
+          </div>
         </div>
-      `).join("");
+      ` : "";
+
+      const filesHtml = files.length ? `
+        <div id="searchSectorFiles" style="${apps.length ? "margin-top:6px;" : ""}">
+          <div class="search-sector-title">${tr("files")}</div>
+          <div style="display:flex;flex-direction:column;gap:2px;">
+            ${files.map(it => {
+              const i = gIdx++;
+              const sel = state.searchSelectedIdx === i;
+              return `
+                <button class="search-row ${sel?"selected":""}" data-sidx="${i}" style="--tilt:${state.searchIconTilt}deg;">
+                  <span class="search-row-icon" style="color:${sel?"var(--accent)":"var(--muted)"}">${nf(it.glyph, 16)}</span>
+                  <span class="search-row-name">${it.name}</span>
+                </button>
+              `;
+            }).join("")}
+          </div>
+        </div>
+      ` : "";
+
+      wrap.innerHTML = `<div id="searchResultsWrap">${appsHtml}${filesHtml}</div>`;
+      wrap.querySelectorAll("[data-sidx]").forEach(btn => {
+        const i = Number(btn.dataset.sidx);
+        btn.onmouseenter = () => {
+          if (state.searchSelectedIdx !== i) { state.searchSelectedIdx = i; rollSearchIconTilt(); drawResults(); }
+        };
+        btn.onclick = () => {
+          const item = combined[i];
+          if (!item) return;
+          if (item.cat === "App") {
+            state.activePanel = null;
+            renderBarState();
+            showOsd("theme", item.name);
+          } else {
+            state.searchOpenerFile = item;
+            state.searchOpenerIdx = 0;
+            drawResults();
+          }
+        };
+      });
     };
-    inp.oninput = draw;
-    draw();
+
+    const inp = $("searchQ");
+    inp.oninput = () => {
+      state.searchQuery = inp.value;
+      state.searchSelectedIdx = 0;
+      state.searchOpenerFile = null;
+      const curPos = inp.selectionStart;
+      renderSearchPanel(body);
+      const nextInp = $("searchQ");
+      if (nextInp) { nextInp.focus(); nextInp.setSelectionRange(curPos, curPos); }
+    };
+    inp.onkeydown = e => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        if (state.searchOpenerFile) { state.searchOpenerFile = null; drawResults(); }
+        else { state.activePanel = null; renderBarState(); }
+        return;
+      }
+      if (state.searchOpenerFile) {
+        if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+          e.preventDefault();
+          state.searchOpenerIdx = (state.searchOpenerIdx + (e.key === "ArrowDown" ? 1 : -1) + openers.length) % openers.length;
+          rollSearchIconTilt();
+          drawResults();
+        } else if (e.key === "Enter" || e.key === "1" || e.key === "2" || e.key === "3") {
+          e.preventDefault();
+          const pickIdx = (e.key >= "1" && e.key <= "3") ? (Number(e.key) - 1) : state.searchOpenerIdx;
+          const fName = state.searchOpenerFile.name;
+          state.searchOpenerFile = null;
+          state.activePanel = null;
+          renderBarState();
+          showOsd("theme", `${fName} • ${openers[pickIdx].label}`);
+        }
+        return;
+      }
+      if (e.key === "ArrowDown" && combined.length) {
+        e.preventDefault();
+        state.searchSelectedIdx = (state.searchSelectedIdx + 1) % combined.length;
+        rollSearchIconTilt();
+        drawResults();
+      } else if (e.key === "ArrowUp" && combined.length) {
+        e.preventDefault();
+        state.searchSelectedIdx = (state.searchSelectedIdx - 1 + combined.length) % combined.length;
+        rollSearchIconTilt();
+        drawResults();
+      } else if (e.key === "Tab" && apps.length && files.length) {
+        e.preventDefault();
+        state.searchSelectedIdx = (state.searchSelectedIdx < apps.length) ? apps.length : 0;
+        rollSearchIconTilt();
+        drawResults();
+      } else if (e.key === "Enter" && combined[state.searchSelectedIdx]) {
+        e.preventDefault();
+        const item = combined[state.searchSelectedIdx];
+        if (item.cat === "App") {
+          state.activePanel = null;
+          renderBarState();
+          showOsd("theme", item.name);
+        } else {
+          state.searchOpenerFile = item;
+          state.searchOpenerIdx = 0;
+          drawResults();
+        }
+      }
+    };
+    drawResults();
   }
 
   function renderClipboardPanel(body) {
@@ -6074,7 +6371,10 @@
         return;
       }
       if (state.activePanel) {
-        if (state.activePanel === "control" && state.ccSubmenu !== "main") {
+        if (state.activePanel === "search" && state.searchOpenerFile) {
+          state.searchOpenerFile = null;
+          renderPanel();
+        } else if (state.activePanel === "control" && state.ccSubmenu !== "main") {
           state.ccSubmenu = "main";
           renderPanel();
         } else {
