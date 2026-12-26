@@ -16,6 +16,11 @@ Item {
     signal appChosen(var appItem)
     signal closeRequested()
 
+    readonly property color hubBaseColor: "#141620"
+    readonly property color hubFgColor: "#f3f5fc"
+    readonly property color hubMutedColor: "#a6adc8"
+    readonly property color hubAccentColor: "#89b4fa"
+
     readonly property int maxVisibleRows: 6
     readonly property int rowHeight: 34
     readonly property real listHeight: appsList.length > 0
@@ -88,7 +93,7 @@ Item {
 
     SmoothRect {
         anchors.fill: parent
-        color: Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, 1.0)
+        color: root.hubBaseColor
         radius: 18
 
         Behavior on color { ColorAnimation { duration: 180 } }
@@ -123,7 +128,7 @@ Item {
                     font.pixelSize: 15
                     renderType: Text.CurveRendering
                     antialiasing: true
-                    color: searchInput.activeFocus ? Theme.accent : Theme.muted
+                    color: searchInput.activeFocus ? root.hubAccentColor : root.hubMutedColor
                     Layout.alignment: Qt.AlignVCenter
                     Behavior on color { ColorAnimation { duration: 150 } }
                 }
@@ -139,7 +144,7 @@ Item {
                         text: I18n.t("quickAppsSearchPlaceholder")
                         font.family: "JetBrainsMono Nerd Font"
                         font.pixelSize: 12
-                        color: Theme.muted
+                        color: root.hubMutedColor
                         visible: searchInput.text.length === 0
                     }
 
@@ -149,9 +154,9 @@ Item {
                         verticalAlignment: Text.AlignVCenter
                         font.family: "JetBrainsMono Nerd Font"
                         font.pixelSize: 12
-                        color: Theme.fg
-                        selectionColor: Theme.accentGlow
-                        selectedTextColor: Theme.fg
+                        color: root.hubFgColor
+                        selectionColor: Qt.rgba(root.hubAccentColor.r, root.hubAccentColor.g, root.hubAccentColor.b, 0.30)
+                        selectedTextColor: root.hubFgColor
                         clip: true
 
                         onTextChanged: searchDebounce.restart()
@@ -185,7 +190,7 @@ Item {
         Rectangle {
             width: parent.width
             height: 1
-            color: Theme.surfaceBorder
+            color: Qt.rgba(root.hubFgColor.r, root.hubFgColor.g, root.hubFgColor.b, 0.14)
         }
 
         // Estado vazio
@@ -199,7 +204,7 @@ Item {
                 text: I18n.t("noResults")
                 font.family: "JetBrainsMono Nerd Font"
                 font.pixelSize: 12
-                color: Theme.muted
+                color: root.hubMutedColor
             }
         }
 
@@ -228,7 +233,7 @@ Item {
                 width: appListView.width
                 height: root.rowHeight
                 radius: 9
-                color: isCurrent ? Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.12) : "transparent"
+                color: isCurrent ? Qt.rgba(root.hubFgColor.r, root.hubFgColor.g, root.hubFgColor.b, 0.12) : "transparent"
                 opacity: isAdded ? 0.50 : 1.0
 
                 Behavior on color { ColorAnimation { duration: 120 } }
@@ -267,7 +272,7 @@ Item {
                             font.pixelSize: 15
                             renderType: Text.CurveRendering
                             antialiasing: true
-                            color: appRow.isCurrent ? Theme.accent : Theme.fg
+                            color: appRow.isCurrent ? root.hubAccentColor : root.hubFgColor
                         }
                     }
 
@@ -276,7 +281,7 @@ Item {
                         font.family: "JetBrainsMono Nerd Font"
                         font.pixelSize: 12
                         font.bold: appRow.isCurrent
-                        color: Theme.fg
+                        color: root.hubFgColor
                         elide: Text.ElideRight
                         Layout.fillWidth: true
                         Layout.alignment: Qt.AlignVCenter
@@ -289,7 +294,7 @@ Item {
                         font.pixelSize: 13
                         renderType: Text.CurveRendering
                         antialiasing: true
-                        color: Theme.accent
+                        color: root.hubAccentColor
                         Layout.alignment: Qt.AlignVCenter
                     }
                 }

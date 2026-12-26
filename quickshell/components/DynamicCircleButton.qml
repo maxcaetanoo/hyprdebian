@@ -9,7 +9,9 @@ Item {
     property real circleSize: 44
     property string iconText: ""
     property int iconSize: 17
-    property color iconColor: Theme.fg
+    property color baseColor: "#141620"
+    property color selectionAccentColor: "#89b4fa"
+    property color iconColor: "#f3f5fc"
     property real iconOpacity: 1.0
     property bool isPulseActive: false
     property bool isSelected: false
@@ -26,7 +28,7 @@ Item {
 
     readonly property alias mouseArea: circleMouse
     readonly property real radius: circleSize / 2
-    readonly property color solidBaseColor: Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, 1.0)
+    readonly property color solidBaseColor: Qt.rgba(baseColor.r, baseColor.g, baseColor.b, 1.0)
 
     signal clicked(var mouse)
     signal wheeled(real angleDeltaY)
@@ -129,15 +131,15 @@ Item {
 
                     GradientStop {
                         position: 0.00
-                        color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.28)
+                        color: Qt.rgba(root.selectionAccentColor.r, root.selectionAccentColor.g, root.selectionAccentColor.b, 0.28)
                     }
                     GradientStop {
                         position: 0.65
-                        color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.16)
+                        color: Qt.rgba(root.selectionAccentColor.r, root.selectionAccentColor.g, root.selectionAccentColor.b, 0.16)
                     }
                     GradientStop {
                         position: 1.00
-                        color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.04)
+                        color: Qt.rgba(root.selectionAccentColor.r, root.selectionAccentColor.g, root.selectionAccentColor.b, 0.04)
                     }
                 }
 

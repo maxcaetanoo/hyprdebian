@@ -12,6 +12,11 @@ Scope {
 
     readonly property string hubCachePath: Theme.cacheDir + "/gamebar_hub.json"
     readonly property string quickAppsCachePath: Theme.cacheDir + "/gamebar_quick_apps.json"
+    readonly property color hubBaseColor: "#141620"
+    readonly property color hubFgColor: "#f3f5fc"
+    readonly property color hubMutedColor: "#a6adc8"
+    readonly property color hubAccentColor: "#89b4fa"
+
     readonly property int maxQuickApps: 6
     readonly property real hubSize: 44
     readonly property real optionSize: 44
@@ -67,19 +72,19 @@ Scope {
     readonly property var activeRingItems: {
         if (gameBarScope.radialMenuMode === "screenshot") {
             return [
-                { kind: "screenshot", id: "shot_full", icon: "󰹑", label: I18n.t("captureFullScreen"), activeColor: Theme.accent },
-                { kind: "screenshot", id: "shot_area", icon: "󰩭", label: I18n.t("captureArea"), activeColor: Theme.accent },
-                { kind: "screenshot", id: "shot_window", icon: "󰖲", label: I18n.t("captureWindow"), activeColor: Theme.accent },
+                { kind: "screenshot", id: "shot_full", icon: "󰹑", label: I18n.t("captureFullScreen"), activeColor: gameBarScope.hubAccentColor },
+                { kind: "screenshot", id: "shot_area", icon: "󰩭", label: I18n.t("captureArea"), activeColor: gameBarScope.hubAccentColor },
+                { kind: "screenshot", id: "shot_window", icon: "󰖲", label: I18n.t("captureWindow"), activeColor: gameBarScope.hubAccentColor },
                 {
                     kind: "screenshot",
                     id: "shot_delay",
                     icon: "󰔛",
                     label: I18n.t("captureDelay") + ": " + gameBarScope.screenshotDelaySec + "s",
-                    activeColor: Theme.accent,
+                    activeColor: gameBarScope.hubAccentColor,
                     isToggle: true,
                     isOn: gameBarScope.screenshotDelaySec > 0
                 },
-                { kind: "screenshot", id: "shot_more", icon: "󰍜", label: I18n.t("moreOptions"), activeColor: Theme.accent }
+                { kind: "screenshot", id: "shot_more", icon: "󰍜", label: I18n.t("moreOptions"), activeColor: gameBarScope.hubAccentColor }
             ];
         }
         if (gameBarScope.radialMenuMode === "record") {
@@ -91,25 +96,25 @@ Scope {
                         id: "rec_pause_toggle",
                         icon: gameBarScope.isRecordPaused ? "󰐊" : "󰏤",
                         label: gameBarScope.isRecordPaused ? I18n.t("resume") : I18n.t("pause"),
-                        activeColor: Theme.accent
+                        activeColor: gameBarScope.hubAccentColor
                     },
-                    { kind: "record", id: "rec_more", icon: "󰍜", label: I18n.t("moreOptions"), activeColor: Theme.accent }
+                    { kind: "record", id: "rec_more", icon: "󰍜", label: I18n.t("moreOptions"), activeColor: gameBarScope.hubAccentColor }
                 ];
             }
             return [
-                { kind: "record", id: "rec_full", icon: "", label: I18n.t("recordingFullScreen"), activeColor: Theme.accent },
-                { kind: "record", id: "rec_area", icon: "󰩭", label: I18n.t("captureArea"), activeColor: Theme.accent },
-                { kind: "record", id: "rec_window", icon: "󰖲", label: I18n.t("recordingWindow"), activeColor: Theme.accent },
+                { kind: "record", id: "rec_full", icon: "", label: I18n.t("recordingFullScreen"), activeColor: gameBarScope.hubAccentColor },
+                { kind: "record", id: "rec_area", icon: "󰩭", label: I18n.t("captureArea"), activeColor: gameBarScope.hubAccentColor },
+                { kind: "record", id: "rec_window", icon: "󰖲", label: I18n.t("recordingWindow"), activeColor: gameBarScope.hubAccentColor },
                 {
                     kind: "record",
                     id: "rec_audio",
                     icon: "󰍬",
                     label: gameBarScope.isRecordAudioEnabled ? I18n.t("recordingAudioOn") : I18n.t("recordingAudioOff"),
-                    activeColor: Theme.accent,
+                    activeColor: gameBarScope.hubAccentColor,
                     isToggle: true,
                     isOn: gameBarScope.isRecordAudioEnabled
                 },
-                { kind: "record", id: "rec_more", icon: "󰍜", label: I18n.t("moreOptions"), activeColor: Theme.accent }
+                { kind: "record", id: "rec_more", icon: "󰍜", label: I18n.t("moreOptions"), activeColor: gameBarScope.hubAccentColor }
             ];
         }
         if (gameBarScope.radialMenuMode === "power") {
@@ -117,7 +122,7 @@ Scope {
                 { kind: "power", id: "shutdown", icon: "", label: I18n.t("shutdown"), activeColor: Theme.powerOff },
                 { kind: "power", id: "reboot", icon: "", label: I18n.t("reboot"), activeColor: Theme.reboot },
                 { kind: "power", id: "lock", icon: "", label: I18n.t("lockScreenAction"), activeColor: Theme.lock },
-                { kind: "power", id: "suspend", icon: "󰤄", label: I18n.t("suspend"), activeColor: Theme.accent },
+                { kind: "power", id: "suspend", icon: "󰤄", label: I18n.t("suspend"), activeColor: gameBarScope.hubAccentColor },
                 { kind: "power", id: "logout", icon: "", label: I18n.t("logout"), activeColor: Theme.logout }
             ];
         }
@@ -145,25 +150,25 @@ Scope {
                     id: "addApp",
                     icon: "󰐕",
                     label: I18n.t("quickAppsAdd"),
-                    activeColor: Theme.accent
+                    activeColor: gameBarScope.hubAccentColor
                 });
             }
             return items;
         }
         return [
-            { kind: "main", id: "screenshot", icon: "", label: I18n.t("screenshot"), activeColor: Theme.accent },
+            { kind: "main", id: "screenshot", icon: "", label: I18n.t("screenshot"), activeColor: gameBarScope.hubAccentColor },
             { kind: "main", id: "record", icon: gameBarScope.isRecordActive ? "" : "", label: I18n.t("screenRecord"), activeColor: Theme.powerOff },
             {
                 kind: "main",
                 id: "gamemode",
                 icon: "󰊗",
                 label: I18n.t("gameMode"),
-                activeColor: Theme.accent,
+                activeColor: gameBarScope.hubAccentColor,
                 isToggle: true,
                 isOn: WidgetManager.gameModeEnabled
             },
             { kind: "main", id: "power", icon: "", label: I18n.t("powerMenu"), activeColor: Theme.powerOff },
-            { kind: "main", id: "apps", icon: "󰀻", label: I18n.t("quickApps"), activeColor: Theme.accent },
+            { kind: "main", id: "apps", icon: "󰀻", label: I18n.t("quickApps"), activeColor: gameBarScope.hubAccentColor },
             { kind: "main", id: "lock", icon: "", label: I18n.t("lockScreenAction"), activeColor: Theme.lock }
         ];
     }
@@ -1420,6 +1425,8 @@ Scope {
                                         readonly property bool isHighlighted: optionBtn.isHovered || optionBtn.isSelected
 
                                         circleSize: gameBarScope.optionSize
+                                        baseColor: gameBarScope.hubBaseColor
+                                        selectionAccentColor: gameBarScope.hubAccentColor
                                         x: Math.round(hubScene.animCenterX + (pose.x * gameBarScope.collapseBlend) - (width / 2))
                                         y: Math.round(hubScene.animCenterY + (pose.y * gameBarScope.collapseBlend) - (height / 2))
                                         opacity: pose.opacity * gameBarScope.collapseBlend
@@ -1434,9 +1441,9 @@ Scope {
                                         iconSize: (modelData.kind === "addApp") ? 18 : 17
                                         iconColor: {
                                             if ((isRecordOption && gameBarScope.isRecordActive) || modelData.isAlert) return Theme.powerOff;
-                                            if (modelData.kind === "power") return isHighlighted ? (modelData.activeColor || Theme.accent) : Theme.fg;
-                                            if (isOptionActive || isHighlighted) return modelData.activeColor || Theme.accent;
-                                            return Theme.fg;
+                                            if (modelData.kind === "power") return isHighlighted ? (modelData.activeColor || gameBarScope.hubAccentColor) : gameBarScope.hubFgColor;
+                                            if (isOptionActive || isHighlighted) return modelData.activeColor || gameBarScope.hubAccentColor;
+                                            return gameBarScope.hubFgColor;
                                         }
                                         iconOpacity: isToggleOption
                                             ? (isToggleOn ? 1.0 : (isHighlighted ? 0.85 : 0.40))
@@ -1494,7 +1501,7 @@ Scope {
                                                 font.pixelSize: 17
                                                 renderType: Text.CurveRendering
                                                 antialiasing: true
-                                                color: optionBtn.isHighlighted ? Theme.accent : Theme.fg
+                                                color: optionBtn.isHighlighted ? gameBarScope.hubAccentColor : gameBarScope.hubFgColor
                                                 Behavior on color { ColorAnimation { duration: 150 } }
                                             }
                                         }
@@ -1523,7 +1530,7 @@ Scope {
                                     SmoothRect {
                                         anchors.fill: parent
                                         radius: 14
-                                        color: Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, 1.0)
+                                        color: gameBarScope.hubBaseColor
                                     }
 
                                     Text {
@@ -1533,7 +1540,7 @@ Scope {
                                         font.family: "JetBrainsMono Nerd Font"
                                         font.bold: true
                                         font.pixelSize: 11
-                                        color: Theme.fg
+                                        color: gameBarScope.hubFgColor
                                     }
                                 }
                             }
@@ -1570,6 +1577,8 @@ Scope {
                         readonly property bool isSubmenu: gameBarScope.radialMenuMode !== "main"
 
                         circleSize: gameBarScope.hubSize
+                        baseColor: gameBarScope.hubBaseColor
+                        selectionAccentColor: gameBarScope.hubAccentColor
                         centerFillOpacity: 1.0
                         edgeFillOpacity: gameBarScope.isQuickAccessExpanded ? 0.92 : 0.55
                         dragEnabled: true
@@ -1614,7 +1623,7 @@ Scope {
                             font.pixelSize: 18
                             renderType: Text.CurveRendering
                             antialiasing: true
-                            color: hubButton.isHovered ? Theme.accent : Theme.muted
+                            color: hubButton.isHovered ? gameBarScope.hubAccentColor : gameBarScope.hubMutedColor
                             Behavior on color { ColorAnimation { duration: 150 } }
                         }
 
@@ -1630,8 +1639,8 @@ Scope {
                                 height: width
                                 radius: width / 2
                                 color: gameBarScope.isQuickAccessExpanded
-                                    ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20)
-                                    : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.14)
+                                    ? Qt.rgba(gameBarScope.hubAccentColor.r, gameBarScope.hubAccentColor.g, gameBarScope.hubAccentColor.b, 0.20)
+                                    : Qt.rgba(gameBarScope.hubFgColor.r, gameBarScope.hubFgColor.g, gameBarScope.hubFgColor.b, 0.14)
 
                                 Behavior on width { NumberAnimation { duration: 200; easing.type: Easing.OutBack } }
                                 Behavior on color { ColorAnimation { duration: 150 } }
@@ -1643,8 +1652,8 @@ Scope {
                                 height: width
                                 radius: width / 2
                                 color: gameBarScope.isQuickAccessExpanded
-                                    ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.36)
-                                    : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.28)
+                                    ? Qt.rgba(gameBarScope.hubAccentColor.r, gameBarScope.hubAccentColor.g, gameBarScope.hubAccentColor.b, 0.36)
+                                    : Qt.rgba(gameBarScope.hubFgColor.r, gameBarScope.hubFgColor.g, gameBarScope.hubFgColor.b, 0.28)
 
                                 Behavior on width { NumberAnimation { duration: 200; easing.type: Easing.OutBack } }
                                 Behavior on color { ColorAnimation { duration: 150 } }
@@ -1655,7 +1664,7 @@ Scope {
                                 width: gameBarScope.isQuickAccessExpanded ? 11 : 10
                                 height: width
                                 radius: width / 2
-                                color: (gameBarScope.isQuickAccessExpanded || hubButton.isHovered) ? Theme.accent : Theme.fg
+                                color: (gameBarScope.isQuickAccessExpanded || hubButton.isHovered) ? gameBarScope.hubAccentColor : gameBarScope.hubFgColor
                                 opacity: (gameBarScope.isQuickAccessExpanded || hubButton.isHovered) ? 1.0 : 0.90
 
                                 Behavior on width { NumberAnimation { duration: 200; easing.type: Easing.OutBack } }
