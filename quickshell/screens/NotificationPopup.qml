@@ -751,7 +751,7 @@ Scope {
                 // Cartões sem bordas respeitando a transparência do DynamicBar; destaque em Theme.powerOff apenas para críticas
                 readonly property bool isCritical: notifWindow.isEffectiveCritical(modelData)
 
-                color: Theme.isBarTranslucent ? Theme.barGlassBg : Theme.bg
+                color: Theme.isBarTranslucent ? "transparent" : Theme.bg
                 border.width: isCritical ? 1.5 : 0
                 border.color: isCritical ? Theme.powerOff : "transparent"
                 antialiasing: true
@@ -763,6 +763,8 @@ Scope {
                     active: Theme.isBarTranslucent
                     radius: cardItem.radius
                     showRim: false
+                    showGradient: true
+                    z: -1
                 }
 
                 // Nome real e limpo do aplicativo (ignora invólucros CLI como notify-send)

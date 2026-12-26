@@ -10,12 +10,14 @@ Item {
     property bool isHovered: false
     property bool isPressed: false
     property bool isTranslucent: false
+    property bool showRim: true
+    property bool showGradient: false
 
     readonly property real snappedTargetWidth: Math.ceil(targetWidth / 2.0) * 2.0
     readonly property real snappedTargetHeight: Math.ceil(targetHeight / 2.0) * 2.0
     property real overrideRadius: -1
     property real radius: overrideRadius > 0 ? overrideRadius : (isExpanded ? 20 : (height > 50 ? 22 : height / 2))
-    property color color: root.isTranslucent ? Theme.barGlassBg : Theme.bg
+    property color color: root.isTranslucent ? (root.showGradient ? "transparent" : Theme.barGlassBg) : Theme.bg
 
     width: snappedTargetWidth
     height: snappedTargetHeight
@@ -35,6 +37,8 @@ Item {
     LiquidGlassOverlay {
         active: root.isTranslucent
         radius: root.radius
+        showRim: root.showRim
+        showGradient: root.showGradient
         z: -1
     }
 

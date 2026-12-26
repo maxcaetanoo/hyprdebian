@@ -176,7 +176,7 @@ function M.setup(ctx)
         no_anim = true,
     })
 
-    local glassIgnoreAlpha = ctx.isLightMode and 0.11 or 0.15
+    local glassIgnoreAlpha = ctx.isLightMode and 0.05 or 0.06
     hl.layer_rule({
         name         = "qs-glass-surfaces-blur",
         match        = { namespace = "^(qs-dynamicbar|qs-notification|qs-osd|qs-polkit)$" },

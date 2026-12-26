@@ -1681,6 +1681,8 @@ PanelWindow {
         anchors.top: parent.top
         anchors.topMargin: 5
         isTranslucent: Theme.isBarTranslucent
+        showRim: false
+        showGradient: true
         opacity: window.isBarEffectivelyHidden ? 0.0 : 1.0
         visible: opacity > 0.01
 
