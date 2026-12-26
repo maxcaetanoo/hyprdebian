@@ -805,6 +805,7 @@
     height: 56px;
     width: 256px;
     border-radius: 28px;
+    border: 0 !important;
     padding: 0 14px 0 9px;
     display: flex;
     align-items: center;
@@ -818,10 +819,14 @@
   .osd-circle {
     width: 42px; height: 42px; border-radius: 21px;
     background: var(--accent-surf); color: var(--accent);
-    display: grid; place-items: center; font-size: 18px; flex-shrink: 0;
+    display: grid; place-items: center; font-size: 18px; font-weight: 700; flex-shrink: 0;
+    transition: background 0.15s ease, color 0.15s ease, opacity 0.15s ease;
   }
-  .osd-bar-track { flex: 1; height: 6px; border-radius: 3px; background: var(--surface-hover); overflow: hidden; margin-top: 5px; }
-  .osd-bar-fill { height: 100%; background: var(--accent); border-radius: 3px; transition: width 0.12s ease; }
+  .osd-circle.muted-bg { background: var(--surface-hover); color: var(--muted); }
+  .osd-level-row { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; }
+  .osd-bar-track { flex: 1; height: 6px; border-radius: 3px; background: var(--surface-hover); overflow: hidden; }
+  .osd-bar-fill { height: 100%; background: var(--accent); border-radius: 3px; transition: width 0.12s ease, background 0.15s ease, opacity 0.15s ease; }
+  .osd-pct { width: 38px; text-align: right; font-size: 11px; font-weight: 700; flex-shrink: 0; }
 
   /* Notification Popups (Top Right, 340px wide, 18px radius) */
   .notif-popups-stack {
@@ -1213,16 +1218,16 @@
       <button id="quickHubBtn" class="quick-hub-btn" title="Quick Access (Ctrl+Ctrl • Drag to Move)"></button>
     </div>
 
-    <!-- Bottom OSD Capsule (256x56 / 296x56) -->
+    <!-- Bottom OSD Capsule (1:1 OsdWindow.qml: borderless 256x56 / 296x56) -->
     <div id="osdCapsule" class="osd-capsule liquid-glass">
       <div id="osdCircle" class="osd-circle"></div>
-      <div style="flex:1;min-width:0;">
-        <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;">
-          <span id="osdTitle">Volume</span>
-          <span id="osdValue" style="color:var(--accent)">70%</span>
-        </div>
+      <div id="osdLevelRow" class="osd-level-row">
         <div id="osdBarTrack" class="osd-bar-track"><div id="osdBarFill" class="osd-bar-fill" style="width:70%"></div></div>
-        <div id="osdSub" style="display:none;font-size:10.5px;color:var(--muted);"></div>
+        <span id="osdValue" class="osd-pct">70%</span>
+      </div>
+      <div id="osdTextCol" style="display:none;flex:1;min-width:0;">
+        <div id="osdTitle" style="font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Workspace</div>
+        <div id="osdSub" style="font-size:10px;color:var(--accent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">One</div>
       </div>
     </div>
 
@@ -1470,6 +1475,9 @@
       moreCount: "+{n} more",
       volume: "Volume",
       brightness: "Brightness",
+      wsWord: "Workspace",
+      specialWs: "Special Workspace",
+      wsWords: { "1": "One", "2": "Two", "3": "Three", "4": "Four" },
       sysmon: "System Monitor",
       notes: "Sticky Notes",
       clear: "Clear",
@@ -1544,6 +1552,9 @@
       moreCount: "+{n} mais",
       volume: "Volume",
       brightness: "Brilho",
+      wsWord: "Espaço de Trabalho",
+      specialWs: "Espaço Especial",
+      wsWords: { "1": "Um", "2": "Dois", "3": "Três", "4": "Quatro" },
       sysmon: "Monitor do Sistema",
       notes: "Notas Adesivas",
       clear: "Limpar",
@@ -2048,7 +2059,68 @@
       ]
     },
     {
-      chip: { "en-US": "6. Lock Screen", "pt-BR": "6. Tela de Bloqueio" },
+      id: "osd",
+      chip: { "en-US": "6. Floating OSD", "pt-BR": "6. OSD Flutuante" },
+      title: { "en-US": "Bottom Floating OSD Capsule", "pt-BR": "OSD Flutuante na Base da Tela" },
+      what: {
+        "en-US": "A clean borderless capsule at the bottom center of your active screen that appears whenever you adjust volume, screen brightness, workspaces, microphone, Bluetooth, theme, or Spotify tracks.",
+        "pt-BR": "Uma cápsula limpa e sem bordas na base central da tela ativa que aparece sempre que você ajusta volume, brilho, espaços de trabalho, microfone, Bluetooth, tema ou troca de música no Spotify."
+      },
+      how: {
+        "en-US": [
+          "Click the **Volume** (`-` / `+` / `Mute`) and **Brightness** (`-` / `+`) buttons below to preview the single-row progress bar capsule.",
+          "Use the **Workspace** buttons (`WS 1`, `WS 2`, `WS 3`, `Magic`) to switch desktops and see the numbered circle or magic wand icon follow your focused monitor.",
+          "The capsule is click-through so it never interrupts windows underneath, and hides automatically when locked so the Lock Screen status card takes over."
+        ],
+        "pt-BR": [
+          "Clique nos botões de **Volume** (`-` / `+` / `Mudo`) e **Brilho** (`-` / `+`) abaixo para ver a cápsula horizontal com barra de progresso em linha única.",
+          "Use os botões de **Espaço** (`WS 1`, `WS 2`, `WS 3`, `Magic`) para trocar de desktop e ver o número ou a varinha mágica acompanhar o monitor em foco.",
+          "A cápsula deixa todos os cliques passarem livremente para as janelas atrás e dá lugar ao card da tela de bloqueio quando o sistema está travado."
+        ]
+      },
+      keys: "Volume Keys • Brightness Keys • Super+1..9 (Workspaces) • Super+S (Magic)",
+      enterScene: () => {
+        exitLockClean();
+        state.activePanel = null;
+        state.activeWs = "1";
+        toggleQuickHub(false);
+        showOsd("volume");
+      },
+      actions: [
+        { label: { "en-US": "Vol -", "pt-BR": "Vol -" }, cls: "secondary", fn: () => { state.muted = false; state.volume = Math.max(0, state.volume - 10); showOsd("volume"); } },
+        { label: { "en-US": "Vol +", "pt-BR": "Vol +" }, cls: "", fn: () => { state.muted = false; state.volume = Math.min(100, state.volume + 10); showOsd("volume"); } },
+        { label: { "en-US": "Mute", "pt-BR": "Mudo" }, cls: "secondary", fn: () => { state.muted = !state.muted; showOsd("volume"); } },
+        { label: { "en-US": "Bright -", "pt-BR": "Brilho -" }, cls: "secondary", fn: () => { state.brightness = Math.max(5, state.brightness - 10); showOsd("brightness"); } },
+        { label: { "en-US": "Bright +", "pt-BR": "Brilho +" }, cls: "", fn: () => { state.brightness = Math.min(100, state.brightness + 10); showOsd("brightness"); } },
+        { label: { "en-US": "WS 1", "pt-BR": "Espaço 1" }, cls: "secondary", fn: () => switchWorkspace("1") },
+        { label: { "en-US": "WS 2", "pt-BR": "Espaço 2" }, cls: "secondary", fn: () => switchWorkspace("2") },
+        { label: { "en-US": "WS 3", "pt-BR": "Espaço 3" }, cls: "secondary", fn: () => switchWorkspace("3") },
+        { label: { "en-US": "Magic", "pt-BR": "Magic" }, cls: "secondary", fn: () => switchWorkspace("M") },
+        { label: { "en-US": "Track OSD", "pt-BR": "Trocar Música" }, cls: "secondary", fn: () => nextTrackSim() }
+      ],
+      tour: [
+        {
+          target: "#osdCapsule",
+          title: { "en-US": "Volume & Brightness Capsule", "pt-BR": "Cápsula de Volume e Brilho" },
+          text: { "en-US": "Displays a single-row 256x56 borderless pill with an accented circle icon, level bar, and percentage on the right.", "pt-BR": "Exibe uma pílula de 256x56 sem bordas com círculo destacado, barra horizontal e porcentagem alinhada à direita." },
+          prepare: () => { state.activePanel = null; state.muted = false; showOsd("volume"); }
+        },
+        {
+          target: "#osdCapsule",
+          title: { "en-US": "Workspace & Magic Indicator", "pt-BR": "Espaço de Trabalho e Magic" },
+          text: { "en-US": "Switching desktops shows the workspace number (or magic wand icon for Magic) cleanly inside the circle.", "pt-BR": "Ao trocar de espaço, o círculo mostra o número do espaço (ou a varinha mágica no Magic) junto com o nome." },
+          prepare: () => { switchWorkspace(state.activeWs === "2" ? "1" : "2"); }
+        },
+        {
+          target: "#osdCapsule",
+          title: { "en-US": "Spotify Track Alerts", "pt-BR": "Alertas de Faixa no Spotify" },
+          text: { "en-US": "When a song changes, the capsule widens smoothly to 296x56px to show track title and artist briefly.", "pt-BR": "Quando a música muda, a cápsula alarga suavemente para 296x56px exibindo o título e o artista." },
+          prepare: () => { nextTrackSim(); }
+        }
+      ]
+    },
+    {
+      chip: { "en-US": "7. Lock Screen", "pt-BR": "7. Tela de Bloqueio" },
       title: { "en-US": "Lock Screen, Biometrics & Notifications", "pt-BR": "Tela de Bloqueio, Digital & Notificações" },
       what: {
         "en-US": "Unlock seamlessly using fingerprint or password (`1234`), keep your depth wallpaper clock behind foreground peaks, preview stacked music & notifications at the bottom, and adjust volume or tracks while locked.",
@@ -2098,7 +2170,7 @@
       ]
     },
     {
-      chip: { "en-US": "7. Productivity", "pt-BR": "7. Produtividade" },
+      chip: { "en-US": "8. Productivity", "pt-BR": "8. Produtividade" },
       title: { "en-US": "Overview, Search, Clipboard, Timer & Calendar", "pt-BR": "Overview, Busca, Clipboard, Timer & Agenda" },
       what: {
         "en-US": "Five quick panels built right into the top bar so you can switch workspaces, find files, reuse copied items, run focus timers, and manage daily events.",
@@ -2159,7 +2231,7 @@
       ]
     },
     {
-      chip: { "en-US": "8. Widgets & Hub", "pt-BR": "8. Widgets & Hub" },
+      chip: { "en-US": "9. Widgets & Hub", "pt-BR": "9. Widgets & Hub" },
       title: { "en-US": "Desktop Widgets, Resize & Radial Hub", "pt-BR": "Widgets, Movimentação & Menu Radial" },
       what: {
         "en-US": "Interactive System Monitor, Spotify Player, and Sticky Notes widgets with smart snap-guides and 4-corner resizing, plus a floating radial menu triggered by double-Ctrl.",
@@ -2305,48 +2377,76 @@
   function showOsd(kind, textOrVal) {
     if (state.isLocked) { triggerLockStatusCard(kind, textOrVal); return; }
     const osd = $("osdCapsule");
-    const track = $("osdBarTrack");
+    const levelRow = $("osdLevelRow");
+    const textCol = $("osdTextCol");
     const sub = $("osdSub");
     const valEl = $("osdValue");
     const titleEl = $("osdTitle");
+    const fillEl = $("osdBarFill");
     const iconEl = $("osdCircle");
 
     osd.classList.toggle("media-wide", kind === "media");
+    iconEl.classList.remove("muted-bg");
     if (kind === "volume") {
       iconEl.innerHTML = nf(state.muted ? NF.mute : NF.vol, 18);
+      iconEl.classList.toggle("muted-bg", state.muted);
       iconEl.style.opacity = state.muted ? "0.40" : "1";
-      titleEl.textContent = tr("volume");
       valEl.textContent = state.muted ? tr("muted") : state.volume + "%";
-      $("osdBarFill").style.width = state.volume + "%";
-      track.style.display = "block"; sub.style.display = "none";
+      valEl.style.color = state.muted ? "var(--muted)" : "var(--fg)";
+      valEl.style.opacity = state.muted ? "0.50" : "1";
+      fillEl.style.width = state.volume + "%";
+      fillEl.style.background = state.muted ? "var(--muted)" : "var(--accent)";
+      fillEl.style.opacity = state.muted ? "0.35" : "1";
+      levelRow.style.display = "flex";
+      textCol.style.display = "none";
     } else if (kind === "brightness") {
       iconEl.innerHTML = nf(NF.bright, 18);
       iconEl.style.opacity = "1";
-      titleEl.textContent = tr("brightness");
       valEl.textContent = state.brightness + "%";
-      $("osdBarFill").style.width = state.brightness + "%";
-      track.style.display = "block"; sub.style.display = "none";
+      valEl.style.color = "var(--fg)";
+      valEl.style.opacity = "1";
+      fillEl.style.width = state.brightness + "%";
+      fillEl.style.background = "var(--accent)";
+      fillEl.style.opacity = "1";
+      levelRow.style.display = "flex";
+      textCol.style.display = "none";
     } else if (kind === "media") {
       const trk = TRACKS[state.trackIdx];
       iconEl.innerHTML = nf(NF.music, 18);
+      iconEl.classList.add("muted-bg");
+      iconEl.style.color = "var(--accent)";
       iconEl.style.opacity = "1";
       titleEl.textContent = trk.title;
-      valEl.textContent = "";
-      track.style.display = "none";
-      sub.style.display = "block";
       sub.textContent = trk.artist;
-    } else {
-      iconEl.innerHTML = nf(kind === "ws" ? NF.overview : NF.blur, 18);
+      sub.style.color = "var(--muted)";
+      levelRow.style.display = "none";
+      textCol.style.display = "block";
+    } else if (kind === "ws") {
+      const wsStr = String(textOrVal || state.activeWs);
+      const isMagic = wsStr === "M" || wsStr.includes("magic");
+      iconEl.innerHTML = isMagic ? nf(NF.magic, 18) : `<span>${wsStr}</span>`;
+      iconEl.style.color = "var(--accent)";
       iconEl.style.opacity = "1";
-      titleEl.textContent = kind === "ws" ? "Workspace" : "System";
-      valEl.textContent = "";
-      track.style.display = "none";
-      sub.style.display = "block";
+      titleEl.textContent = isMagic ? tr("specialWs") : tr("wsWord");
+      sub.textContent = isMagic ? "Magic" : ((tr("wsWords") && tr("wsWords")[wsStr]) || wsStr);
+      sub.style.color = "var(--accent)";
+      levelRow.style.display = "none";
+      textCol.style.display = "block";
+    } else {
+      iconEl.innerHTML = nf(NF.blur, 18);
+      iconEl.style.color = "var(--accent)";
+      iconEl.style.opacity = "1";
+      titleEl.textContent = "System";
       sub.textContent = String(textOrVal);
+      sub.style.color = "var(--accent)";
+      levelRow.style.display = "none";
+      textCol.style.display = "block";
     }
 
     osd.classList.add("visible");
     clearTimeout(osdTimer);
+    const keepOsdOpen = TUTORIAL_STEPS[state.tutorialStep]?.id === "osd";
+    if (keepOsdOpen) return;
     osdTimer = setTimeout(() => osd.classList.remove("visible"), kind === "media" ? 2400 : 1800);
   }
 
@@ -2416,7 +2516,7 @@
     pill.classList.remove("jelly-bounce");
     void pill.offsetWidth;
     pill.classList.add("jelly-bounce");
-    showOsd("ws", ws === "M" ? "special:magic" : "Workspace " + ws);
+    showOsd("ws", String(ws));
     renderWindows();
   }
 
@@ -2566,6 +2666,8 @@
 
   function setLocked(locked) {
     if (!locked) { exitLockClean(); renderBarState(); return; }
+    clearTimeout(osdTimer);
+    $("osdCapsule").classList.remove("visible");
     state.isLocked = true;
     state.lockViewMode = "password";
     state.activePanel = null;
@@ -3877,6 +3979,8 @@
     state.tourActive = false;
     state.tourIdx = 0;
     state.tutorialStep = idx;
+    clearTimeout(osdTimer);
+    $("osdCapsule").classList.remove("visible");
     const step = TUTORIAL_STEPS[idx];
     if (step && typeof step.enterScene === "function") step.enterScene();
     renderAll();
