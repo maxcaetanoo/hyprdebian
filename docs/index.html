@@ -1099,35 +1099,122 @@
   .theme-mini-pill:hover { background: var(--surface-hover); }
   .theme-mini-pill.active { background: var(--accent-surf); border-color: var(--accent); color: var(--accent); }
 
-  /* 1:1 WallpaperMenuScreen.qml Carousel */
-  .wp-panel-stage { position: relative; display: flex; flex-direction: column; gap: 8px; }
-  .wp-filter-bar {
-    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
-    background: var(--glass-card); border: 1px solid var(--border-subtle); border-radius: 12px; padding: 6px 10px;
-  }
+  /* 1:1 WallpaperMenuScreen.qml (880x220 horizontal carousel + Zen floating filter/search + inline glass bar) */
+  .dynamic-pill.wp-mode .bar-panel-body { padding: 10px !important; overflow: visible !important; }
+  .wp-panel-stage { position: relative; width: 100%; height: 200px; overflow: hidden; }
+  .wp-top-hotzone { position: absolute; top: 0; left: 0; right: 0; height: 24px; z-index: 12; }
   .wp-carousel {
-    display: flex; gap: 12px; overflow-x: auto; padding: 4px 2px 6px; scrollbar-width: none; scroll-behavior: smooth;
+    display: flex; align-items: center; gap: 12px; height: 200px;
+    overflow-x: auto; padding: 0 2px; scrollbar-width: none; scroll-behavior: smooth;
   }
   .wp-carousel::-webkit-scrollbar { display: none; }
   .wp-card {
-    position: relative; flex: 0 0 226px; height: 132px; border-radius: 14px; overflow: hidden;
-    cursor: pointer; border: 1.5px solid var(--border-subtle);
-    opacity: 0.56; transform: scale(0.96);
-    transition: opacity 0.18s ease, transform 0.2s var(--jelly), border-color 0.16s ease;
+    position: relative; flex: 0 0 270px; height: 200px; border-radius: 14px; overflow: hidden;
+    cursor: pointer; border: 1px solid rgba(255,255,255,0.12);
+    opacity: 0.38; transform: scale(0.96);
+    transition: opacity 0.18s ease, transform 0.22s var(--jelly), border-color 0.16s ease;
   }
-  .wp-card:hover { opacity: 0.88; }
-  .wp-card.selected { opacity: 1; transform: scale(1); border-color: var(--accent); box-shadow: 0 8px 22px rgba(0,0,0,0.34); }
+  .desktop-stage.light-mode .wp-card { border-color: rgba(17,17,27,0.14); }
+  .wp-card:hover { opacity: 0.72; }
+  .wp-card.selected { opacity: 1; transform: scale(1); border-width: 1.5px; border-color: rgba(255,255,255,0.34); }
+  .desktop-stage.light-mode .wp-card.selected { border-color: var(--accent); }
+  .wp-card.crumpling { animation: wpCrumple 0.56s var(--smooth) forwards; pointer-events: none; }
+  @keyframes wpCrumple {
+    0%   { transform: scale(1) rotate(0deg); opacity: 1; filter: brightness(1); }
+    45%  { transform: scale(0.42) rotate(-14deg); opacity: 0.92; filter: brightness(0.72); }
+    100% { transform: scale(0.06) translateY(72px) rotate(36deg); opacity: 0; }
+  }
   .wp-card img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .wp-card-overlay {
-    position: absolute; inset: auto 0 0 0; padding: 6px 9px;
-    background: linear-gradient(180deg, transparent 0%, rgba(10,11,18,0.82) 100%);
-    display: flex; align-items: center; justify-content: space-between; gap: 6px;
-    color: #f3f5fc; font-size: 10px; font-weight: 700;
+
+  .wp-unsaved-badge {
+    position: absolute; top: 8px; left: 8px; height: 20px; padding: 0 7px; border-radius: 10px;
+    background: rgba(var(--bg-rgb), 0.82); border: 1px solid var(--lock); color: var(--lock);
+    font-size: 9px; font-weight: 700; display: inline-flex; align-items: center; gap: 4px; z-index: 8;
   }
-  .wp-active-badge {
-    position: absolute; top: 8px; left: 8px; width: 22px; height: 22px; border-radius: 11px;
-    background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; font-size: 11px; font-weight: 800;
+  .wp-check-badge {
+    position: absolute; top: 8px; right: 8px; width: 20px; height: 20px; border-radius: 10px;
+    background: rgba(12, 22, 15, 0.78); display: grid; place-items: center; z-index: 9;
+    opacity: 0; transform: scale(0.82); pointer-events: none;
   }
+  .wp-check-badge.flash { animation: wpCheckFlash 1.25s var(--smooth) forwards; }
+  @keyframes wpCheckFlash {
+    0%   { opacity: 0; transform: scale(0.82); }
+    16%  { opacity: 1; transform: scale(1.06); }
+    28%  { opacity: 1; transform: scale(1); }
+    78%  { opacity: 1; transform: scale(1); }
+    100% { opacity: 0; transform: scale(0.88); }
+  }
+
+  .wp-glass-bar {
+    position: absolute; left: 6px; right: 6px; bottom: 6px; height: 32px; border-radius: 9px; padding: 0 4px;
+    background: rgba(var(--bg-rgb), 0.88); border: 1px solid var(--border-subtle);
+    display: flex; align-items: center; gap: 4px; z-index: 10;
+    opacity: 0; pointer-events: none; transition: opacity 0.16s ease, border-color 0.12s ease;
+  }
+  .wp-card.selected .wp-glass-bar,
+  .wp-card:hover .wp-glass-bar { opacity: 1; pointer-events: auto; }
+  .wp-inline-box {
+    flex: 1; min-width: 0; height: 24px; border-radius: 6px; padding: 0 7px;
+    background: var(--glass-card); border: 1px solid var(--border-subtle);
+    display: flex; align-items: center; transition: border-color 0.12s ease, background 0.12s ease;
+  }
+  .wp-inline-box:focus-within { border-color: var(--accent); background: rgba(var(--bg-rgb), 0.72); }
+  .wp-inline-input {
+    width: 100%; border: 0; background: transparent; outline: none;
+    font-size: 10px; font-weight: 700; color: var(--fg); text-align: center;
+  }
+  .wp-inline-input:focus { text-align: left; }
+  .wp-side-btn {
+    width: 0; height: 24px; border-radius: 6px; border: 0; padding: 0; overflow: hidden;
+    background: var(--glass-card); color: var(--fg); cursor: pointer; flex-shrink: 0;
+    display: grid; place-items: center; font-size: 11px; opacity: 0;
+    transition: width 0.15s ease, opacity 0.14s ease, background 0.12s ease, color 0.12s ease;
+  }
+  .wp-card:hover .wp-side-btn,
+  .wp-glass-bar:focus-within .wp-side-btn { width: 24px; opacity: 1; border: 1px solid var(--border-subtle); }
+  .wp-side-btn.del:hover { background: rgba(255, 95, 86, 0.35); border-color: var(--danger); color: var(--danger); }
+  .wp-side-btn.save:hover { background: rgba(166, 227, 161, 0.30); border-color: var(--reboot); color: var(--reboot); }
+
+  /* Zen Floating Filter & Search Bars */
+  .wp-floating-filter {
+    position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 30;
+    height: 32px; padding: 0 10px; border-radius: 10px;
+    background: rgba(var(--bg-rgb), 0.90); border: 1px solid var(--border-subtle);
+    display: flex; align-items: center; gap: 6px; white-space: nowrap;
+    opacity: 0; pointer-events: none; transition: opacity 0.18s ease;
+  }
+  .wp-floating-filter.visible { opacity: 1; pointer-events: auto; }
+  .wp-fpill {
+    height: 24px; padding: 0 8px; border-radius: 7px; border: 1px solid transparent;
+    background: var(--glass-card); color: var(--fg); font-size: 9px; font-weight: 700;
+    display: inline-flex; align-items: center; gap: 4px; cursor: pointer;
+    transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+  }
+  .wp-fpill:hover { background: var(--surface-hover); }
+  .wp-fpill.open { background: var(--accent-surf); border-color: var(--accent); color: var(--accent); }
+
+  .wp-floating-search {
+    position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 35;
+    width: min(380px, calc(100% - 24px)); height: 32px; padding: 0 10px; border-radius: 10px;
+    background: rgba(var(--bg-rgb), 0.94); border: 1.2px solid var(--accent);
+    display: flex; align-items: center; gap: 8px;
+    opacity: 0; pointer-events: none; transition: opacity 0.16s ease;
+  }
+  .wp-floating-search.visible { opacity: 1; pointer-events: auto; }
+  .wp-dropdown {
+    position: absolute; top: 44px; left: 50%; transform: translateX(-50%); z-index: 40;
+    width: 210px; max-height: 148px; overflow-y: auto; border-radius: 10px; padding: 4px;
+    background: rgba(var(--bg-rgb), 0.96); border: 1.2px solid var(--accent);
+    box-shadow: var(--shadow-elev); display: none; flex-direction: column; gap: 2px;
+  }
+  .wp-dropdown.visible { display: flex; }
+  .wp-drop-opt {
+    height: 25px; border-radius: 6px; border: 0; background: transparent; padding: 0 8px;
+    color: var(--fg); font-size: 9.5px; font-weight: 700; cursor: pointer;
+    display: flex; align-items: center; justify-content: space-between; gap: 6px; text-align: left;
+  }
+  .wp-drop-opt:hover { background: var(--surface-hover); }
+  .wp-drop-opt.active { background: var(--accent-surf); color: var(--accent); }
 
   .pill-btn {
     border: 1px solid var(--border-subtle); background: var(--glass-card); color: var(--fg);
@@ -1568,6 +1655,10 @@
       animeWp: "Anime",
       allWp: "All",
       searchWp: "Search wallpaper...",
+      categoryLbl: "Category",
+      authorshipLbl: "Author",
+      sortingLbl: "Sort",
+      unsavedTemp: "Temp",
       dnd: "Do Not Disturb",
       monitors: "Monitors",
       widgets: "Widgets",
@@ -1657,6 +1748,10 @@
       animeWp: "Anime",
       allWp: "Todos",
       searchWp: "Buscar wallpaper...",
+      categoryLbl: "Categoria",
+      authorshipLbl: "Autoria",
+      sortingLbl: "Ordem",
+      unsavedTemp: "Temp",
       dnd: "Não Perturbe",
       monitors: "Monitores",
       widgets: "Widgets",
@@ -1839,7 +1934,23 @@
     iconFamily: "whitesur",
     cursorFamily: "bibata-modern",
     wpCategory: "saved",
+    wpAutoria: "all",
+    wpSort: "date_added",
     wpSearch: "",
+    wpFiltersVisible: false,
+    wpSearchMode: false,
+    wpDropdownIdx: -1,
+    wpConfirmedId: "",
+    wpExtraOnline: [
+      { id: "wh-alpine-dusk", name: "Alpine Dusk Mist", cat: "online", sub: "general", thumb: "./wallpapers/mountains-and-lake-thumb.jpg", img: "./wallpapers/mountains-and-lake.jpg", mask: "./wallpapers/mountains-and-lake-mask.webp", clockLeft: "50%", clockTop: "18%",
+        dark:  { bg: "#1b1817", fg: "#f2ece8", muted: "#cabdb5", color1: "#ba8d88", color2: "#6f8a6e", color3: "#c99c62", color4: "#8094b8", color5: "#a8798a", color6: "#78a4a6", color7: "#d6cbc4" },
+        light: { bg: "#f5f0ec", fg: "#1f1916", muted: "#5c4d45", color1: "#99534c", color2: "#3f6940", color3: "#9e6b2b", color4: "#3c5f94", color5: "#7f4b61", color6: "#387578", color7: "#4f443e" }
+      },
+      { id: "wh-cherry-wind", name: "Cherry Blossom Breeze", cat: "online", sub: "anime", thumb: "./wallpapers/sakura-branch-thumb.jpg", img: "./wallpapers/sakura-branch.jpg", mask: "./wallpapers/sakura-branch-mask.webp", clockLeft: "50%", clockTop: "24%",
+        dark:  { bg: "#0d262c", fg: "#ebf3f5", muted: "#aec6cc", color1: "#e27d9b", color2: "#58b09c", color3: "#e0b575", color4: "#66b2d6", color5: "#c78ec7", color6: "#7fd6cf", color7: "#c8dce0" },
+        light: { bg: "#eef5f6", fg: "#102329", muted: "#445e66", color1: "#b8446c", color2: "#287d6b", color3: "#9e6e24", color4: "#256d94", color5: "#8c4a8c", color6: "#218079", color7: "#3f5359" }
+      }
+    ],
     tilingSplit: "horiz",
     wallpaperIdx: 0,
     depthEnabled: true,
@@ -2213,56 +2324,59 @@
     },
     {
       chip: { "en-US": "5. Wallpapers", "pt-BR": "5. Wallpapers" },
-      title: { "en-US": "Wallpaper Switcher & Color Sync", "pt-BR": "Troca de Wallpaper & Cores Reativas" },
+      title: { "en-US": "Wallpaper Carousel, Zen Filters & Inline Actions", "pt-BR": "Carrossel de Wallpapers, Filtros Zen & Ações no Card" },
       what: {
-        "en-US": "Browse your saved wallpapers or search online galleries in a sleek top carousel. Selecting a wallpaper applies its image, updates system colors, and loads its AI foreground cutout.",
-        "pt-BR": "Navegue pelos seus papéis de parede salvos ou busque imagens online em um carrossel horizontal no topo. Ao escolher um wallpaper, o fundo, as cores e o recorte de profundidade atualizam juntos."
+        "en-US": "A wide 880x220 horizontal carousel of full-bleed wallpaper cards. Hover the top edge (or press Tab) for Zen filters, click any card to apply with a green checkmark, or hover a card to rename inline or delete/save.",
+        "pt-BR": "Um carrossel horizontal amplo (880x220) com miniaturas em tela cheia do card. Passe no topo (ou aperte Tab) para revelar os filtros Zen, clique na foto para aplicar na hora, ou passe o mouse no card para renomear inline ou excluir/salvar."
       },
       how: {
         "en-US": [
-          "Press `Super+W` (or open the carousel below) and click, scroll, or use Left/Right arrows to switch cards—click the active card to apply immediately.",
-          "Switch categories (**Saved**, **General**, **Anime**, **All**) in the top filter bar or type any keyword to search.",
-          "When the **Wallpaper** theme is active inside Control Center -> Theme, its 7 accent color circles update automatically from the chosen image!"
+          "**Instant Apply**: Click any card (or browse with Left/Right/Wheel + Enter) to apply the wallpaper immediately and trigger the top-right green check animation.",
+          "**Inline Rename & Trash/Save**: Hover any saved card to reveal its bottom glass bar—click the centered name box to rename directly inline, or click the trash button (`󰆴`) on the right. Online cards show `󰆓` to save permanently.",
+          "**Zen Top Filters & Instant Search**: Hover near the top edge of the carousel (or press `Tab`) to toggle Category / Author / Sort dropdowns, or simply start typing to open the centered Search bar."
         ],
         "pt-BR": [
-          "Aperte `Super+W` (ou abra o carrossel abaixo) e clique ou navegue pelos cards para trocar o papel de parede na hora.",
-          "Alterne as categorias (**Salvos**, **Geral**, **Anime**, **Todos**) na barra de filtros ou digite para pesquisar.",
-          "Com o tema **Wallpaper** ativo em Central de Controle -> Tema, as 7 bolinhas de destaque são extraídas automaticamente da imagem aplicada!"
+          "**Aplicação Direta**: Clique em qualquer imagem (ou use Setas/Scroll + Enter) para aplicar o wallpaper na hora com o check verde animado no canto superior direito.",
+          "**Renomear Inline & Excluir/Salvar**: Passe o cursor sobre um card salvo para abrir a barra inferior—clique no nome para editar direto no cartão ou na lixeira (`󰆴`) à direita. Cards online exibem `󰆓` para baixar.",
+          "**Filtros Zen & Busca Direta**: Encoste o cursor no topo da barra (ou aperte `Tab`) para revelar Categoria, Autoria, Ordem e Busca—ou comece a digitar diretamente para pesquisar."
         ]
       },
-      keys: "Super+W (Open Wallpapers) • Tab (Categories) • Left / Right / Enter (Apply) • Esc (Close)",
+      keys: "Super+W (Open) • Top Hover / Tab (Zen Filters) • Type (Search) • Left/Right/Enter (Apply) • Del (Delete)",
       enterScene: () => {
         exitLockClean();
         state.activeWs = "4";
         state.activePanel = "wallpaper";
+        state.wpFiltersVisible = false;
+        state.wpSearchMode = false;
+        state.wpDropdownIdx = -1;
         state.ccSubmenu = "main";
         toggleQuickHub(false);
       },
       actions: [
-        { label: { "en-US": "Prev Wallpaper", "pt-BR": "Wallpaper Anterior" }, cls: "secondary", fn: () => selectWallpaper((state.wallpaperIdx - 1 + WALLPAPERS.length) % WALLPAPERS.length) },
-        { label: { "en-US": "Next Wallpaper", "pt-BR": "Próximo Wallpaper" }, cls: "", fn: () => selectWallpaper((state.wallpaperIdx + 1) % WALLPAPERS.length) },
-        { label: { "en-US": "Toggle Carousel", "pt-BR": "Abrir / Fechar Carrossel" }, cls: "secondary", fn: () => openPanel("wallpaper") },
-        { label: { "en-US": "Use Wallpaper Colors", "pt-BR": "Usar Cores do Wallpaper" }, cls: "secondary", fn: () => selectColorTheme(0) },
-        { label: { "en-US": "Toggle Depth Cutout", "pt-BR": "Alternar Recorte" }, cls: "secondary", fn: () => { state.depthEnabled = !state.depthEnabled; applyThemeCss(); } }
+        { label: { "en-US": "Prev Card", "pt-BR": "Card Anterior" }, cls: "secondary", fn: () => selectWallpaper((state.wallpaperIdx - 1 + WALLPAPERS.length) % WALLPAPERS.length) },
+        { label: { "en-US": "Next Card", "pt-BR": "Próximo Card" }, cls: "", fn: () => selectWallpaper((state.wallpaperIdx + 1) % WALLPAPERS.length) },
+        { label: { "en-US": "Zen Filters (Tab)", "pt-BR": "Filtros Zen (Tab)" }, cls: "secondary", fn: () => { if (state.activePanel !== "wallpaper") openPanel("wallpaper"); state.wpSearchMode = false; state.wpFiltersVisible = !state.wpFiltersVisible; state.wpDropdownIdx = -1; renderPanel(); } },
+        { label: { "en-US": "Search Mode", "pt-BR": "Modo Busca" }, cls: "secondary", fn: () => { if (state.activePanel !== "wallpaper") openPanel("wallpaper"); state.wpFiltersVisible = false; state.wpSearchMode = !state.wpSearchMode; renderPanel(); } },
+        { label: { "en-US": "Use Wallpaper Colors", "pt-BR": "Usar Cores do Wallpaper" }, cls: "secondary", fn: () => selectColorTheme(0) }
       ],
       tour: [
         {
-          target: "#wpCarousel",
-          title: { "en-US": "Horizontal Wallpaper Carousel", "pt-BR": "Carrossel de Wallpapers" },
-          text: { "en-US": "Click any real wallpaper card here to apply it instantly along with its matching depth mask and Pywal palette.", "pt-BR": "Clique em qualquer cartão para aplicar na hora a imagem, o recorte de profundidade e a paleta de cores." },
-          prepare: () => { state.activePanel = "wallpaper"; renderBarState(); renderPanel(); }
+          target: "#wpCarousel .wp-card.selected",
+          title: { "en-US": "Apply, Rename Inline & Trash/Save", "pt-BR": "Aplicar, Renomear & Lixeira/Salvar" },
+          text: { "en-US": "Click any card to apply it immediately with the animated green checkmark. Hover a card for the bottom glass bar to rename inline or click Delete/Save.", "pt-BR": "Clique em qualquer cartão para aplicar na hora com o check verde animado. Passe o cursor no card para editar o nome na barra inferior ou clicar na lixeira/disquete." },
+          prepare: () => { state.activePanel = "wallpaper"; state.wpCategory = "saved"; state.wpFiltersVisible = false; state.wpSearchMode = false; renderBarState(); renderPanel(); }
         },
         {
-          target: "#wpFilterPill",
-          title: { "en-US": "Categories & Instant Search", "pt-BR": "Categorias e Busca Rápida" },
-          text: { "en-US": "Filter between Saved, General, Anime, or All wallpapers, or type in Search to narrow results.", "pt-BR": "Filtre entre Salvos, Geral, Anime ou Todos, ou digite na busca para filtrar os papéis de parede." },
-          prepare: () => { state.activePanel = "wallpaper"; renderBarState(); renderPanel(); }
+          target: "#wpFilterBar",
+          title: { "en-US": "Zen Floating Filter Bar", "pt-BR": "Barra Flutuante de Filtros Zen" },
+          text: { "en-US": "Hidden cleanly until you hover the top edge or press Tab—switch between Saved and online galleries (General, Anime, All), sorting, or Search.", "pt-BR": "Fica oculta até encostar no topo ou apertar Tab—alterne entre Salvos e galerias online (Geral, Anime, Todos), ordenação ou Busca." },
+          prepare: () => { state.activePanel = "wallpaper"; state.wpCategory = "all"; state.wpFiltersVisible = true; state.wpSearchMode = false; state.wpDropdownIdx = -1; renderBarState(); renderPanel(); }
         },
         {
           target: "#depthClock",
-          title: { "en-US": "Synced Depth & Palette", "pt-BR": "Profundidade e Cores Sincronizadas" },
-          text: { "en-US": "Every saved wallpaper carries its own foreground cutout behind the clock and updates the accent circles inside Theme settings.", "pt-BR": "Cada wallpaper salvo aplica seu próprio recorte na frente do relógio e atualiza as bolinhas de destaque no menu Tema." },
-          prepare: () => { state.activePanel = null; renderBarState(); renderPanel(); }
+          title: { "en-US": "Synced Depth & Pywal Palette", "pt-BR": "Profundidade e Paleta Reativa" },
+          text: { "en-US": "Applying a wallpaper swaps both its foreground depth cutout behind the clock and updates the 7 accent color circles inside Theme settings.", "pt-BR": "Aplicar um wallpaper atualiza o recorte na frente do relógio e recalcula as 7 bolinhas de destaque no menu Tema." },
+          prepare: () => { state.activePanel = null; state.wpFiltersVisible = false; state.wpCategory = "saved"; renderBarState(); renderPanel(); }
         }
       ]
     },
@@ -2879,6 +2993,7 @@
   function selectWallpaper(idx) {
     state.wallpaperIdx = ((idx % WALLPAPERS.length) + WALLPAPERS.length) % WALLPAPERS.length;
     const wp = WALLPAPERS[state.wallpaperIdx];
+    state.wpConfirmedId = wp.id;
     const dc = $("depthClock");
     if (dc) {
       dc.style.left = wp.clockLeft;
@@ -3357,11 +3472,12 @@
     wrap.classList.toggle("autohide-hidden", state.isAutoHide && !hasPanel);
     wrap.classList.toggle("has-panel", hasPanel);
     pill.classList.toggle("expanded", hasPanel);
+    pill.classList.toggle("wp-mode", state.activePanel === "wallpaper");
 
     const panelWidths = {
       control: "360px", notifications: "360px", media: "410px",
       timer: "420px", search: "460px", clipboard: "460px",
-      calendar: "500px", overview: "480px", wallpaper: "min(820px, calc(100vw - 450px))"
+      calendar: "500px", overview: "480px", wallpaper: "min(880px, calc(100vw - 450px))"
     };
     if (hasPanel) {
       pill.style.width = panelWidths[state.activePanel] || "360px";
@@ -3612,55 +3728,121 @@
     else if (state.activePanel === "wallpaper") renderWallpaperPanel(body);
   }
 
+  let wpHideTimer = null;
   function renderWallpaperPanel(body) {
     const q = state.wpSearch.trim().toLowerCase();
-    const list = WALLPAPERS.map((w, idx) => ({ w, idx })).filter(({ w }) => {
+    const isSavedCat = state.wpCategory === "saved";
+    const pool = isSavedCat
+      ? WALLPAPERS.map((w, idx) => ({ w, idx, isSaved: true }))
+      : [
+          ...WALLPAPERS.map((w, idx) => ({ w, idx, isSaved: true })),
+          ...state.wpExtraOnline.map((w, idx) => ({ w, idx: WALLPAPERS.length + idx, isSaved: false }))
+        ];
+    const list = pool.filter(({ w }) => {
       if (state.wpCategory === "general" && w.sub !== "general") return false;
       if (state.wpCategory === "anime" && w.sub !== "anime") return false;
       if (q && !w.name.toLowerCase().includes(q) && !w.id.toLowerCase().includes(q)) return false;
       return true;
     });
 
-    const cats = [
-      { id: "saved", label: tr("savedWp"), icon: NF.wpSaved },
-      { id: "general", label: tr("generalWp"), icon: NF.wpGen },
-      { id: "anime", label: tr("animeWp"), icon: NF.wpAnime },
-      { id: "all", label: tr("allWp"), icon: NF.wpAll }
+    const catLabels = { saved: tr("savedWp"), general: tr("generalWp"), anime: tr("animeWp"), all: tr("allWp") };
+    const dropModels = [
+      [
+        { id: "saved", label: tr("savedWp"), icon: NF.wpSaved },
+        { id: "general", label: tr("generalWp"), icon: NF.wpGen },
+        { id: "anime", label: tr("animeWp"), icon: NF.wpAnime },
+        { id: "all", label: tr("allWp"), icon: NF.wpAll }
+      ],
+      [
+        { id: "all", label: "All", icon: NF.wpAll },
+        { id: "creative", label: "Original", icon: NF.edit },
+        { id: "franchise", label: "Franchise", icon: NF.wpAnime }
+      ],
+      [
+        { id: "date_added", label: "Latest", icon: NF.chkOn },
+        { id: "toplist", label: "Toplist", icon: NF.perf },
+        { id: "favorites", label: "Favorites", icon: NF.star }
+      ]
     ];
+    const activeDropList = (state.wpDropdownIdx >= 0 && state.wpDropdownIdx <= 2) ? dropModels[state.wpDropdownIdx] : [];
+    const activeDropVal = state.wpDropdownIdx === 0 ? state.wpCategory : (state.wpDropdownIdx === 1 ? state.wpAutoria : state.wpSort);
 
     body.innerHTML = `
       <div class="wp-panel-stage">
-        <div id="wpFilterPill" class="wp-filter-bar">
-          <div style="display:flex;gap:5px;flex-wrap:wrap;">
-            ${cats.map(c => `<button class="pill-btn ${state.wpCategory===c.id?"active":""}" data-wpcat="${c.id}" style="font-size:10.5px;padding:4px 9px;">${nf(c.icon, 11)} ${c.label}</button>`).join("")}
-          </div>
-          <div style="display:flex;align-items:center;gap:6px;padding:4px 9px;border-radius:9px;background:var(--input-bg);border:1px solid var(--border-subtle);min-width:165px;">
-            ${nf(NF.search, 11, "color:var(--accent)")}
-            <input id="wpSearchInput" type="text" value="${state.wpSearch.replace(/"/g, "&quot;")}" placeholder="${tr("searchWp")}" style="border:0;background:transparent;outline:none;font-size:10.5px;width:130px;color:var(--fg);">
-          </div>
+        <div id="wpTopHotzone" class="wp-top-hotzone"></div>
+
+        <div id="wpFilterBar" class="wp-floating-filter ${(state.wpFiltersVisible && !state.wpSearchMode) ? "visible" : ""}">
+          <button class="wp-fpill ${state.wpDropdownIdx===0?"open":""}" id="wpPillCat">${nf(NF.wpSaved, 10)} <span>${tr("categoryLbl")}: ${catLabels[state.wpCategory]||"Saved"}</span></button>
+          ${!isSavedCat ? `<button class="wp-fpill ${state.wpDropdownIdx===1?"open":""}" id="wpPillAut">${nf(NF.edit, 10)} <span>${tr("authorshipLbl")}: ${state.wpAutoria}</span></button>` : ""}
+          ${!isSavedCat ? `<button class="wp-fpill ${state.wpDropdownIdx===2?"open":""}" id="wpPillSort">${nf(NF.star, 10)} <span>${tr("sortingLbl")}: ${state.wpSort}</span></button>` : ""}
+          <button class="wp-fpill ${state.wpSearch?"open":""}" id="wpPillSearch">${nf(NF.search, 10)} <span>${state.wpSearch || tr("search")}</span></button>
         </div>
+
+        <div id="wpSearchBar" class="wp-floating-search ${state.wpSearchMode ? "visible" : ""}">
+          ${nf(NF.search, 11, "color:var(--accent)")}
+          <input id="wpSearchInput" type="text" value="${state.wpSearch.replace(/"/g, "&quot;")}" placeholder="${tr("searchWp")}" style="flex:1;border:0;background:transparent;outline:none;font-size:10px;color:var(--fg);">
+          <button id="wpSearchClose" class="wp-fpill" style="height:20px;font-size:8px;padding:0 6px;">${nf(NF.check, 9)} Enter</button>
+        </div>
+
+        <div id="wpDropdownPanel" class="wp-dropdown ${activeDropList.length ? "visible" : ""}">
+          ${activeDropList.map(opt => `
+            <button class="wp-drop-opt ${opt.id===activeDropVal?"active":""}" data-wpdval="${opt.id}">
+              <span style="display:inline-flex;align-items:center;gap:6px;">${nf(opt.icon, 10)} ${opt.label}</span>
+              <span>${opt.id===activeDropVal ? nf(NF.check, 10) : ""}</span>
+            </button>
+          `).join("")}
+        </div>
+
         <div id="wpCarousel" class="wp-carousel">
-          ${list.map(({ w, idx }) => {
-            const active = state.wallpaperIdx === idx;
+          ${list.map(({ w, idx, isSaved }) => {
+            const isSel = isSaved && state.wallpaperIdx === idx;
+            const showCheck = state.wpConfirmedId === w.id;
             return `
-              <div class="wp-card ${active ? "selected" : ""}" data-wpidx="${idx}">
+              <div class="wp-card ${isSel ? "selected" : ""}" data-wpcard="${w.id}" data-wpidx="${idx}" data-wpsaved="${isSaved?"1":"0"}">
                 <img src="${w.thumb}" alt="${w.name}">
-                ${active ? `<div class="wp-active-badge">${nf(NF.check, 11)}</div>` : ""}
-                <div class="wp-card-overlay">
-                  <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${w.name}</span>
-                  <span style="opacity:0.8;">${w.sub}</span>
+                ${!isSaved ? `<div class="wp-unsaved-badge">${nf(NF.wpSaved, 9)} ${tr("unsavedTemp")}</div>` : ""}
+                <div class="wp-check-badge ${showCheck?"flash":""}">${nf(NF.check, 11, "color:#4ade80")}</div>
+                <div class="wp-glass-bar">
+                  <div class="wp-inline-box">
+                    <input class="wp-inline-input" type="text" value="${w.name.replace(/"/g, "&quot;")}" ${!isSaved ? "readonly" : ""} data-wprename="${idx}">
+                  </div>
+                  <button class="wp-side-btn ${isSaved?"del":"save"}" data-wpside="${idx}" title="${isSaved?tr("delete"):"Save"}">
+                    ${nf(isSaved ? NF.trash : NF.wpSaved, 11)}
+                  </button>
                 </div>
               </div>
             `;
-          }).join("") || `<div style="padding:36px 20px;color:var(--muted);font-size:11px;width:100%;text-align:center;">${tr("emptyList")}</div>`}
+          }).join("") || `<div style="width:100%;text-align:center;color:var(--muted);font-size:11px;">${tr("emptyList")}</div>`}
         </div>
       </div>
     `;
 
-    body.querySelectorAll("[data-wpcat]").forEach(b => b.onclick = () => {
-      state.wpCategory = b.dataset.wpcat;
-      renderPanel();
-    });
+    $("wpTopHotzone").onmouseenter = () => {
+      clearTimeout(wpHideTimer);
+      if (!state.wpFiltersVisible && !state.wpSearchMode) {
+        state.wpFiltersVisible = true;
+        renderPanel();
+      }
+    };
+    $("wpFilterBar").onmouseenter = () => clearTimeout(wpHideTimer);
+    $("wpFilterBar").onmouseleave = () => {
+      if (state.wpDropdownIdx < 0 && !state.tourActive) {
+        clearTimeout(wpHideTimer);
+        wpHideTimer = setTimeout(() => {
+          if (state.activePanel === "wallpaper" && state.wpDropdownIdx < 0 && !state.tourActive) {
+            state.wpFiltersVisible = false;
+            renderPanel();
+          }
+        }, 2800);
+      }
+    };
+
+    $("wpPillCat").onclick = e => { e.stopPropagation(); state.wpDropdownIdx = (state.wpDropdownIdx === 0) ? -1 : 0; state.wpFiltersVisible = true; renderPanel(); };
+    if ($("wpPillAut")) $("wpPillAut").onclick = e => { e.stopPropagation(); state.wpDropdownIdx = (state.wpDropdownIdx === 1) ? -1 : 1; state.wpFiltersVisible = true; renderPanel(); };
+    if ($("wpPillSort")) $("wpPillSort").onclick = e => { e.stopPropagation(); state.wpDropdownIdx = (state.wpDropdownIdx === 2) ? -1 : 2; state.wpFiltersVisible = true; renderPanel(); };
+    $("wpPillSearch").onclick = e => { e.stopPropagation(); state.wpFiltersVisible = false; state.wpDropdownIdx = -1; state.wpSearchMode = true; renderPanel(); if ($("wpSearchInput")) $("wpSearchInput").focus(); };
+    $("wpSearchClose").onclick = e => { e.stopPropagation(); state.wpSearchMode = false; renderPanel(); };
+
     const wpSearch = $("wpSearchInput");
     if (wpSearch) {
       wpSearch.oninput = () => {
@@ -3670,10 +3852,92 @@
         const ni = $("wpSearchInput");
         if (ni) { ni.focus(); ni.setSelectionRange(pos, pos); }
       };
+      wpSearch.onkeydown = e => {
+        if (e.key === "Enter" || e.key === "Escape") {
+          e.stopPropagation();
+          if (e.key === "Escape" && wpSearch.value) { state.wpSearch = ""; }
+          state.wpSearchMode = false;
+          renderPanel();
+        }
+      };
     }
-    body.querySelectorAll("[data-wpidx]").forEach(card => card.onclick = () => {
-      selectWallpaper(Number(card.dataset.wpidx));
+
+    body.querySelectorAll("[data-wpdval]").forEach(b => b.onclick = e => {
+      e.stopPropagation();
+      const val = b.dataset.wpdval;
+      if (state.wpDropdownIdx === 0) state.wpCategory = val;
+      else if (state.wpDropdownIdx === 1) state.wpAutoria = val;
+      else if (state.wpDropdownIdx === 2) state.wpSort = val;
+      state.wpDropdownIdx = -1;
+      renderPanel();
     });
+
+    body.querySelectorAll(".wp-card").forEach(card => {
+      card.onclick = e => {
+        if (e.target.closest(".wp-glass-bar")) return;
+        const idx = Number(card.dataset.wpidx);
+        const isSaved = card.dataset.wpsaved === "1";
+        if (isSaved) {
+          selectWallpaper(idx);
+        } else {
+          const item = state.wpExtraOnline[idx - WALLPAPERS.length];
+          if (item) {
+            state.wpConfirmedId = item.id;
+            $("wallpaperImg").src = item.img;
+            $("depthMaskImg").src = item.mask;
+            showOsd("theme", item.name);
+            renderPanel();
+          }
+        }
+      };
+    });
+
+    body.querySelectorAll(".wp-inline-input").forEach(inp => {
+      inp.onclick = e => e.stopPropagation();
+      inp.onkeydown = e => {
+        e.stopPropagation();
+        if (e.key === "Enter") {
+          const idx = Number(inp.dataset.wprename);
+          const v = inp.value.trim();
+          if (v && WALLPAPERS[idx]) {
+            WALLPAPERS[idx].name = v;
+            showOsd("theme", "Renamed: " + v);
+          }
+          inp.blur();
+          renderPanel();
+        } else if (e.key === "Escape") {
+          renderPanel();
+        }
+      };
+    });
+
+    body.querySelectorAll("[data-wpside]").forEach(btn => {
+      btn.onclick = e => {
+        e.stopPropagation();
+        const idx = Number(btn.dataset.wpside);
+        if (idx < WALLPAPERS.length) {
+          const card = btn.closest(".wp-card");
+          if (card) card.classList.add("crumpling");
+          setTimeout(() => {
+            showOsd("theme", "Deleted: " + WALLPAPERS[idx].name);
+            if (state.activePanel === "wallpaper") renderPanel();
+          }, 540);
+        } else {
+          const item = state.wpExtraOnline.splice(idx - WALLPAPERS.length, 1)[0];
+          if (item) {
+            WALLPAPERS.push({ ...item, cat: "saved" });
+            state.wpCategory = "saved";
+            selectWallpaper(WALLPAPERS.length - 1);
+            showOsd("theme", "Saved: " + item.name);
+          }
+        }
+      };
+    });
+
+    const selCard = body.querySelector("#wpCarousel .wp-card.selected");
+    if (selCard && selCard.scrollIntoView) {
+      selCard.scrollIntoView({ inline: "center", block: "nearest" });
+    }
   }
 
   // Exact 1:1 ControlCenterScreen.qml Renderer
