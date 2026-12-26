@@ -558,16 +558,227 @@
     color: #dfe4f8;
   }
 
-  /* Desktop Widgets Layer */
+  /* Desktop Widgets Layer + AlignmentGuides + ResizeCorners (1:1 WidgetManager.qml) */
   .desktop-widgets-layer { position: absolute; inset: 0; z-index: 6; pointer-events: none; transition: opacity 0.25s ease; }
-  .desktop-widget { position: absolute; pointer-events: auto; border-radius: 18px; padding: 12px 14px; }
-  .desktop-widget.dragging { outline: 1.5px dashed var(--accent); outline-offset: 3px; }
-  .widget-hdr { display: flex; align-items: center; justify-content: space-between; font-size: 11px; font-weight: 700; margin-bottom: 8px; cursor: grab; }
-  .sysmon-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
-  .sysmon-tile { background: var(--glass-card); border: 1px solid rgba(255,255,255,0.09); border-radius: 10px; padding: 7px 9px; font-size: 11px; }
-  .sysmon-bar { height: 4px; border-radius: 2px; background: rgba(255,255,255,0.12); margin-top: 5px; overflow: hidden; }
-  .sysmon-fill { height: 100%; border-radius: 2px; background: var(--accent); transition: width 0.35s ease; }
-  .sticky-area { width: 100%; height: 90px; resize: none; background: rgba(0,0,0,0.22); border: 1px solid rgba(255,255,255,0.10); border-radius: 10px; padding: 8px; font-size: 11px; outline: none; }
+  .desktop-widgets-layer.overlay-mode { z-index: 44; }
+  .desktop-widgets-layer.pinned-reveal { z-index: 44; }
+  .widgets-guide-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 80; opacity: 0; transition: opacity 0.12s ease; }
+  .widgets-guide-svg.visible { opacity: 1; }
+
+  .desktop-widget {
+    position: absolute;
+    pointer-events: auto;
+    border-radius: 18px;
+    border: 1.5px solid transparent;
+    transition: left 0.2s var(--smooth), top 0.2s var(--smooth), width 0.2s var(--smooth), height 0.2s var(--smooth), opacity 0.24s ease, transform 0.22s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+    overflow: visible;
+  }
+  .desktop-widget.no-anim { transition: opacity 0.24s ease, border-color 0.15s ease !important; }
+  .desktop-widget.hidden-widget { opacity: 0 !important; pointer-events: none !important; transform: scale(0.95); }
+  .desktop-widget.edit-mode { border-color: var(--accent) !important; cursor: grab; }
+  .desktop-widget.dragging-now { cursor: grabbing !important; }
+
+  .widget-top-actions {
+    position: absolute;
+    top: 3px; right: 4px; z-index: 36;
+    display: flex; align-items: center; gap: 3px;
+  }
+  .widget-corner-btn {
+    width: 20px; height: 20px; border-radius: 10px; border: 0;
+    background: var(--surface); color: var(--muted);
+    display: grid; place-items: center; cursor: pointer;
+    opacity: 0; transition: opacity 0.15s ease, background 0.15s ease, color 0.15s ease;
+  }
+  .desktop-widget:hover .widget-corner-btn,
+  .desktop-widget.edit-mode .widget-corner-btn { opacity: 0.55; }
+  .widget-corner-btn:hover { opacity: 1 !important; background: var(--surface-hover); color: var(--fg); }
+  .widget-corner-btn.active { opacity: 1 !important; background: var(--accent-surf); color: var(--accent); }
+
+  /* WidgetResizeCorner.qml (4 curved resize handles) */
+  .resize-corner {
+    position: absolute; width: 16px; height: 16px; z-index: 30;
+    opacity: 0; transition: opacity 0.15s ease;
+  }
+  .desktop-widget:hover .resize-corner { opacity: 0.35; }
+  .resize-corner:hover,
+  .desktop-widget.edit-mode .resize-corner,
+  .desktop-widget.resizing-now .resize-corner { opacity: 1 !important; }
+  .resize-corner.tl { top: 0; left: 0; cursor: nwse-resize; }
+  .resize-corner.tr { top: 0; right: 0; cursor: nesw-resize; }
+  .resize-corner.bl { bottom: 0; left: 0; cursor: nesw-resize; }
+  .resize-corner.br { bottom: 0; right: 0; cursor: nwse-resize; }
+  .resize-corner svg { width: 100%; height: 100%; display: block; pointer-events: none; }
+
+  /* SystemMonitorWidget (4x1 / 2x2 / 1x4 responsive grid + 3D coin flip tiles + SVG sparklines) */
+  .sysmon-inner { position: absolute; inset: 0; padding: 14px 12px 12px; display: grid; gap: 8px; }
+  .sysmon-inner.compact-pad { padding: 12px 9px 9px; gap: 6px; }
+  .sysmon-inner.cols-2 { grid-template-columns: repeat(2, 1fr); grid-template-rows: repeat(2, 1fr); }
+  .sysmon-inner.cols-4 { grid-template-columns: repeat(4, 1fr); grid-template-rows: 1fr; }
+  .sysmon-inner.cols-1 { grid-template-columns: 1fr; grid-template-rows: repeat(4, 1fr); }
+
+  .sysmon-tile-wrap { perspective: 750px; min-width: 0; min-height: 0; cursor: pointer; }
+  .desktop-widget.edit-mode .sysmon-tile-wrap { cursor: grab; }
+  .sysmon-tile-card {
+    position: relative; width: 100%; height: 100%;
+    transform-style: preserve-3d;
+    transition: transform 0.38s var(--jelly);
+  }
+  .sysmon-tile-card.flipped { transform: rotateY(180deg); }
+  .sysmon-face {
+    position: absolute; inset: 0; border-radius: 12px; padding: 8px 9px;
+    background: var(--glass-card);
+    backface-visibility: hidden; -webkit-backface-visibility: hidden;
+    display: flex; flex-direction: column; justify-content: space-between; overflow: hidden;
+  }
+  .sysmon-face.back { transform: rotateY(180deg); justify-content: flex-start; gap: 3px; }
+  .sysmon-top-row { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+  .sysmon-lbl-grp { display: flex; align-items: center; gap: 5px; min-width: 0; }
+  .sysmon-icon-badge { width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; font-size: 10px; flex-shrink: 0; }
+  .sysmon-name { font-size: 10.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sysmon-pct { font-size: 12.5px; font-weight: 800; flex-shrink: 0; }
+  .sysmon-sub { font-size: 9.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sysmon-spark-box { flex: 1; min-height: 16px; border-radius: 6px; background: rgba(0,0,0,0.20); margin: 3px 0 4px; overflow: hidden; position: relative; }
+  .sysmon-spark-svg { width: 100%; height: 100%; display: block; }
+  .sysmon-bar { height: 4px; border-radius: 2px; background: rgba(255,255,255,0.11); overflow: hidden; flex-shrink: 0; }
+  .sysmon-fill { height: 100%; border-radius: 2px; transition: width 0.35s ease; }
+
+  /* MediaWidget (Standard Player + Synced Lyrics Mode + Scrubber + 6 Controls) */
+  .media-w-inner { position: absolute; inset: 0; padding: 13px 12px 11px; display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; }
+  .media-w-inner.compact { padding: 9px 10px 8px; }
+  .media-w-top { display: flex; align-items: center; gap: 10px; padding-right: 24px; min-width: 0; }
+  .media-w-art {
+    width: 50px; height: 50px; border-radius: 12px; flex-shrink: 0;
+    display: grid; place-items: center; position: relative; overflow: hidden;
+    background: linear-gradient(135deg, rgba(137,180,250,0.28), rgba(245,194,231,0.18));
+  }
+  .media-w-inner.compact .media-w-art { width: 36px; height: 36px; border-radius: 9px; }
+  .media-w-ctrl-row { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 2px; }
+  .mw-btn {
+    width: 24px; height: 24px; border-radius: 12px; border: 0; background: transparent;
+    color: var(--fg); display: grid; place-items: center; cursor: pointer; position: relative;
+    transition: background 0.15s ease, color 0.15s ease, opacity 0.15s ease, transform 0.15s var(--jelly);
+  }
+  .mw-btn:hover { background: var(--surface-hover); color: var(--accent); transform: scale(1.1); }
+  .mw-btn.toggle-off { opacity: 0.35; }
+  .mw-btn.toggle-off:hover { opacity: 0.78; }
+  .mw-btn.toggle-on { opacity: 1; background: var(--accent-surf); color: var(--accent); }
+  .mw-btn.play-main { width: 32px; height: 32px; border-radius: 16px; background: var(--accent-surf); color: var(--accent); }
+  .mw-btn.play-main.paused { opacity: 0.40; }
+  .mw-btn.play-main:hover { background: var(--accent); color: var(--bg); opacity: 1; }
+  .mw-track-1-badge {
+    position: absolute; top: 1px; right: 1px; width: 9px; height: 9px; border-radius: 5px;
+    background: var(--accent); color: var(--bg); font-size: 7.5px; font-weight: 800; display: grid; place-items: center;
+  }
+  .mw-lyrics-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; padding: 4px 2px 24px; scrollbar-width: none; }
+  .mw-lyrics-list::-webkit-scrollbar { display: none; }
+  .mw-lyric-line { font-size: 11px; color: var(--muted); opacity: 0.58; cursor: pointer; transition: color 0.18s, opacity 0.18s, font-size 0.18s; line-height: 1.35; }
+  .mw-lyric-line.active { font-size: 12.5px; font-weight: 800; color: var(--accent); opacity: 1; }
+  .mw-lyrics-float-bar {
+    position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%) translateY(6px);
+    height: 28px; padding: 0 8px; border-radius: 14px;
+    background: var(--surface); border: 1px solid var(--glass-rim);
+    display: flex; align-items: center; gap: 6px;
+    opacity: 0; pointer-events: none; transition: opacity 0.18s ease, transform 0.18s ease;
+  }
+  .media-w-inner.lyrics-mode:hover .mw-lyrics-float-bar { opacity: 1; pointer-events: auto; transform: translateX(-50%) translateY(0); }
+
+  /* StickyNotesWidget & Detached Paper Sheet (StickyNoteEditor.qml + StickyNotesStore.qml) */
+  .sn-card {
+    background: var(--sn-paper, #f9e2af) !important;
+    color: var(--sn-ink, #11111b) !important;
+    backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+    box-shadow: 0 14px 36px rgba(0,0,0,0.42) !important;
+    overflow: hidden !important;
+  }
+  .sn-shell { position: absolute; inset: 0; display: flex; flex-direction: column; }
+  .sn-header {
+    height: 30px; flex-shrink: 0; background: var(--sn-header, #e2cc9e);
+    border-bottom: 1px solid var(--sn-border, #c7b48b);
+    display: flex; align-items: center; padding: 0 30px 0 8px; gap: 4px; position: relative;
+  }
+  .sn-tabs-scroll { flex: 1; display: flex; align-items: center; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+  .sn-tabs-scroll::-webkit-scrollbar { display: none; }
+  .sn-tab {
+    height: 22px; flex-shrink: 0; border-radius: 11px; border: 1.5px solid rgba(17,17,27,0.38);
+    display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+    transition: width 0.2s var(--smooth), background 0.15s ease, transform 0.15s ease;
+  }
+  .sn-tab.circle { width: 13px; height: 13px; padding: 0; }
+  .sn-tab.circle:hover { width: 15px; height: 15px; border-color: var(--sn-accent); }
+  .sn-tab.active-pill {
+    flex: 1; min-width: 108px; max-width: 210px; padding: 0 7px; gap: 6px; justify-content: flex-start;
+    background: rgba(0,0,0,0.09); border-width: 1px; border-color: rgba(17,17,27,0.16);
+  }
+  .sn-tab.pending-del { background: #ff5f56 !important; color: #4d0000 !important; border-color: #d9433b !important; }
+  .sn-tab.circle.pending-del { width: 20px; height: 20px; }
+  .sn-tab-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; border: 1px solid rgba(0,0,0,0.22); }
+  .sn-title-input {
+    width: 100%; border: 0; background: transparent; outline: none;
+    font-size: 11px; font-weight: 700; color: inherit; min-width: 0;
+  }
+  .sn-title-input::placeholder { color: var(--sn-muted); opacity: 0.85; }
+  .sn-add-tab-btn {
+    width: 18px; height: 18px; border-radius: 9px; border: 0; background: transparent;
+    color: var(--sn-muted); display: grid; place-items: center; cursor: pointer; flex-shrink: 0;
+  }
+  .sn-add-tab-btn:hover { background: rgba(0,0,0,0.12); color: var(--sn-accent); }
+
+  .sn-body { flex: 1; min-height: 0; position: relative; padding: 9px 10px 18px; overflow-y: auto; scrollbar-width: none; }
+  .sn-body::-webkit-scrollbar { display: none; }
+  .sn-line-row { display: flex; align-items: flex-start; gap: 6px; font-size: 11px; line-height: 1.38; margin-bottom: 3px; cursor: text; }
+  .sn-chk-btn {
+    width: 15px; height: 16px; border: 0; background: transparent; padding: 0; cursor: pointer;
+    color: var(--sn-accent); display: grid; place-items: center; flex-shrink: 0; margin-top: 1px;
+  }
+  .sn-bullet-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--sn-accent); flex-shrink: 0; margin: 6px 4px 0; }
+  .sn-line-text.checked { text-decoration: line-through; color: var(--sn-muted); }
+  .sn-editor-ta {
+    width: 100%; height: 100%; min-height: 96px; resize: none; border: 0; outline: none;
+    background: transparent; font-size: 11px; line-height: 1.38; color: var(--sn-ink);
+  }
+  .sn-footer {
+    height: 0; opacity: 0; overflow: hidden; flex-shrink: 0;
+    background: rgba(0,0,0,0.07); padding: 0 8px;
+    display: flex; align-items: center; justify-content: space-between; gap: 4px;
+    transition: height 0.18s var(--smooth), opacity 0.15s ease;
+  }
+  .sn-shell:hover .sn-footer,
+  .sn-shell.picker-open .sn-footer { height: 26px; opacity: 1; }
+  .sn-fbtn {
+    width: 20px; height: 18px; border-radius: 5px; border: 0; background: transparent;
+    color: var(--sn-ink); font-size: 10.5px; font-weight: 700; display: grid; place-items: center; cursor: pointer;
+  }
+  .sn-fbtn:hover { background: rgba(0,0,0,0.12); color: var(--sn-accent); }
+  .sn-fbtn.del:hover { background: rgba(255,95,86,0.22); color: #ff5f56; }
+  .sn-vim-badge {
+    height: 15px; padding: 0 5px; border-radius: 4px; background: rgba(0,0,0,0.12);
+    color: var(--sn-accent); font-size: 8.5px; font-weight: 800; display: grid; place-items: center;
+  }
+  .sn-color-popover {
+    position: absolute; bottom: 32px; right: 8px; z-index: 35; height: 32px; padding: 0 7px; border-radius: 16px;
+    background: rgba(18,19,28,0.92); border: 1px solid rgba(255,255,255,0.16);
+    display: flex; align-items: center; gap: 5px;
+  }
+  .sn-paper-swatch {
+    width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid rgba(0,0,0,0.25);
+    cursor: pointer; display: grid; place-items: center; transition: transform 0.14s var(--jelly);
+  }
+  .sn-paper-swatch:hover { transform: scale(1.16); }
+  .sn-paper-swatch.sel { outline: 2px solid #fff; outline-offset: 1px; }
+
+  /* Dog-Ear Peel Corner (Bottom-Right) */
+  .sn-peel-corner {
+    position: absolute; right: 0; bottom: 0; width: 32px; height: 32px; z-index: 28;
+    cursor: grab; transition: width 0.16s var(--smooth), height 0.16s var(--smooth);
+  }
+  .sn-peel-corner:hover { width: 46px; height: 46px; }
+  .desktop-widget.edit-mode .sn-peel-corner { display: none; }
+  .sn-peel-corner svg { width: 100%; height: 100%; display: block; pointer-events: none; }
+  .sn-tear-ghost {
+    position: absolute; z-index: 65; border-radius: 18px; padding: 12px; pointer-events: none;
+    transform: rotate(-2.5deg); box-shadow: 0 18px 40px rgba(0,0,0,0.5);
+  }
+  .desktop-widgets-layer.pinned-reveal .desktop-widget:not(.is-pinned) { opacity: 0 !important; pointer-events: none !important; }
 
   /* OSD Capsule (256x56 / 296x56) */
   .osd-capsule {
@@ -842,42 +1053,14 @@
 
     <div id="windowsLayer" class="windows-layer unlocked-only"></div>
 
-    <!-- Desktop Widgets Layer -->
+    <!-- Desktop Widgets Layer (AlignmentGuides + SystemMonitor + Media + StickyNotes + Detached) -->
     <div id="widgetsLayer" class="desktop-widgets-layer unlocked-only">
-      <div id="widgetSysmon" class="desktop-widget liquid-glass" style="left: 22px; top: 68px; width: 244px;">
-        <div class="widget-hdr" data-drag="widgetSysmon">
-          <span id="sysmonTitle">System Monitor</span>
-          <span style="color:var(--accent);font-size:10px;">qs-sysmon</span>
-        </div>
-        <div class="sysmon-grid">
-          <div class="sysmon-tile">CPU <b id="simCpuVal">24%</b><div class="sysmon-bar"><div id="simCpuBar" class="sysmon-fill" style="width:24%"></div></div></div>
-          <div class="sysmon-tile">GPU <b id="simGpuVal">18%</b><div class="sysmon-bar"><div id="simGpuBar" class="sysmon-fill" style="width:18%"></div></div></div>
-          <div class="sysmon-tile">RAM <b>3.6G</b><div class="sysmon-bar"><div class="sysmon-fill" style="width:47%"></div></div></div>
-          <div class="sysmon-tile">NVMe <b>41°C</b><div class="sysmon-bar"><div class="sysmon-fill" style="width:36%"></div></div></div>
-        </div>
-      </div>
-
-      <div id="widgetMedia" class="desktop-widget liquid-glass" style="left: 22px; top: 230px; width: 244px;">
-        <div class="widget-hdr" data-drag="widgetMedia">
-          <span id="wMediaHdr">Media</span>
-          <span id="wMediaSpotifyGlyph" class="nf" style="color:var(--accent);font-size:13px;"></span>
-        </div>
-        <div style="display:flex;align-items:center;gap:10px;">
-          <div class="squircle-36" style="color:var(--accent);"><span id="wMediaArtGlyph" class="nf"></span></div>
-          <div style="flex:1;min-width:0;">
-            <div id="wMediaTitle" style="font-size:11.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Samba De Orly</div>
-            <div id="wMediaArtist" style="font-size:10px;color:var(--muted);">Toquinho</div>
-          </div>
-        </div>
-      </div>
-
-      <div id="widgetNotes" class="desktop-widget liquid-glass" style="right: 22px; top: 68px; width: 248px;">
-        <div class="widget-hdr" data-drag="widgetNotes">
-          <span id="notesTitle">Sticky Notes</span>
-          <span style="color:var(--accent);font-size:10px;">INSERT</span>
-        </div>
-        <textarea id="stickyTextarea" class="sticky-area" spellcheck="false">- [x] Audit codebase&#10;- [ ] Try Ctrl+Ctrl Radial&#10;**Sticky Notes** rich text</textarea>
-      </div>
+      <svg id="widgetsGuideSvg" class="widgets-guide-svg"></svg>
+      <div id="widgetSysmon" class="desktop-widget liquid-glass" data-wid="sysmon"></div>
+      <div id="widgetMedia" class="desktop-widget liquid-glass" data-wid="media"></div>
+      <div id="widgetNotes" class="desktop-widget sn-card" data-wid="notes"></div>
+      <div id="widgetsDetachedLayer"></div>
+      <div id="snTearGhost" class="sn-tear-ghost" style="display:none;"></div>
     </div>
 
     <div id="notifPopupsStack" class="notif-popups-stack unlocked-only"></div>
@@ -1043,7 +1226,22 @@
     mic:       C(0xf036c), // 󰍬
     headphone: C(0xf02cd), // 󰋍
     speaker:   C(0xf04dc), // 󰓜
-    file:      C(0xf0214)  // 󰈔
+    file:      C(0xf0214), // 󰈔
+    cpu:       C(0xf035b), // 󰍛
+    gpu:       C(0xf08ae), // 󰢮
+    ram:       C(0xf061a), // 󰘚
+    ssd:       C(0xf05ee), // 󰗮
+    plus:      C(0xf0415), // 󰐕
+    palette:   C(0xf03d8), // 󰏘
+    tear:      C(0xf04e9), // 󰓩
+    dock:      C(0xf0337), // 󰌷
+    bullet:    C(0xf027b), // 󰉻
+    chkOn:     C(0xf0132), // 󰄲
+    chkOff:    C(0xf0131), // 󰄱
+    shuffle:   C(0xf049e), // 󰒞
+    repeat:    C(0xf0456), // 󰑖
+    pin:       C(0xf0403), // 󰐃
+    unpin:     C(0xf0931)  // 󰤱
   };
 
   function nf(glyph, sizePx, extraStyle) {
@@ -1110,7 +1308,20 @@
       clear: "Clear",
       delete: "Delete",
       emptyList: "Empty",
-      closeHint: "Close (#ff5f56)"
+      closeHint: "Close (#ff5f56)",
+      widgetsShowDesktop: "Show on Desktop",
+      widgetsAvailable: "Catalog (WidgetManager)",
+      widgetsInsert: "Insert",
+      widgetsRemove: "Remove",
+      widgetsAdded: "Active",
+      widgetsReset: "Reset Positions",
+      untitledPage: "Untitled Page",
+      stickyHintTitle: "Page title...",
+      savedToast: "SAVED",
+      openSpotify: "Open Spotify",
+      lyricsOn: "Lyrics",
+      overlayOn: "Overlay (Super+D)",
+      pinnedPeek: "Pinned Peek (Alt+Space)"
     },
     "pt-BR": {
       guideBtn: "Guia",
@@ -1166,7 +1377,20 @@
       clear: "Limpar",
       delete: "Excluir",
       emptyList: "Vazio",
-      closeHint: "Fechar (#ff5f56)"
+      closeHint: "Fechar (#ff5f56)",
+      widgetsShowDesktop: "Exibir no Desktop",
+      widgetsAvailable: "Catálogo (WidgetManager)",
+      widgetsInsert: "Inserir",
+      widgetsRemove: "Remover",
+      widgetsAdded: "Ativo",
+      widgetsReset: "Resetar Posições",
+      untitledPage: "Página",
+      stickyHintTitle: "Título da página...",
+      savedToast: "SALVO",
+      openSpotify: "Abrir Spotify",
+      lyricsOn: "Letras",
+      overlayOn: "Overlay (Super+D)",
+      pinnedPeek: "Fixados (Alt+Space)"
     }
   };
 
@@ -1188,9 +1412,34 @@
   ];
 
   const TRACKS = [
-    { title: "Samba De Orly", artist: "Toquinho & Vinicius", duration: 157, pos: 42, color: "#89b4fa" },
-    { title: "Preciso Me Encontrar", artist: "Cartola", duration: 178, pos: 18, color: "#f9e2af" },
-    { title: "Águas de Março", artist: "Elis Regina & Tom Jobim", duration: 212, pos: 64, color: "#94e2d5" }
+    {
+      title: "Samba De Orly", artist: "Toquinho & Vinicius", duration: 157, pos: 42, color: "#89b4fa",
+      lyrics: [
+        { t: 10, l: "Vai, meu irmão, pega esse avião" },
+        { t: 28, l: "Você tem razão de correr assim desse frio" },
+        { t: 40, l: "Beija o meu Rio de Janeiro antes que um aventureiro" },
+        { t: 68, l: "Lance mão, pede perdão, pela omissão um tanto forçada" },
+        { t: 104, l: "Diz como vai o samba na madrugada" }
+      ]
+    },
+    {
+      title: "Preciso Me Encontrar", artist: "Cartola", duration: 178, pos: 18, color: "#f9e2af",
+      lyrics: [
+        { t: 8, l: "Deixe-me ir, preciso andar" },
+        { t: 22, l: "Vou por aí a procurar, rir pra não chorar" },
+        { t: 54, l: "Quero assistir ao sol nascer, ver as águas dos rios correr" },
+        { t: 98, l: "Ouvir os pássaros cantar, eu quero nascer, quero viver" }
+      ]
+    },
+    {
+      title: "Águas de Março", artist: "Elis Regina & Tom Jobim", duration: 212, pos: 64, color: "#94e2d5",
+      lyrics: [
+        { t: 12, l: "É pau, é pedra, é o fim do caminho" },
+        { t: 38, l: "É um resto de toco, é um pouco sozinho" },
+        { t: 62, l: "São as águas de março fechando o verão" },
+        { t: 112, l: "É a promessa de vida no teu coração" }
+      ]
+    }
   ];
 
   const state = {
@@ -1263,7 +1512,50 @@
       { name: "Firefox ESR", desc: "Web Browser", cat: "App", glyph: NF.web },
       { name: "~/.config/quickshell/Theme.qml", desc: "60-30-10 Palette & Glass", cat: "File", glyph: NF.file },
       { name: "~/.config/hypr/modules/keybindings.lua", desc: "Hyprland Lua Keybinds", cat: "File", glyph: NF.file }
-    ]
+    ],
+    widgetOverlay: false,
+    pinnedRevealed: false,
+    widgetGuideLines: [],
+    widgetDraggingId: "",
+    widgetResizingId: "",
+    widgets: {
+      sysmon: { id: "sysmon", enabled: true, x: 20, y: 69, w: 344, h: 218, minW: 260, minH: 168, maxW: 728, maxH: 460, pinned: true, editMode: false },
+      media:  { id: "media",  enabled: true, x: 20, y: 299, w: 344, h: 142, minW: 240, minH: 104, maxW: 728, maxH: 460, pinned: false, editMode: false, showLyrics: false },
+      notes:  { id: "notes",  enabled: true, x: -1, y: 69, w: 344, h: 224, minW: 260, minH: 180, maxW: 728, maxH: 460, pinned: true, editMode: false }
+    },
+    sysmonData: {
+      cpu: 24, gpu: 18, ram: 47, disk: 47,
+      cpuHist: [18,21,25,22,28,31,26,20,19,23,27,25,22,24,29,33,28,24,21,20,25,27,24,22,26,23,25,24],
+      gpuHist: [12,14,16,15,20,24,19,15,14,17,21,18,16,18,22,25,20,17,16,15,19,21,18,17,19,16,18,18],
+      ramHist: [44,44,45,45,46,46,46,47,47,46,47,47,47,48,48,47,47,47,46,47,47,47,47,47,48,47,47,47],
+      diskHist: [8,12,6,18,24,11,5,9,14,22,16,7,10,15,12,8,6,19,28,14,9,11,13,7,9,15,12,10],
+      flipped: { cpu: false, gpu: false, ram: false, disk: false }
+    },
+    mediaShuffle: false,
+    mediaLoop: "None",
+    stickyStore: {
+      activePadIdx: 0,
+      editingBody: false,
+      pendingDeleteId: "",
+      colorPickerId: "",
+      pages: [
+        {
+          id: "sn_1", title: "Widgets Architecture", paperColor: "color3", detached: false,
+          x: 390, y: 310, w: 310, h: 196,
+          content: "[x] Long press 420ms or pencil to Edit\n[ ] Drag 4 curved corners to resize\n• Pull bottom-right ear to tear off!"
+        },
+        {
+          id: "sn_2", title: "Snap & Push", paperColor: "color4", detached: false,
+          x: 410, y: 330, w: 310, h: 196,
+          content: "**Canva Guides**: snaps to DynamicBar\n[ ] Drag one widget into another to push\n• Never overlaps DynamicBar or borders"
+        },
+        {
+          id: "sn_3", title: "Lyrics & Flip", paperColor: "color2", detached: false,
+          x: 430, y: 350, w: 310, h: 196,
+          content: "[x] Click CPU/GPU/RAM/SSD tiles to flip\n• Click Mic in MediaWidget for Lyrics"
+        }
+      ]
+    }
   };
 
   function tr(key) {
@@ -1513,32 +1805,43 @@
     },
     {
       chip: { "en-US": "8. Widgets & Hub", "pt-BR": "8. Widgets & Hub" },
-      title: { "en-US": "Desktop Widgets & 800ms Radial Quick Access", "pt-BR": "Widgets & Anel Radial 800ms" },
+      title: { "en-US": "Widgets Physics, Expansion & Radial Hub", "pt-BR": "Física dos Widgets, Expansão & Hub Radial" },
       what: {
-        "en-US": "Desktop widgets (`SystemMonitor`, `Media`, `StickyNotes`) plus the draggable AssistiveTouch hub opening 6 circular satellites clockwise in `800ms`.",
-        "pt-BR": "Widgets de desktop (`SystemMonitor`, `Media`, `StickyNotes`) e o hub AssistiveTouch que abre 6 satélites circulares em sentido horário em `800ms`."
+        "en-US": "Modular desktop widgets (`SystemMonitorWidget`, `MediaWidget`, `StickyNotesWidget`) using `WidgetManager` snap guides, push/wedge anti-collision physics, and continuous 4-corner expansion (`max 728x460`), plus the `800ms` radial hub.",
+        "pt-BR": "Widgets modulares (`SystemMonitorWidget`, `MediaWidget`, `StickyNotesWidget`) com guias de alinhamento do `WidgetManager`, física de empurrão/cunha sem sobreposição e expansão contínua nos 4 cantos (`máx 728x460`), além do hub radial de `800ms`."
       },
       how: {
         "en-US": [
-          "Click the bottom-left hub or press `Ctrl` twice (`Ctrl+Ctrl`) to expand Screenshot, Record, Game Mode, Power, Quick Apps & Lock.",
-          "Drag any widget by its header across the desktop."
+          "**Move & Resize (`WidgetResizeCorner`)**: Hold any widget `420ms` (or hover top-right -> `󰏫`) to enter Edit Mode, drag with `AlignmentGuides` (10px snap + push/wedge physics), or drag the 4 curved corners.",
+          "**System Monitor**: Resizes responsively between `2x2`, `4x1`, and `1x4`; click any tile (`CPU/GPU/RAM/SSD`) for a 3D coin-flip hardware view.",
+          "**Spotify Media**: Interactive scrubber, 6 controls (`Shuffle/Prev/Play/Next/Loop/Mic`) and synced **Lyrics Mode (`󰍬`)**.",
+          "**Sticky Notes**: Circle tabs expand on select, right-click tab turns `#ff5f56` (`Regra 11`), interactive `[x]` checklists, auto-hiding footer palette (`󰏘`), and bottom-right dog-ear tear-off!"
         ],
         "pt-BR": [
-          "Clique no hub inferior esquerdo ou aperte `Ctrl` duas vezes (`Ctrl+Ctrl`) para expandir o anel.",
-          "Arraste qualquer widget pelo título pelo desktop."
+          "**Mover & Expandir (`WidgetResizeCorner`)**: Segure `420ms` no widget (ou clique `󰏫` no canto superior direito) para entrar no Modo Edição, arrastar com guias (`AlignmentGuides`) e física de empurrão/cunha, ou redimensionar pelos 4 cantos.",
+          "**Monitor do Sistema**: Adapta grade entre `2x2`, `4x1` e `1x4`; clique em qualquer tile para girar em 3D e ver specs.",
+          "**Mídia Spotify**: Scrubber interativo, 6 controles e **Modo Letras (`󰍬`)** sincronizado.",
+          "**Notas Adesivas**: Abas em círculos expansíveis, botão direito para excluir em `#ff5f56`, checklists clicáveis e orelha inferior direita destacável!"
         ]
       },
-      keys: "Ctrl+Ctrl (Quick Access Hub) • Super+D (Overlay) • Alt+Space (Pinned) • Super+G (Games)",
-      cmd: "quickshell ipc call widgetOverlay toggleQuickAccess",
+      keys: "Ctrl+Ctrl (Quick Access) • Super+D (Overlay + Pin) • Alt+Space (Peek Pinned) • Super+G (Game Mode)",
+      cmd: "quickshell ipc call widgets status",
       enterScene: () => {
         exitLockClean();
         state.activeWs = "4";
         state.activePanel = null;
         state.gameMode = false;
+        state.widgetOverlay = false;
+        state.pinnedRevealed = false;
+        state.widgetsEnabled = true;
         toggleQuickHub(true);
       },
       actions: [
-        { label: { "en-US": "Replay 800ms Ring", "pt-BR": "Repetir Anel 800ms" }, cls: "", fn: () => { toggleQuickHub(false); setTimeout(() => toggleQuickHub(true), 120); } },
+        { label: { "en-US": "Toggle Edit Mode", "pt-BR": "Alternar Modo Edição" }, cls: "", fn: () => { const on = !state.widgets.sysmon.editMode; ["sysmon","media","notes"].forEach(id => { state.widgets[id].editMode = on; }); renderWidgetsLayer(); } },
+        { label: { "en-US": "Overlay + Pin (Super+D)", "pt-BR": "Overlay + Fixar (Super+D)" }, cls: "secondary", fn: () => { state.widgetOverlay = !state.widgetOverlay; state.pinnedRevealed = false; applyThemeCss(); renderWidgetsLayer(); } },
+        { label: { "en-US": "Peek Pinned (Alt+Space)", "pt-BR": "Espiar Fixados (Alt+Space)" }, cls: "secondary", fn: () => { state.pinnedRevealed = !state.pinnedRevealed; state.widgetOverlay = false; renderWidgetsLayer(); } },
+        { label: { "en-US": "Reset Widgets", "pt-BR": "Resetar Widgets" }, cls: "secondary", fn: () => resetAllWidgets() },
+        { label: { "en-US": "Replay 800ms Ring", "pt-BR": "Repetir Anel 800ms" }, cls: "secondary", fn: () => { toggleQuickHub(false); setTimeout(() => toggleQuickHub(true), 120); } },
         { label: { "en-US": "Toggle Game Mode", "pt-BR": "Alternar Game Mode" }, cls: "secondary", fn: () => toggleGameMode() }
       ]
     }
@@ -1553,8 +1856,6 @@
     $("barClockGlyph").textContent = NF.clock;
     $("barBatGlyph").textContent = NF.bat3;
     $("homeMenuGlyph").textContent = NF.menu;
-    $("wMediaSpotifyGlyph").textContent = NF.spotify;
-    $("wMediaArtGlyph").textContent = NF.music;
     $("lockUserGlyph").textContent = NF.user;
     $("lockFingerPulse").textContent = NF.fprint;
     $("bioRingIcon").textContent = NF.fprint;
@@ -1913,14 +2214,10 @@
     $("toggleTutBtn").textContent = tr("guideBtn");
     $("depthClockDate").textContent = tr("dateFull");
     $("lockBigDate").textContent = tr("dateFull");
-    $("sysmonTitle").textContent = tr("sysmon");
-    $("notesTitle").textContent = tr("notes");
   }
 
   function syncWidgetsText() {
-    const trk = TRACKS[state.trackIdx];
-    $("wMediaTitle").textContent = trk.title;
-    $("wMediaArtist").textContent = trk.artist;
+    renderWidgetsLayer();
   }
 
   function renderWindows() {
@@ -2132,7 +2429,7 @@
     bindTile("ccTheme", () => toggleThemeMode(), "theme");
     bindTile("ccDnd", () => { state.dnd = !state.dnd; renderPanel(); }, null);
     bindTile("ccMon", () => { state.ccSubmenu = "display"; renderPanel(); }, "display");
-    bindTile("ccWid", () => { state.widgetsEnabled = !state.widgetsEnabled; renderPanel(); }, "depth");
+    bindTile("ccWid", () => { state.widgetsEnabled = !state.widgetsEnabled; renderWidgetsLayer(); renderPanel(); }, "widgets");
     bindTile("ccCap", () => { state.ccSubmenu = "capture"; renderPanel(); }, "capture");
     bindTile("ccGame", () => toggleGameMode(), null);
     bindTile("ccGlass", () => toggleTranslucent(), null);
@@ -2191,7 +2488,7 @@
   function renderControlSubmenu(body) {
     const subNames = {
       wifi: tr("wifi"), bluetooth: tr("bluetooth"), theme: tr("theme"),
-      audio: tr("sound"), display: tr("monitors"), depth: "Depth Clock",
+      audio: tr("sound"), display: tr("monitors"), widgets: tr("widgets"), depth: "Depth Clock",
       capture: tr("capture"), fingerprint: tr("fingerprint")
     };
     let html = `
@@ -2257,6 +2554,36 @@
           <div style="flex:1;"><div style="font-size:12px;font-weight:700;">Internal Microphone</div><div style="font-size:10px;color:var(--muted)">85%</div></div>
         </div>
       `;
+    } else if (state.ccSubmenu === "widgets") {
+      const cat = [
+        { id: "sysmon", glyph: NF.cpu, title: tr("sysmon"), desc: "260x168 .. 728x460" },
+        { id: "media", glyph: NF.spotify, title: "Spotify Media", desc: "240x104 .. 728x460" },
+        { id: "notes", glyph: NF.edit, title: tr("notes"), desc: "260x180 .. 728x460" }
+      ];
+      html += `
+        <div class="cc-box" id="subWidMaster" style="padding:10px 12px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;cursor:pointer;">
+          <span style="font-size:12px;font-weight:700;">${nf(NF.overview, 14, state.widgetsEnabled?"color:var(--accent)":"opacity:0.35")} ${tr("widgetsShowDesktop")}</span>
+          <span style="font-size:10px;font-weight:700;color:${state.widgetsEnabled?"var(--accent)":"var(--muted)"}">${state.widgetsEnabled ? tr("enabled") : tr("disabled")}</span>
+        </div>
+        <div style="font-size:10px;color:var(--muted);font-weight:700;margin-bottom:6px;">${tr("widgetsAvailable")}</div>
+        ${cat.map(c => {
+          const on = state.widgets[c.id].enabled;
+          return `
+            <div class="card-mini cc-box" style="min-height:48px;margin-bottom:6px;cursor:default;">
+              <div class="squircle-36" style="color:${on?"var(--accent)":"var(--muted)"}">${nf(c.glyph, 15)}</div>
+              <div style="flex:1;min-width:0;">
+                <div style="font-size:11.5px;font-weight:700;">${c.title}</div>
+                <div style="font-size:9.5px;color:var(--muted);">${c.desc}</div>
+              </div>
+              <button class="pill-btn ${on?"active":""}" data-wtog="${c.id}">${on ? tr("widgetsRemove") : tr("widgetsInsert")}</button>
+            </div>`;
+        }).join("")}
+        <div class="card-mini cc-box" id="subOpenDepthBtn" style="min-height:46px;margin-top:8px;">
+          <div class="squircle-36" style="color:var(--accent)">${nf(NF.clock, 15)}</div>
+          <div style="flex:1;"><div style="font-size:11.5px;font-weight:700;">AI Depth Clock</div><div style="font-size:9.5px;color:var(--muted);">${state.clockModel} · ${state.depthEnabled?"ONNX Mask":"No Mask"}</div></div>
+          ${nf(NF.caretR, 12, "color:var(--muted)")}
+        </div>
+      `;
     } else if (state.ccSubmenu === "depth") {
       html += `
         <div class="qs-grid cc-box" style="padding:6px;">
@@ -2295,6 +2622,18 @@
     body.querySelectorAll("[data-net]").forEach(b => b.onclick = () => { state.wifiNet = b.dataset.net; state.wifiOn = true; renderPanel(); });
     body.querySelectorAll("[data-btdev]").forEach(b => b.onclick = () => { state.btDev = b.dataset.btdev; state.btOn = true; renderPanel(); });
     body.querySelectorAll("[data-cmodel]").forEach(b => b.onclick = () => { state.clockModel = b.dataset.cmodel; applyThemeCss(); renderPanel(); });
+    if ($("subOpenDepthBtn")) $("subOpenDepthBtn").onclick = () => { state.ccSubmenu = "depth"; renderPanel(); };
+    if ($("subWidMaster")) $("subWidMaster").onclick = () => { state.widgetsEnabled = !state.widgetsEnabled; renderWidgetsLayer(); renderPanel(); };
+    body.querySelectorAll("[data-wtog]").forEach(b => b.onclick = () => {
+      const id = b.dataset.wtog;
+      state.widgets[id].enabled = !state.widgets[id].enabled;
+      if (state.widgets[id].enabled) {
+        const free = findFreeWidgetPos(id, state.widgets[id].w, state.widgets[id].h, state.widgets[id].x, state.widgets[id].y);
+        if (free) { state.widgets[id].x = free.x; state.widgets[id].y = free.y; }
+      }
+      renderWidgetsLayer();
+      renderPanel();
+    });
     if ($("subDepthMask")) $("subDepthMask").onclick = () => { state.depthEnabled = !state.depthEnabled; applyThemeCss(); renderPanel(); };
     if ($("subShotBtn")) $("subShotBtn").onclick = () => spawnNotification("Capture", "Screenshot Saved", "~/Pictures/Screenshots/shot.png", false, "Open");
     if ($("subRecBtn")) $("subRecBtn").onclick = () => { state.recording = !state.recording; renderBarState(); renderPanel(); };
@@ -2717,12 +3056,934 @@
   }
 
   // ------------------------------------------------------------------
-  // 8. Utilities & Global Bindings
+  // 8. WidgetManager Physics Engine, AlignmentGuides & 3 Real Widgets
   // ------------------------------------------------------------------
-  function fmtSec(sec) {
-    const s = Math.max(0, Math.floor(sec));
-    const m = Math.floor(s / 60), r = s % 60;
-    return m + ":" + (r < 10 ? "0" + r : r);
+  const WIDGET_GAP = 12;
+  const PAPER_BASE = {
+    color4: "#89b4fa", color6: "#94e2d5", color2: "#a6e3a1",
+    color3: "#f9e2af", color1: "#f38ba8", color5: "#f5c2e7", color7: "#bac2de"
+  };
+
+  function hexToRgb(hex) {
+    const c = (hex || "#f9e2af").replace("#", "");
+    const n = parseInt(c.length === 3 ? c.split("").map(x => x + x).join("") : c, 16) || 0xf9e2af;
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+
+  function shadeHex(hex, factor) {
+    const [r, g, b] = hexToRgb(hex);
+    const clamp = v => Math.max(0, Math.min(255, Math.round(v)));
+    return "#" + [clamp(r * factor), clamp(g * factor), clamp(b * factor)].map(x => x.toString(16).padStart(2, "0")).join("");
+  }
+
+  function getPaperPalette(colorKey) {
+    const key = PAPER_BASE[colorKey] ? colorKey : "color3";
+    const paper = key === "color4" ? state.accent : PAPER_BASE[key];
+    const [r, g, b] = hexToRgb(paper);
+    const lum = (r * 0.299 + g * 0.587 + b * 0.114) / 255;
+    const isLight = lum > 0.45;
+    return {
+      key, paper,
+      header: isLight ? shadeHex(paper, 0.91) : shadeHex(paper, 1.12),
+      border: isLight ? shadeHex(paper, 0.82) : shadeHex(paper, 1.24),
+      ink: isLight ? "#11111b" : "#f8f9fc",
+      muted: isLight ? "#4b4d5e" : "#cfd5ec",
+      accent: isLight ? shadeHex(paper, 0.52) : "#ffffff"
+    };
+  }
+
+  function getStageBounds() {
+    const d = $("desktop");
+    const sw = Math.max(640, d ? d.clientWidth : 980);
+    const sh = Math.max(460, d ? d.clientHeight : 680);
+    return { sw, sh, minX: 20, minY: 69, maxX: sw - 20, maxY: sh - 20 };
+  }
+
+  function getWidgetRectList(excludeId) {
+    const rects = [];
+    ["sysmon", "media", "notes"].forEach(id => {
+      const w = state.widgets[id];
+      if (!w || !w.enabled || id === excludeId) return;
+      if (w.x < 0) w.x = Math.max(20, getStageBounds().maxX - w.w);
+      rects.push({ id, isDetached: false, x: w.x, y: w.y, w: w.w, h: w.h });
+    });
+    state.stickyStore.pages.forEach(p => {
+      if (!p.detached || p.id === excludeId) return;
+      rects.push({ id: p.id, isDetached: true, x: p.x, y: p.y, w: p.w, h: p.h });
+    });
+    return rects;
+  }
+
+  function rectsOverlap(ax, ay, aw, ah, bx, by, bw, bh, gap) {
+    return (ax < bx + bw + gap) && (ax + aw + gap > bx) && (ay < by + bh + gap) && (ay + ah + gap > by);
+  }
+
+  function hasWidgetCollision(excludeId, x, y, w, h) {
+    const sb = getStageBounds();
+    if (x < sb.minX - 0.5 || y < sb.minY - 0.5 || x + w > sb.maxX + 0.5 || y + h > sb.maxY + 0.5) return true;
+    return getWidgetRectList(excludeId).some(o => rectsOverlap(x, y, w, h, o.x, o.y, o.w, o.h, WIDGET_GAP));
+  }
+
+  function findFreeWidgetPos(excludeId, w, h, prefX, prefY) {
+    const sb = getStageBounds();
+    const maxX = Math.max(sb.minX, sb.maxX - w);
+    const maxY = Math.max(sb.minY, sb.maxY - h);
+    const px = prefX >= 0 ? Math.max(sb.minX, Math.min(maxX, prefX)) : maxX;
+    const py = prefY >= 0 ? Math.max(sb.minY, Math.min(maxY, prefY)) : sb.minY;
+    if (!hasWidgetCollision(excludeId, px, py, w, h)) return { x: Math.round(px), y: Math.round(py) };
+    let best = null, bestD2 = Infinity;
+    for (let sy = sb.minY; sy <= maxY; sy += 16) {
+      for (let sx = sb.minX; sx <= maxX; sx += 16) {
+        if (!hasWidgetCollision(excludeId, sx, sy, w, h)) {
+          const d2 = (sx - px) ** 2 + (sy - py) ** 2;
+          if (d2 < bestD2) { bestD2 = d2; best = { x: Math.round(sx), y: Math.round(sy) }; }
+        }
+      }
+    }
+    return best || { x: Math.round(px), y: Math.round(py) };
+  }
+
+  function getWidgetObjById(id) {
+    if (state.widgets[id]) return state.widgets[id];
+    return state.stickyStore.pages.find(p => p.id === id && p.detached) || null;
+  }
+
+  function commitPushedRects(simList) {
+    simList.forEach(item => {
+      if (!item.moved) return;
+      const nx = Math.round(item.x), ny = Math.round(item.y);
+      const obj = getWidgetObjById(item.id);
+      if (obj) { obj.x = nx; obj.y = ny; syncMovedCardDom(item.id, nx, ny); }
+    });
+  }
+
+  function syncMovedCardDom(id, x, y) {
+    const el = document.querySelector(`[data-wid="${id}"]`);
+    if (el) { el.style.left = x + "px"; el.style.top = y + "px"; }
+  }
+
+  function tryResolvePushDrag(id, tx, ty, w, h, curX, curY) {
+    const sb = getStageBounds();
+    const maxX = Math.max(sb.minX, sb.maxX - w), maxY = Math.max(sb.minY, sb.maxY - h);
+    const others = getWidgetRectList(id);
+    const rTx = Math.round(tx), rTy = Math.round(ty);
+    const cols = others.filter(o => rectsOverlap(rTx, rTy, w, h, o.x, o.y, o.w, o.h, WIDGET_GAP));
+    if (cols.length === 0) return null;
+
+    const dx = rTx - curX, dy = rTy - curY;
+    const dirs = [];
+    if (Math.abs(dy) >= Math.abs(dx)) {
+      if (dy < -0.5) dirs.push("up"); else if (dy > 0.5) dirs.push("down");
+      if (dx < -0.5) dirs.push("left"); else if (dx > 0.5) dirs.push("right");
+    } else {
+      if (dx < -0.5) dirs.push("left"); else if (dx > 0.5) dirs.push("right");
+      if (dy < -0.5) dirs.push("up"); else if (dy > 0.5) dirs.push("down");
+    }
+
+    const inFront = (sx, sy, sw, sh, dst, dir) => {
+      const scx = sx + sw * 0.5, scy = sy + sh * 0.5, dcx = dst.x + dst.w * 0.5, dcy = dst.y + dst.h * 0.5;
+      if (dir === "up") return dcy < scy - 1;
+      if (dir === "down") return dcy > scy + 1;
+      if (dir === "left") return dcx < scx - 1;
+      return dcx > scx + 1;
+    };
+
+    for (const dir of dirs) {
+      const sim = others.map(o => ({
+        ...o, moved: false,
+        minX: sb.minX, minY: sb.minY,
+        maxX: Math.max(sb.minX, sb.maxX - o.w),
+        maxY: Math.max(sb.minY, sb.maxY - o.h)
+      }));
+      const ax = Math.max(sb.minX, Math.min(maxX, rTx));
+      const ay = Math.max(sb.minY, Math.min(maxY, rTy));
+      const mover = { x: ax, y: ay, w, h };
+
+      const pushSrcDst = (src, dst, isMover) => {
+        if (!rectsOverlap(src.x, src.y, src.w, src.h, dst.x, dst.y, dst.w, dst.h, WIDGET_GAP)) return 0;
+        const rx = isMover ? curX : src.x, ry = isMover ? curY : src.y;
+        if (!inFront(rx, ry, src.w, src.h, dst, dir)) return -1;
+        let nx = dst.x, ny = dst.y;
+        if (dir === "up") ny = Math.min(dst.y, src.y - WIDGET_GAP - dst.h);
+        else if (dir === "down") ny = Math.max(dst.y, src.y + src.h + WIDGET_GAP);
+        else if (dir === "left") nx = Math.min(dst.x, src.x - WIDGET_GAP - dst.w);
+        else if (dir === "right") nx = Math.max(dst.x, src.x + src.w + WIDGET_GAP);
+        dst.x = nx; dst.y = ny; dst.moved = true;
+        return 1;
+      };
+
+      let invalid = false;
+      for (let p = 0; p < sim.length + 4 && !invalid; p++) {
+        let chg = false;
+        for (const s of sim) {
+          const r = pushSrcDst(mover, s, true);
+          if (r < 0) { invalid = true; break; }
+          if (r > 0) chg = true;
+        }
+        for (let i = 0; i < sim.length && !invalid; i++) {
+          if (!sim[i].moved) continue;
+          for (let j = 0; j < sim.length; j++) {
+            if (i === j) continue;
+            const r = pushSrcDst(sim[i], sim[j], false);
+            if (r < 0) { invalid = true; break; }
+            if (r > 0) chg = true;
+          }
+        }
+        if (!chg) break;
+      }
+      if (invalid) continue;
+      const out = sim.some(s => s.x < s.minX || s.x > s.maxX || s.y < s.minY || s.y > s.maxY);
+      if (out) continue;
+      let selfCol = sim.some(s => rectsOverlap(mover.x, mover.y, mover.w, mover.h, s.x, s.y, s.w, s.h, WIDGET_GAP - 0.5));
+      for (let i = 0; i < sim.length && !selfCol; i++) {
+        for (let j = i + 1; j < sim.length; j++) {
+          if (rectsOverlap(sim[i].x, sim[i].y, sim[i].w, sim[i].h, sim[j].x, sim[j].y, sim[j].w, sim[j].h, WIDGET_GAP - 0.5)) selfCol = true;
+        }
+      }
+      if (!selfCol && sim.some(s => s.moved)) {
+        commitPushedRects(sim);
+        return { x: ax, y: ay };
+      }
+    }
+    return null;
+  }
+
+  function resolveWidgetDrag(id, rawX, rawY, w, h, curX, curY) {
+    const sb = getStageBounds();
+    const maxX = Math.max(sb.minX, sb.maxX - w), maxY = Math.max(sb.minY, sb.maxY - h);
+    const tx = Math.max(sb.minX, Math.min(maxX, rawX));
+    const ty = Math.max(sb.minY, Math.min(maxY, rawY));
+    const others = getWidgetRectList(id);
+    const thresh = 10;
+
+    // Alignment snap candidates (Canva/Figma style: DynamicBar center/edges, screen center, other widgets & bounds)
+    const snapX = [], snapY = [];
+    const pill = $("dynamicPill");
+    const barW = (pill && pill.offsetWidth > 60) ? pill.offsetWidth : 218;
+    const barCx = sb.sw / 2, barL = (sb.sw - barW) / 2, barR = (sb.sw + barW) / 2;
+
+    if (Math.abs((tx + w / 2) - barCx) <= thresh) snapX.push({ sx: barCx - w / 2, g: { o: "v", p: barCx } });
+    if (Math.abs(tx - barL) <= thresh) snapX.push({ sx: barL, g: { o: "v", p: barL } });
+    if (Math.abs(tx + w - barR) <= thresh) snapX.push({ sx: barR - w, g: { o: "v", p: barR } });
+    if (Math.abs(tx - sb.minX) <= thresh) snapX.push({ sx: sb.minX, g: { o: "v", p: sb.minX } });
+    if (Math.abs(tx - maxX) <= thresh) snapX.push({ sx: maxX, g: { o: "v", p: sb.maxX } });
+
+    if (Math.abs((ty + h / 2) - sb.sh / 2) <= thresh) snapY.push({ sy: sb.sh / 2 - h / 2, g: { o: "h", p: sb.sh / 2 } });
+    if (Math.abs(ty - sb.minY) <= thresh) snapY.push({ sy: sb.minY, g: { o: "h", p: sb.minY } });
+    if (Math.abs(ty - maxY) <= thresh) snapY.push({ sy: maxY, g: { o: "h", p: sb.maxY } });
+
+    others.forEach(o => {
+      if (Math.abs((tx + w / 2) - (o.x + o.w / 2)) <= thresh) snapX.push({ sx: o.x + o.w / 2 - w / 2, g: { o: "v", p: o.x + o.w / 2 } });
+      if (Math.abs(tx - o.x) <= thresh) snapX.push({ sx: o.x, g: { o: "v", p: o.x } });
+      if (Math.abs((tx + w) - (o.x + o.w)) <= thresh) snapX.push({ sx: o.x + o.w - w, g: { o: "v", p: o.x + o.w } });
+      if (Math.abs(tx - (o.x + o.w + WIDGET_GAP)) <= thresh) snapX.push({ sx: o.x + o.w + WIDGET_GAP, g: { o: "v", p: o.x + o.w } });
+      if (Math.abs((tx + w) - (o.x - WIDGET_GAP)) <= thresh) snapX.push({ sx: o.x - WIDGET_GAP - w, g: { o: "v", p: o.x } });
+
+      if (Math.abs((ty + h / 2) - (o.y + o.h / 2)) <= thresh) snapY.push({ sy: o.y + o.h / 2 - h / 2, g: { o: "h", p: o.y + o.h / 2 } });
+      if (Math.abs(ty - o.y) <= thresh) snapY.push({ sy: o.y, g: { o: "h", p: o.y } });
+      if (Math.abs((ty + h) - (o.y + o.h)) <= thresh) snapY.push({ sy: o.y + o.h - h, g: { o: "h", p: o.y + o.h } });
+      if (Math.abs(ty - (o.y + o.h + WIDGET_GAP)) <= thresh) snapY.push({ sy: o.y + o.h + WIDGET_GAP, g: { o: "h", p: o.y + o.h } });
+      if (Math.abs((ty + h) - (o.y - WIDGET_GAP)) <= thresh) snapY.push({ sy: o.y - WIDGET_GAP - h, g: { o: "h", p: o.y } });
+    });
+
+    const bx = snapX.sort((a, b) => Math.abs(a.sx - tx) - Math.abs(b.sx - tx))[0];
+    const by = snapY.sort((a, b) => Math.abs(a.sy - ty) - Math.abs(b.sy - ty))[0];
+    let ax = bx ? Math.max(sb.minX, Math.min(maxX, bx.sx)) : tx;
+    let ay = by ? Math.max(sb.minY, Math.min(maxY, by.sy)) : ty;
+
+    if (!hasWidgetCollision(id, ax, ay, w, h)) {
+      const guides = [];
+      if (bx) guides.push(bx.g);
+      if (by) guides.push(by.g);
+      state.widgetGuideLines = guides;
+      return { x: Math.round(ax), y: Math.round(ay) };
+    }
+
+    state.widgetGuideLines = [];
+    const pushed = tryResolvePushDrag(id, tx, ty, w, h, curX, curY);
+    if (pushed) return pushed;
+
+    // Slide around stationary obstacle along orthogonal axis
+    if (!hasWidgetCollision(id, tx, curY, w, h)) return { x: Math.round(tx), y: Math.round(curY) };
+    if (!hasWidgetCollision(id, curX, ty, w, h)) return { x: Math.round(curX), y: Math.round(ty) };
+    return { x: Math.round(curX), y: Math.round(curY) };
+  }
+
+  function resolveWidgetResize(id, corner, anchorX, anchorY, startW, startH, dx, dy, minW, minH, maxW, maxH) {
+    const sb = getStageBounds();
+    const expRight = corner === "tr" || corner === "br";
+    const expDown = corner === "bl" || corner === "br";
+    const boundMaxW = Math.min(maxW, expRight ? (sb.maxX - anchorX) : (anchorX - sb.minX));
+    const boundMaxH = Math.min(maxH, expDown ? (sb.maxY - anchorY) : (anchorY - sb.minY));
+    const candW = Math.round(Math.max(minW, Math.min(boundMaxW, startW + (expRight ? dx : -dx))));
+    const candH = Math.round(Math.max(minH, Math.min(boundMaxH, startH + (expDown ? dy : -dy))));
+    const build = (rw, rh) => ({
+      w: rw, h: rh,
+      x: Math.round(expRight ? anchorX : anchorX - rw),
+      y: Math.round(expDown ? anchorY : anchorY - rh)
+    });
+    const rect = build(candW, candH);
+    if (!hasWidgetCollision(id, rect.x, rect.y, rect.w, rect.h)) return rect;
+    const obj = getWidgetObjById(id);
+    const pw = obj ? obj.w : startW, ph = obj ? obj.h : startH;
+    const tries = [build(candW, ph), build(pw, candH), build(pw, ph)];
+    return tries.find(t => !hasWidgetCollision(id, t.x, t.y, t.w, t.h)) || build(pw, ph);
+  }
+
+  function renderAlignmentGuides() {
+    const svg = $("widgetsGuideSvg");
+    if (!svg) return;
+    const active = Boolean(state.widgetDraggingId || state.widgetResizingId);
+    svg.classList.toggle("visible", active);
+    if (!active) { svg.innerHTML = ""; return; }
+    const sb = getStageBounds();
+    const lines = state.widgetGuideLines || [];
+    const snapped = (o, pos) => lines.some(g => g.o === o && Math.abs(g.p - pos) < 2);
+    const edgeLine = (x1, y1, x2, y2, isSnap) =>
+      `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--accent)" stroke-width="${isSnap?1.6:1}" stroke-opacity="${isSnap?0.8:0.35}" stroke-dasharray="4 4"/>`;
+    let html =
+      edgeLine(sb.minX, sb.minY, sb.maxX, sb.minY, snapped("h", sb.minY)) +
+      edgeLine(sb.minX, sb.maxY, sb.maxX, sb.maxY, snapped("h", sb.maxY)) +
+      edgeLine(sb.minX, sb.minY, sb.minX, sb.maxY, snapped("v", sb.minX)) +
+      edgeLine(sb.maxX, sb.minY, sb.maxX, sb.maxY, snapped("v", sb.maxX));
+    lines.forEach(g => {
+      if (g.o === "v" && Math.abs(g.p - sb.minX) > 2 && Math.abs(g.p - sb.maxX) > 2) {
+        html += `<line x1="${g.p}" y1="${sb.minY}" x2="${g.p}" y2="${sb.maxY}" stroke="var(--accent)" stroke-width="1.5" stroke-opacity="0.82" stroke-dasharray="4 4"/>`;
+      } else if (g.o === "h" && Math.abs(g.p - sb.minY) > 2 && Math.abs(g.p - sb.maxY) > 2) {
+        html += `<line x1="${sb.minX}" y1="${g.p}" x2="${sb.maxX}" y2="${g.p}" stroke="var(--accent)" stroke-width="1.5" stroke-opacity="0.82" stroke-dasharray="4 4"/>`;
+      }
+    });
+    svg.innerHTML = html;
+  }
+
+  function resizeCornersHtml(accentStroke, corners) {
+    const col = accentStroke || "var(--accent)";
+    const arc = {
+      tl: "M 13 2.5 Q 2.5 2.5 2.5 13",
+      tr: "M 3 2.5 Q 13.5 2.5 13.5 13",
+      bl: "M 13 13.5 Q 2.5 13.5 2.5 3",
+      br: "M 3 13.5 Q 13.5 13.5 13.5 3"
+    };
+    return (corners || ["tl", "tr", "bl", "br"]).map(c => `
+      <div class="resize-corner ${c}" data-rcorner="${c}">
+        <svg viewBox="0 0 16 16"><path d="${arc[c]}" fill="none" stroke="${col}" stroke-width="2.3" stroke-linecap="round"/></svg>
+      </div>`).join("");
+  }
+
+  function topActionBtnsHtml(id, isPinned, isEdit, isPaper) {
+    const pinStyle = (state.widgetOverlay || isEdit) ? "" : "display:none;";
+    const paperCls = isPaper ? `style="background:rgba(0,0,0,0.12);color:var(--sn-ink);"` : "";
+    return `
+      <div class="widget-top-actions">
+        <button class="widget-corner-btn ${isPinned?"active":""}" data-wpin="${id}" style="${pinStyle}" title="Pin overlay">${nf(isPinned?NF.pin:NF.unpin, 10)}</button>
+        <button class="widget-corner-btn ${isEdit?"active":""}" data-wedit="${id}" ${!isEdit && isPaper ? paperCls : ""} title="Edit / Resize">${nf(isEdit?NF.check:NF.edit, 10)}</button>
+      </div>`;
+  }
+
+  function buildSparkPath(samples, w, h) {
+    const pts = samples.length > 1 ? samples : [20, 20];
+    const stepX = w / (pts.length - 1);
+    const yAt = v => h - 2 - (Math.max(0, Math.min(100, v)) / 100) * (h - 4);
+    const coords = pts.map((v, i) => `${(i * stepX).toFixed(1)},${yAt(v).toFixed(1)}`);
+    const lineD = "M " + coords.join(" L ");
+    const areaD = lineD + ` L ${w},${h} L 0,${h} Z`;
+    return { lineD, areaD };
+  }
+
+  function renderSystemMonitorWidget() {
+    const el = $("widgetSysmon"), w = state.widgets.sysmon, md = state.sysmonData;
+    el.className = `desktop-widget liquid-glass ${w.editMode?"edit-mode":""} ${w.pinned?"is-pinned":""} ${(!state.widgetsEnabled || !w.enabled)?"hidden-widget":""}`;
+    el.style.left = w.x + "px"; el.style.top = w.y + "px";
+    el.style.width = w.w + "px"; el.style.height = w.h + "px";
+
+    let cols = 2;
+    if ((w.w >= 440 && w.h < 200) || (w.w / Math.max(1, w.h) >= 2.45 && w.w >= 400)) cols = 4;
+    else if ((w.w < 320 && w.h >= 280) || (w.h / Math.max(1, w.w) >= 1.25 && w.h >= 260)) cols = 1;
+    const isShort = w.w < 310 || w.h < 190;
+
+    const specs = [
+      { key: "cpu", icon: NF.cpu, label: w.w / cols < 142 ? "CPU" : "CPU", pct: md.cpu, col: "var(--accent)", sub: `1.7 GHz · ${42 + Math.round(md.cpu * 0.4)}°C`, title: "Intel i5-8350U", extra: "4 Cores / 8 Threads", hist: md.cpuHist },
+      { key: "gpu", icon: NF.gpu, label: "GPU", pct: md.gpu, col: "#f5c2e7", sub: `${280 + md.gpu * 18} MHz`, title: "Intel UHD 620", extra: "Max 1100 MHz", hist: md.gpuHist },
+      { key: "ram", icon: NF.ram, label: "RAM", pct: md.ram, col: "#a6e3a1", sub: `${(md.ram * 7.6 / 100).toFixed(1)} / 7.6 GiB`, title: "RAM & Swap", extra: "Swap 0.4 / 7.5 GiB", hist: md.ramHist },
+      { key: "disk", icon: NF.ssd, label: w.w / cols < 142 ? "SSD" : "NVMe SSD", pct: md.disk, col: "#94e2d5", sub: "112 / 238 GiB · 41°C", title: "Lite-On CA3 NVMe", extra: `R 12.4 · W ${(md.diskHist[27] * 0.2).toFixed(1)} MB/s`, hist: md.diskHist }
+    ];
+
+    el.innerHTML = topActionBtnsHtml("sysmon", w.pinned, w.editMode, false) + `
+      <div class="sysmon-inner cols-${cols} ${isShort?"compact-pad":""}">
+        ${specs.map(s => {
+          const sp = buildSparkPath(s.hist, 120, 34);
+          return `
+            <div class="sysmon-tile-wrap" data-mflip="${s.key}">
+              <div class="sysmon-tile-card ${md.flipped[s.key]?"flipped":""}">
+                <div class="sysmon-face">
+                  <div class="sysmon-top-row">
+                    <div class="sysmon-lbl-grp">
+                      <span class="sysmon-icon-badge" style="background:rgba(255,255,255,0.08);color:${s.col}">${nf(s.icon, 10)}</span>
+                      <span class="sysmon-name">${s.label}</span>
+                    </div>
+                    <span class="sysmon-pct" data-mpct="${s.key}" style="color:${s.col}">${s.pct}%</span>
+                  </div>
+                  <div class="sysmon-sub">${s.sub}</div>
+                  <div class="sysmon-spark-box">
+                    <svg class="sysmon-spark-svg" viewBox="0 0 120 34" preserveAspectRatio="none">
+                      <path data-marea="${s.key}" d="${sp.areaD}" fill="${s.col}" fill-opacity="0.22"/>
+                      <path data-mline="${s.key}" d="${sp.lineD}" fill="none" stroke="${s.col}" stroke-width="1.6" stroke-linecap="round"/>
+                    </svg>
+                  </div>
+                  <div class="sysmon-bar"><div class="sysmon-fill" data-mbar="${s.key}" style="width:${s.pct}%;background:${s.col}"></div></div>
+                </div>
+                <div class="sysmon-face back">
+                  <div class="sysmon-top-row">
+                    <div class="sysmon-lbl-grp">
+                      <span class="sysmon-icon-badge" style="background:rgba(255,255,255,0.08);color:${s.col}">${nf(s.icon, 10)}</span>
+                      <span class="sysmon-name">${s.label}</span>
+                    </div>
+                    ${nf(NF.reset, 10, "color:var(--muted)")}
+                  </div>
+                  <div style="font-size:9.5px;font-weight:700;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${s.title}</div>
+                  <div style="font-size:9px;color:var(--muted);">${s.sub}</div>
+                  <div style="font-size:9px;color:${s.col};margin-top:auto;">${s.extra}</div>
+                </div>
+              </div>
+            </div>`;
+        }).join("")}
+      </div>` + resizeCornersHtml();
+
+    wireWidgetCardEvents(el, "sysmon");
+    el.querySelectorAll("[data-mflip]").forEach(t => {
+      t.onclick = () => {
+        if (state.widgets.sysmon.editMode || el.dataset.justDragged === "1") return;
+        const k = t.dataset.mflip;
+        md.flipped[k] = !md.flipped[k];
+        t.querySelector(".sysmon-tile-card").classList.toggle("flipped", md.flipped[k]);
+      };
+    });
+  }
+
+  function renderMediaWidget() {
+    const el = $("widgetMedia"), w = state.widgets.media, trk = TRACKS[state.trackIdx];
+    el.className = `desktop-widget liquid-glass ${w.editMode?"edit-mode":""} ${w.pinned?"is-pinned":""} ${(!state.widgetsEnabled || !w.enabled)?"hidden-widget":""}`;
+    el.style.left = w.x + "px"; el.style.top = w.y + "px";
+    el.style.width = w.w + "px"; el.style.height = w.h + "px";
+
+    const compact = w.h < 135;
+    const pct = Math.min(100, Math.round((trk.pos / trk.duration) * 100));
+    if (!w.showLyrics) {
+      el.innerHTML = topActionBtnsHtml("media", w.pinned, w.editMode, false) + `
+        <div class="media-w-inner ${compact?"compact":""}">
+          <div class="media-w-top">
+            <div class="media-w-art" style="color:${trk.color};border:1px solid rgba(255,255,255,0.14);">${nf(NF.spotify, compact?18:24)}</div>
+            <div style="flex:1;min-width:0;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;">
+                <span style="font-size:${compact?11:12}px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${trk.title}</span>
+                ${nf(NF.spotify, 11, "color:var(--accent)")}
+              </div>
+              <div style="font-size:${compact?9.5:10.5}px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${trk.artist}</div>
+            </div>
+          </div>
+          <div>
+            <div id="mwScrub" class="cc-pill-track" style="height:${compact?3:4}px;cursor:pointer;">
+              <div id="mwScrubFill" style="height:100%;width:${pct}%;background:var(--accent);border-radius:3px;"></div>
+            </div>
+            <div style="display:flex;justify-content:space-between;font-size:9px;color:var(--muted);margin-top:2px;">
+              <span id="mwPosTxt">${fmtSec(trk.pos)}</span>
+              <span id="mwRemTxt">-${fmtSec(trk.duration - trk.pos)}</span>
+            </div>
+          </div>
+          <div class="media-w-ctrl-row">
+            <button class="mw-btn ${state.mediaShuffle?"toggle-on":"toggle-off"}" id="mwShuf" title="Shuffle">${nf(NF.shuffle, 12)}</button>
+            <button class="mw-btn" id="mwPrev" title="Prev">${nf(NF.prev, 14)}</button>
+            <button class="mw-btn play-main ${state.playing?"":"paused"}" id="mwPlay" title="Play / Pause">${nf(state.playing?NF.pause:NF.play, 14)}</button>
+            <button class="mw-btn" id="mwNext" title="Next">${nf(NF.next, 14)}</button>
+            <button class="mw-btn ${state.mediaLoop!=="None"?"toggle-on":"toggle-off"}" id="mwLoop" title="Loop">
+              ${nf(NF.repeat, 12)}${state.mediaLoop==="Track"?`<span class="mw-track-1-badge">1</span>`:""}
+            </button>
+            <button class="mw-btn toggle-off" id="mwMic" title="${tr("lyricsOn")}">${nf(NF.mic, 12)}</button>
+          </div>
+        </div>` + resizeCornersHtml();
+    } else {
+      const ly = trk.lyrics || [];
+      let actIdx = 0;
+      for (let i = 0; i < ly.length; i++) if (trk.pos >= ly[i].t) actIdx = i;
+      el.innerHTML = topActionBtnsHtml("media", w.pinned, w.editMode, false) + `
+        <div class="media-w-inner lyrics-mode ${compact?"compact":""}">
+          <div style="display:flex;align-items:center;gap:7px;padding-right:24px;">
+            <div style="width:26px;height:26px;border-radius:7px;background:${trk.color}28;color:${trk.color};display:grid;place-items:center;flex-shrink:0;">${nf(NF.spotify, 13)}</div>
+            <div style="flex:1;min-width:0;">
+              <div style="font-size:10.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${trk.title}</div>
+              <div style="font-size:9px;color:var(--muted);">${trk.artist}</div>
+            </div>
+          </div>
+          <div class="cc-pill-track" style="height:2px;margin:4px 0;"><div id="mwScrubFill" style="height:100%;width:${pct}%;background:var(--accent);"></div></div>
+          <div class="mw-lyrics-list">
+            ${ly.map((v, i) => `<div class="mw-lyric-line ${i===actIdx?"active":""}" data-lseek="${v.t}">${v.l}</div>`).join("")}
+          </div>
+          <div class="mw-lyrics-float-bar">
+            <button class="mw-btn" id="mwPrev">${nf(NF.prev, 12)}</button>
+            <button class="mw-btn play-main ${state.playing?"":"paused"}" style="width:22px;height:22px;" id="mwPlay">${nf(state.playing?NF.pause:NF.play, 11)}</button>
+            <button class="mw-btn" id="mwNext">${nf(NF.next, 12)}</button>
+            <button class="mw-btn toggle-on" id="mwMic" title="Exit Lyrics">${nf(NF.mic, 11)}</button>
+          </div>
+        </div>` + resizeCornersHtml();
+      el.querySelectorAll("[data-lseek]").forEach(ln => ln.onclick = () => { trk.pos = Number(ln.dataset.lseek); renderMediaWidget(); });
+    }
+
+    wireWidgetCardEvents(el, "media");
+    if ($("mwPlay")) $("mwPlay").onclick = () => { state.playing = !state.playing; renderMediaWidget(); };
+    if ($("mwPrev")) $("mwPrev").onclick = () => prevTrackSim();
+    if ($("mwNext")) $("mwNext").onclick = () => nextTrackSim();
+    if ($("mwMic")) $("mwMic").onclick = () => { w.showLyrics = !w.showLyrics; if (w.showLyrics && w.h < 180) w.h = 210; renderMediaWidget(); };
+    if ($("mwShuf")) $("mwShuf").onclick = () => { state.mediaShuffle = !state.mediaShuffle; renderMediaWidget(); };
+    if ($("mwLoop")) $("mwLoop").onclick = () => {
+      const m = ["None", "Playlist", "Track"];
+      state.mediaLoop = m[(m.indexOf(state.mediaLoop) + 1) % 3];
+      renderMediaWidget();
+    };
+    if ($("mwScrub")) $("mwScrub").onclick = e => {
+      const r = e.currentTarget.getBoundingClientRect();
+      trk.pos = Math.round(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * trk.duration);
+      renderMediaWidget();
+    };
+  }
+
+  function formatRichNoteLine(rawLine, lineIdx, pal) {
+    const htmlFmt = t => t.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\*(.+?)\*/g, "<i>$1</i>");
+    if (rawLine.startsWith("[ ] ") || rawLine.startsWith("[x] ") || rawLine.startsWith("[X] ")) {
+      const chk = rawLine[1] === "x" || rawLine[1] === "X";
+      return `<div class="sn-line-row" data-nline="${lineIdx}"><button class="sn-chk-btn" data-nchk="${lineIdx}">${nf(chk?NF.chkOn:NF.chkOff, 13)}</button><span class="sn-line-text ${chk?"checked":""}">${htmlFmt(rawLine.slice(4))}</span></div>`;
+    }
+    if (rawLine.startsWith("• ") || rawLine.startsWith("- ")) {
+      return `<div class="sn-line-row" data-nline="${lineIdx}"><span class="sn-bullet-dot"></span><span class="sn-line-text">${htmlFmt(rawLine.slice(2))}</span></div>`;
+    }
+    return `<div class="sn-line-row" data-nline="${lineIdx}"><span class="sn-line-text">${htmlFmt(rawLine) || "&nbsp;"}</span></div>`;
+  }
+
+  function buildStickyShellHtml(note, isDetached, padPages, nextPal, isEdit) {
+    const pal = getPaperPalette(note.paperColor);
+    const st = state.stickyStore;
+    const ownerId = isDetached ? note.id : "notes";
+    const lines = (note.content || "").split("\n");
+    const showPopover = st.colorPickerId === note.id;
+
+    return topActionBtnsHtml(ownerId, isDetached ? false : state.widgets.notes.pinned, isEdit, true) + `
+      <div class="sn-shell ${showPopover?"picker-open":""}" style="--sn-paper:${pal.paper};--sn-header:${pal.header};--sn-border:${pal.border};--sn-ink:${pal.ink};--sn-muted:${pal.muted};--sn-accent:${pal.accent};">
+        <div class="sn-header">
+          ${isDetached
+            ? `${nf(NF.pin, 11, "color:var(--sn-accent)")} <input class="sn-title-input" data-ntitle="${note.id}" value="${(note.title||"").replace(/"/g,"&quot;")}" placeholder="${tr("stickyHintTitle")}">`
+            : `<div class="sn-tabs-scroll">
+                ${padPages.map((p, idx) => {
+                  const active = idx === st.activePadIdx;
+                  const tpal = getPaperPalette(p.paperColor);
+                  const del = st.pendingDeleteId === p.id;
+                  if (active) {
+                    return `<div class="sn-tab active-pill ${del?"pending-del":""}" data-ntab="${p.id}" data-nidx="${idx}">
+                      ${del ? "" : `<span class="sn-tab-dot" style="background:${tpal.accent}"></span>`}
+                      <input class="sn-title-input" data-ntitle="${p.id}" value="${(p.title||"").replace(/"/g,"&quot;")}" placeholder="${tr("untitledPage")} ${idx+1}" ${del?"readonly":""}>
+                      ${del ? `<span data-nconfdel="${p.id}" style="cursor:pointer;display:grid;place-items:center;">${nf(NF.trash, 11)}</span>` : ""}
+                    </div>`;
+                  }
+                  return `<div class="sn-tab circle ${del?"pending-del":""}" data-ntab="${p.id}" data-nidx="${idx}" style="background:${del?"#ff5f56":tpal.paper}" title="${p.title || tr("untitledPage") + " " + (idx+1)}">${del?nf(NF.trash, 10):""}</div>`;
+                }).join("")}
+              </div>
+              <button class="sn-add-tab-btn" id="snAddTabBtn" title="New Page">${nf(NF.plus, 11)}</button>`}
+        </div>
+        <div class="sn-body" data-nbody="${note.id}">
+          ${st.editingBody === note.id && !isEdit
+            ? `<textarea class="sn-editor-ta" id="snLiveTa" data-nta="${note.id}">${note.content}</textarea>`
+            : lines.map((ln, idx) => formatRichNoteLine(ln, idx, pal)).join("")}
+        </div>
+        ${showPopover ? `
+          <div class="sn-color-popover">
+            ${Object.keys(PAPER_BASE).map(ck => {
+              const swCol = getPaperPalette(ck).paper;
+              const isSel = note.paperColor === ck;
+              return `<button class="sn-paper-swatch ${isSel?"sel":""}" data-ncolor="${note.id}:${ck}" style="background:${swCol}"></button>`;
+            }).join("")}
+          </div>` : ""}
+        <div class="sn-footer">
+          <div style="display:flex;align-items:center;gap:2px;">
+            <button class="sn-fbtn" data-nfmt="bold" title="Bold">B</button>
+            <button class="sn-fbtn" data-nfmt="italic" style="font-style:italic;" title="Italic">I</button>
+            <button class="sn-fbtn" data-nfmt="check" title="Checklist">${nf(NF.chkOn, 11)}</button>
+            <button class="sn-fbtn" data-nfmt="bullet" title="Bullet">${nf(NF.bullet, 11)}</button>
+            <span class="sn-vim-badge">${st.editingBody===note.id?"INS":"NOR"}</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:2px;">
+            <button class="sn-fbtn" data-nbtn-col="${note.id}" title="Paper Color">${nf(NF.palette, 11)}</button>
+            ${!isDetached
+              ? `<button class="sn-fbtn" id="snTearBtn" title="Tear Off">${nf(NF.tear, 10)}</button>`
+              : `<button class="sn-fbtn" data-ndock="${note.id}" title="Dock to Pad">${nf(NF.dock, 10)}</button>`}
+            ${isDetached || padPages.length > 1
+              ? `<button class="sn-fbtn del" data-ndel="${note.id}" title="Delete">${nf(NF.trash, 10)}</button>` : ""}
+          </div>
+        </div>
+        ${!isDetached && !isEdit ? `
+          <div class="sn-peel-corner" id="snPeelCorner" title="Drag or click to tear off">
+            <svg viewBox="0 0 60 60">
+              <path d="M 60 12 L 60 60 L 12 60 Z" fill="${nextPal.paper}"/>
+              <path d="M 60 12 Q 36 22 20 20 Q 22 36 12 60 Z" fill="${pal.header}" stroke="${pal.border}" stroke-width="1"/>
+            </svg>
+          </div>` : ""}
+      </div>` + resizeCornersHtml(pal.accent, (isDetached || isEdit) ? ["tl", "tr", "bl", "br"] : ["tl", "tr", "bl"]);
+  }
+
+  function wireStickyEvents(el, note, isDetached) {
+    const st = state.stickyStore;
+    const ownerId = isDetached ? note.id : "notes";
+    wireWidgetCardEvents(el, ownerId);
+
+    el.querySelectorAll("[data-nidx]").forEach(tab => {
+      tab.onclick = e => {
+        if (e.target.tagName === "INPUT" && Number(tab.dataset.nidx) === st.activePadIdx) return;
+        if (e.target.closest("[data-nconfdel]")) return;
+        if (st.pendingDeleteId === tab.dataset.ntab) {
+          deleteStickyById(tab.dataset.ntab);
+          return;
+        }
+        st.pendingDeleteId = "";
+        st.activePadIdx = Number(tab.dataset.nidx);
+        st.editingBody = false;
+        renderStickyAll();
+      };
+      tab.oncontextmenu = e => {
+        e.preventDefault();
+        st.pendingDeleteId = st.pendingDeleteId === tab.dataset.ntab ? "" : tab.dataset.ntab;
+        renderStickyAll();
+      };
+    });
+
+    el.querySelectorAll("[data-nconfdel]").forEach(b => b.onclick = e => {
+      e.stopPropagation();
+      deleteStickyById(b.dataset.nconfdel);
+    });
+    if ($("snAddTabBtn") && !isDetached) $("snAddTabBtn").onclick = () => {
+      const id = "sn_" + Date.now().toString(36);
+      const colors = Object.keys(PAPER_BASE);
+      st.pages.push({ id, title: "", paperColor: colors[st.pages.length % colors.length], detached: false, x: 400, y: 320, w: 310, h: 196, content: "[ ] New task" });
+      st.activePadIdx = st.pages.filter(p => !p.detached).length - 1;
+      st.pendingDeleteId = "";
+      renderStickyAll();
+    };
+    el.querySelectorAll("[data-ntitle]").forEach(inp => {
+      inp.oninput = () => { note.title = inp.value; };
+      inp.onmousedown = e => e.stopPropagation();
+    });
+    el.querySelectorAll("[data-nchk]").forEach(btn => btn.onclick = e => {
+      e.stopPropagation();
+      const idx = Number(btn.dataset.nchk);
+      const lines = note.content.split("\n");
+      if (lines[idx].startsWith("[ ] ")) lines[idx] = "[x] " + lines[idx].slice(4);
+      else if (lines[idx].startsWith("[x] ") || lines[idx].startsWith("[X] ")) lines[idx] = "[ ] " + lines[idx].slice(4);
+      note.content = lines.join("\n");
+      renderStickyAll();
+    });
+    el.querySelectorAll("[data-nline]").forEach(row => row.onclick = () => {
+      if (getWidgetObjById(ownerId)?.editMode) return;
+      st.editingBody = note.id;
+      renderStickyAll();
+      const ta = el.querySelector("#snLiveTa");
+      if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+    });
+    const ta = el.querySelector("#snLiveTa");
+    if (ta) {
+      ta.onmousedown = e => e.stopPropagation();
+      ta.oninput = () => { note.content = ta.value; };
+      ta.onkeydown = e => {
+        if (e.key === "Escape") { st.editingBody = false; renderStickyAll(); }
+      };
+      ta.onblur = () => { if (st.editingBody === note.id) { st.editingBody = false; renderStickyAll(); } };
+    }
+    el.querySelectorAll("[data-nfmt]").forEach(b => b.onmousedown = e => {
+      e.preventDefault(); e.stopPropagation();
+      const f = b.dataset.nfmt;
+      if (f === "check") note.content += (note.content ? "\n" : "") + "[ ] Checklist item";
+      else if (f === "bullet") note.content += (note.content ? "\n" : "") + "• Bullet note";
+      else if (f === "bold") note.content += (note.content ? "\n" : "") + "**Bold note**";
+      else note.content += (note.content ? "\n" : "") + "*Italic note*";
+      renderStickyAll();
+    });
+    el.querySelectorAll("[data-nbtn-col]").forEach(b => b.onclick = e => {
+      e.stopPropagation();
+      st.colorPickerId = st.colorPickerId === note.id ? "" : note.id;
+      renderStickyAll();
+    });
+    el.querySelectorAll("[data-ncolor]").forEach(sw => sw.onclick = e => {
+      e.stopPropagation();
+      const [, ck] = sw.dataset.ncolor.split(":");
+      note.paperColor = ck;
+      st.colorPickerId = "";
+      renderStickyAll();
+    });
+    if ($("snTearBtn") && !isDetached) $("snTearBtn").onclick = e => {
+      e.stopPropagation();
+      detachStickyNote(note.id);
+    };
+    el.querySelectorAll("[data-ndock]").forEach(b => b.onclick = e => {
+      e.stopPropagation();
+      note.detached = false;
+      renderStickyAll();
+    });
+    el.querySelectorAll("[data-ndel]").forEach(b => b.onclick = e => {
+      e.stopPropagation();
+      deleteStickyById(b.dataset.ndel);
+    });
+    if (!isDetached && el.querySelector("#snPeelCorner")) {
+      const peel = el.querySelector("#snPeelCorner");
+      peel.onmousedown = e => {
+        e.stopPropagation(); e.preventDefault();
+        const ghost = $("snTearGhost");
+        const pal = getPaperPalette(note.paperColor);
+        const sb = getStageBounds(), dRect = $("desktop").getBoundingClientRect();
+        let moved = false;
+        const sx = e.clientX, sy = e.clientY;
+        const onMove = me => {
+          if (Math.hypot(me.clientX - sx, me.clientY - sy) > 6) moved = true;
+          if (!moved) return;
+          ghost.style.display = "block";
+          ghost.style.background = pal.paper;
+          ghost.style.color = pal.ink;
+          ghost.style.border = `2px solid ${pal.accent}`;
+          ghost.style.width = note.w + "px"; ghost.style.height = note.h + "px";
+          ghost.style.left = Math.max(sb.minX, Math.min(sb.maxX - note.w, me.clientX - dRect.left - note.w * 0.5)) + "px";
+          ghost.style.top = Math.max(sb.minY, Math.min(sb.maxY - note.h, me.clientY - dRect.top - note.h * 0.5)) + "px";
+          ghost.innerHTML = `<b style="font-size:12px;">${note.title || tr("untitledPage")}</b><div style="font-size:10px;opacity:0.7;margin-top:4px;">Drop to pin note on desktop</div>`;
+        };
+        const onUp = me => {
+          window.removeEventListener("mousemove", onMove);
+          window.removeEventListener("mouseup", onUp);
+          ghost.style.display = "none";
+          if (moved) {
+            detachStickyNote(note.id, me.clientX - dRect.left - note.w * 0.5, me.clientY - dRect.top - note.h * 0.5);
+          } else {
+            detachStickyNote(note.id);
+          }
+        };
+        window.addEventListener("mousemove", onMove);
+        window.addEventListener("mouseup", onUp);
+      };
+    }
+  }
+
+  function detachStickyNote(noteId, rawX, rawY) {
+    const st = state.stickyStore;
+    const note = st.pages.find(p => p.id === noteId);
+    if (!note) return;
+    if (st.pages.filter(p => !p.detached).length <= 1) {
+      st.pages.push({ id: "sn_" + Date.now().toString(36), title: "", paperColor: "color3", detached: false, x: 400, y: 320, w: 310, h: 196, content: "" });
+    }
+    const pos = findFreeWidgetPos(note.id, note.w, note.h, rawX ?? -1, rawY ?? -1);
+    note.detached = true; note.x = pos.x; note.y = pos.y;
+    st.activePadIdx = 0; st.editingBody = false; st.colorPickerId = "";
+    renderStickyAll();
+  }
+
+  function deleteStickyById(noteId) {
+    const st = state.stickyStore;
+    st.pages = st.pages.filter(p => p.id !== noteId);
+    if (st.pages.filter(p => !p.detached).length === 0) {
+      st.pages.push({ id: "sn_" + Date.now().toString(36), title: "", paperColor: "color3", detached: false, x: 400, y: 320, w: 310, h: 196, content: "" });
+    }
+    st.activePadIdx = Math.max(0, Math.min(st.activePadIdx, st.pages.filter(p => !p.detached).length - 1));
+    st.pendingDeleteId = ""; st.editingBody = false; st.colorPickerId = "";
+    renderStickyAll();
+  }
+
+  function renderStickyAll() {
+    const el = $("widgetNotes"), w = state.widgets.notes, st = state.stickyStore;
+    const padPages = st.pages.filter(p => !p.detached);
+    const activeNote = padPages[Math.min(st.activePadIdx, Math.max(0, padPages.length - 1))];
+    const nextNote = padPages.length > 1 ? padPages[(st.activePadIdx + 1) % padPages.length] : activeNote;
+    el.className = `desktop-widget sn-card ${w.editMode?"edit-mode":""} ${w.pinned?"is-pinned":""} ${(!state.widgetsEnabled || !w.enabled)?"hidden-widget":""}`;
+    el.style.left = w.x + "px"; el.style.top = w.y + "px";
+    el.style.width = w.w + "px"; el.style.height = w.h + "px";
+    if (activeNote) {
+      el.innerHTML = buildStickyShellHtml(activeNote, false, padPages, getPaperPalette(nextNote.paperColor), w.editMode);
+      wireStickyEvents(el, activeNote, false);
+    }
+
+    const detLayer = $("widgetsDetachedLayer");
+    detLayer.innerHTML = "";
+    st.pages.filter(p => p.detached).forEach(dn => {
+      const card = document.createElement("div");
+      card.className = `desktop-widget sn-card ${dn.editMode?"edit-mode":""} ${(!state.widgetsEnabled || state.pinnedRevealed)?"hidden-widget":""}`;
+      card.dataset.wid = dn.id;
+      card.style.left = dn.x + "px"; card.style.top = dn.y + "px";
+      card.style.width = dn.w + "px"; card.style.height = dn.h + "px";
+      card.innerHTML = buildStickyShellHtml(dn, true, padPages, getPaperPalette(dn.paperColor), Boolean(dn.editMode));
+      wireStickyEvents(card, dn, true);
+      detLayer.appendChild(card);
+    });
+  }
+
+  function wireWidgetCardEvents(el, wid) {
+    const obj = getWidgetObjById(wid);
+    if (!obj) return;
+
+    const editBtn = el.querySelector(`[data-wedit="${wid}"]`);
+    if (editBtn) editBtn.onclick = e => {
+      e.stopPropagation();
+      obj.editMode = !obj.editMode;
+      renderWidgetsLayer();
+    };
+    const pinBtn = el.querySelector(`[data-wpin="${wid}"]`);
+    if (pinBtn) pinBtn.onclick = e => {
+      e.stopPropagation();
+      obj.pinned = !obj.pinned;
+      renderWidgetsLayer();
+    };
+
+    // 4-Corner continuous expansion (WidgetResizeCorner.qml)
+    el.querySelectorAll("[data-rcorner]").forEach(cornerEl => {
+      cornerEl.onmousedown = e => {
+        e.stopPropagation(); e.preventDefault();
+        const corner = cornerEl.dataset.rcorner;
+        const startX = e.clientX, startY = e.clientY;
+        const startW = obj.w, startH = obj.h;
+        const anchorX = (corner === "tr" || corner === "br") ? obj.x : (obj.x + obj.w);
+        const anchorY = (corner === "bl" || corner === "br") ? obj.y : (obj.y + obj.h);
+        const minW = obj.minW || 260, minH = obj.minH || 160, maxW = obj.maxW || 728, maxH = obj.maxH || 460;
+        state.widgetResizingId = wid;
+        el.classList.add("no-anim", "resizing-now");
+        renderAlignmentGuides();
+
+        const onMove = me => {
+          const next = resolveWidgetResize(wid, corner, anchorX, anchorY, startW, startH, me.clientX - startX, me.clientY - startY, minW, minH, maxW, maxH);
+          obj.x = next.x; obj.y = next.y; obj.w = next.w; obj.h = next.h;
+          el.style.left = next.x + "px"; el.style.top = next.y + "px";
+          el.style.width = next.w + "px"; el.style.height = next.h + "px";
+          renderAlignmentGuides();
+        };
+        const onUp = () => {
+          window.removeEventListener("mousemove", onMove);
+          window.removeEventListener("mouseup", onUp);
+          state.widgetResizingId = "";
+          el.classList.remove("no-anim", "resizing-now");
+          renderAlignmentGuides();
+          renderWidgetsLayer();
+        };
+        window.addEventListener("mousemove", onMove);
+        window.addEventListener("mouseup", onUp);
+      };
+    });
+
+    // Long-press 420ms anywhere on widget OR immediate drag in Edit Mode
+    el.onmousedown = e => {
+      if (e.button !== 0 || e.target.closest("button, input, textarea, [data-rcorner], #snPeelCorner")) return;
+      const sx = e.clientX, sy = e.clientY;
+      let startMouseX = sx, startMouseY = sy, startCardX = obj.x, startCardY = obj.y;
+      let dragging = Boolean(obj.editMode);
+      el.dataset.justDragged = "0";
+
+      const engageDrag = (cx, cy) => {
+        dragging = true;
+        obj.editMode = true;
+        startMouseX = cx; startMouseY = cy;
+        startCardX = obj.x; startCardY = obj.y;
+        state.widgetDraggingId = wid;
+        el.classList.add("edit-mode", "no-anim", "dragging-now");
+        renderAlignmentGuides();
+      };
+
+      let holdTimer = dragging ? null : setTimeout(() => engageDrag(lastX, lastY), 420);
+      let lastX = sx, lastY = sy;
+      if (dragging) engageDrag(sx, sy);
+
+      const onMove = me => {
+        lastX = me.clientX; lastY = me.clientY;
+        if (!dragging) {
+          if (holdTimer && Math.hypot(lastX - sx, lastY - sy) > 8) { clearTimeout(holdTimer); holdTimer = null; }
+          return;
+        }
+        el.dataset.justDragged = "1";
+        const res = resolveWidgetDrag(wid, startCardX + (lastX - startMouseX), startCardY + (lastY - startMouseY), obj.w, obj.h, obj.x, obj.y);
+        obj.x = res.x; obj.y = res.y;
+        el.style.left = res.x + "px"; el.style.top = res.y + "px";
+        renderAlignmentGuides();
+      };
+      const onUp = () => {
+        if (holdTimer) clearTimeout(holdTimer);
+        window.removeEventListener("mousemove", onMove);
+        window.removeEventListener("mouseup", onUp);
+        if (dragging) {
+          state.widgetDraggingId = "";
+          state.widgetGuideLines = [];
+          el.classList.remove("no-anim", "dragging-now");
+          renderAlignmentGuides();
+        }
+        setTimeout(() => { el.dataset.justDragged = "0"; }, 40);
+      };
+      window.addEventListener("mousemove", onMove);
+      window.addEventListener("mouseup", onUp);
+    };
+  }
+
+  function clampWidgetsToViewport() {
+    const sb = getStageBounds();
+    ["sysmon", "media", "notes"].forEach(id => {
+      const w = state.widgets[id];
+      if (!w) return;
+      if (w.x < 0) w.x = Math.max(sb.minX, sb.maxX - w.w);
+      w.w = Math.min(w.w, sb.maxX - sb.minX);
+      w.x = Math.max(sb.minX, Math.min(sb.maxX - w.w, w.x));
+      w.y = Math.max(sb.minY, Math.min(sb.maxY - w.h, w.y));
+    });
+  }
+
+  function resetAllWidgets() {
+    const sb = getStageBounds();
+    state.widgets.sysmon = { id: "sysmon", enabled: true, x: 20, y: 69, w: 344, h: 218, minW: 260, minH: 168, maxW: 728, maxH: 460, pinned: true, editMode: false };
+    state.widgets.media  = { id: "media",  enabled: true, x: 20, y: 299, w: 344, h: 142, minW: 240, minH: 104, maxW: 728, maxH: 460, pinned: false, editMode: false, showLyrics: false };
+    state.widgets.notes  = { id: "notes",  enabled: true, x: Math.max(20, sb.maxX - 344), y: 69, w: 344, h: 224, minW: 260, minH: 180, maxW: 728, maxH: 460, pinned: true, editMode: false };
+    renderWidgetsLayer();
+  }
+
+  function renderWidgetsLayer() {
+    clampWidgetsToViewport();
+    const layer = $("widgetsLayer");
+    if (layer) {
+      layer.classList.toggle("overlay-mode", state.widgetOverlay);
+      layer.classList.toggle("pinned-reveal", state.pinnedRevealed);
+    }
+    renderSystemMonitorWidget();
+    renderMediaWidget();
+    renderStickyAll();
+    renderAlignmentGuides();
+  }
+
+  function tickWidgetsLive() {
+    const md = state.sysmonData;
+    md.cpu = Math.max(8, Math.min(92, md.cpu + Math.round((Math.random() - 0.48) * 9)));
+    md.gpu = Math.max(5, Math.min(88, md.gpu + Math.round((Math.random() - 0.5) * 7)));
+    md.ram = Math.max(38, Math.min(68, md.ram + (Math.random() > 0.7 ? (Math.random() > 0.5 ? 1 : -1) : 0)));
+    md.disk = Math.max(10, Math.min(72, Math.round(md.disk * 0.7 + (8 + Math.random() * 24) * 0.3)));
+    md.cpuHist.push(md.cpu); md.cpuHist.shift();
+    md.gpuHist.push(md.gpu); md.gpuHist.shift();
+    md.ramHist.push(md.ram); md.ramHist.shift();
+    md.diskHist.push(md.disk); md.diskHist.shift();
+
+    const sysEl = $("widgetSysmon");
+    if (sysEl && state.widgets.sysmon.enabled) {
+      const map = { cpu: [md.cpu, md.cpuHist], gpu: [md.gpu, md.gpuHist], ram: [md.ram, md.ramHist], disk: [md.disk, md.diskHist] };
+      Object.entries(map).forEach(([k, [pct, hist]]) => {
+        const pEl = sysEl.querySelector(`[data-mpct="${k}"]`);
+        const bEl = sysEl.querySelector(`[data-mbar="${k}"]`);
+        const aEl = sysEl.querySelector(`[data-marea="${k}"]`);
+        const lEl = sysEl.querySelector(`[data-mline="${k}"]`);
+        if (pEl) pEl.textContent = pct + "%";
+        if (bEl) bEl.style.width = pct + "%";
+        if (aEl && lEl) { const sp = buildSparkPath(hist, 120, 34); aEl.setAttribute("d", sp.areaD); lEl.setAttribute("d", sp.lineD); }
+      });
+    }
+
+    const medEl = $("widgetMedia"), trk = TRACKS[state.trackIdx];
+    if (medEl && state.widgets.media.enabled && trk) {
+      const fill = medEl.querySelector("#mwScrubFill");
+      const posEl = medEl.querySelector("#mwPosTxt");
+      const remEl = medEl.querySelector("#mwRemTxt");
+      if (fill) fill.style.width = Math.min(100, Math.round((trk.pos / trk.duration) * 100)) + "%";
+      if (posEl) posEl.textContent = fmtSec(trk.pos);
+      if (remEl) remEl.textContent = "-" + fmtSec(trk.duration - trk.pos);
+    }
   }
 
   function makeDraggable(handle, target, onMove) {
@@ -2747,9 +4008,9 @@
 
   initStaticGlyphs();
   makeDraggable($("depthClock"), $("depthClock"));
-  document.querySelectorAll("[data-drag]").forEach(hdr => makeDraggable(hdr, $(hdr.dataset.drag)));
+  window.addEventListener("resize", () => renderWidgetsLayer());
 
-  $("toggleTutBtn").onclick = () => $("app").classList.toggle("tutorial-collapsed");
+  $("toggleTutBtn").onclick = () => { $("app").classList.toggle("tutorial-collapsed"); setTimeout(() => renderWidgetsLayer(), 300); };
   $("tutLangBtn").onclick = () => toggleLocale();
   $("tutPrevBtn").onclick = () => { if (state.tutorialStep > 0) selectTutorialStep(state.tutorialStep - 1); };
   $("tutNextBtn").onclick = () => { if (state.tutorialStep < TUTORIAL_STEPS.length - 1) selectTutorialStep(state.tutorialStep + 1); };
@@ -2810,6 +4071,9 @@
           state.activePanel = null;
           renderBarState();
         }
+      } else if (["sysmon","media","notes"].some(id => state.widgets[id].editMode)) {
+        ["sysmon","media","notes"].forEach(id => { state.widgets[id].editMode = false; });
+        renderWidgetsLayer();
       }
     }
   });
@@ -2840,12 +4104,7 @@
       const trk = TRACKS[state.trackIdx];
       trk.pos = (trk.pos + 1) % trk.duration;
     }
-    const cpu = 18 + Math.floor(Math.random() * 14);
-    const gpu = 12 + Math.floor(Math.random() * 10);
-    $("simCpuVal").textContent = cpu + "%";
-    $("simCpuBar").style.width = cpu + "%";
-    $("simGpuVal").textContent = gpu + "%";
-    $("simGpuBar").style.width = gpu + "%";
+    tickWidgetsLive();
   }, 1000);
 
   updateClockTick();
