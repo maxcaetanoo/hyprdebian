@@ -768,13 +768,21 @@ Scope {
 
                 Behavior on width { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
 
-                // Estética limpa sem bordas: sólido Theme.bg ou vidro fosco Theme.barGlassBg (zero bordas)
-                color: Theme.isBarTranslucent ? Theme.barGlassBg : Theme.bg
+                // Estética limpa sem bordas: sólido Theme.bg ou vidro fosco com degradê em LiquidGlassOverlay
+                color: Theme.isBarTranslucent ? "transparent" : Theme.bg
                 border.width: 0
                 border.color: "transparent"
                 antialiasing: true
 
                 Behavior on color { ColorAnimation { duration: 180 } }
+
+                LiquidGlassOverlay {
+                    active: Theme.isBarTranslucent
+                    radius: osdContainer.radius
+                    showRim: false
+                    showGradient: true
+                    z: -1
+                }
 
                 // Transição suave de opacidade e escala elástica (física Jelly da DynamicBar)
                 opacity: (root.isOsdVisible && osdWin.isTargetScreen) ? 1.0 : 0.0
