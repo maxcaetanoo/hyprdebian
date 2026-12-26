@@ -391,6 +391,22 @@
   }
   .qs-extra-wrap.expanded { max-height: 245px; opacity: 1; }
 
+  .cc-lower-modules {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 300px;
+    opacity: 1;
+    overflow: hidden;
+    transition: max-height 0.22s var(--smooth), opacity 0.16s ease;
+  }
+  .cc-lower-modules.qs-hidden {
+    max-height: 0;
+    margin-top: -8px;
+    opacity: 0;
+    pointer-events: none;
+  }
+
   .qs-chevron-bar {
     height: 18px;
     display: flex;
@@ -702,8 +718,21 @@
   .ws-mini-win { background: rgba(255,255,255,0.09); border-radius: 7px; padding: 5px 8px; margin-bottom: 5px; display: flex; align-items: center; justify-content: space-between; font-size: 10.5px; }
   .close-circle { width: 14px; height: 14px; border-radius: 50%; background: #ff5f56; color: #4d0000; border: 0; font-size: 9px; cursor: pointer; display: grid; place-items: center; }
 
-  /* Right Sidebar: Explanatory Tutorial Text Boxes + Hardware Simulator Buttons */
-  .tutorial-sidebar { background: #12131c; border-left: 1px solid rgba(255,255,255,0.10); display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+  /* Right Sidebar: Explanatory Tutorial Text Boxes (Isolated from desktop Light/Dark/Accent changes) */
+  .tutorial-sidebar {
+    --bg: #12131c;
+    --fg: #f3f5fc;
+    --muted: #b8c2df;
+    --accent: #89b4fa;
+    --glass-card: rgba(255, 255, 255, 0.06);
+    background: #12131c;
+    color: #f3f5fc;
+    border-left: 1px solid rgba(255,255,255,0.10);
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    overflow: hidden;
+  }
   .tut-header { padding: 13px 16px; border-bottom: 1px solid rgba(255,255,255,0.09); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .tut-badge { font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: rgba(137, 180, 250, 0.16); color: var(--accent); }
   .tut-stepper { display: flex; gap: 6px; overflow-x: auto; padding: 10px 14px; border-bottom: 1px solid rgba(255,255,255,0.08); scrollbar-width: none; }
@@ -731,7 +760,7 @@
   .sim-cta.good { background: var(--bio-green); color: #052610; }
   .sim-cta.danger { background: var(--danger); color: var(--danger-ink); }
   .tut-footer { padding: 10px 14px; border-top: 1px solid rgba(255,255,255,0.08); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  .toggle-tut-fab { position: absolute; top: 10px; left: 12px; z-index: 80; border-radius: 10px; padding: 5px 10px; font-size: 11px; font-weight: 700; cursor: pointer; border: 1px solid var(--glass-rim); background: var(--glass-notif); color: var(--fg); }
+  .toggle-tut-fab { position: absolute; top: 10px; left: 12px; z-index: 80; border-radius: 10px; padding: 5px 10px; font-size: 11px; font-weight: 700; cursor: pointer; border: 1px solid rgba(255,255,255,0.20); background: rgba(18, 19, 28, 0.78); color: #f3f5fc; }
 
   @media (max-width: 980px) {
     .app-layout { grid-template-columns: 1fr; grid-template-rows: 54vh 46vh; }
@@ -1539,27 +1568,26 @@
   }
 
   function applyThemeCss() {
-    const root = document.documentElement;
-    root.style.setProperty("--bg", state.isDark ? "#1e1e2e" : "#eff1f5");
-    root.style.setProperty("--raw-fg", state.isDark ? "#cdd6f4" : "#4c4f69");
-    root.style.setProperty("--fg", state.isDark ? "#f3f5fc" : "#181924");
-    root.style.setProperty("--muted", state.isDark ? "#b8c2df" : "#565a73");
-    root.style.setProperty("--accent", state.accent);
-    root.style.setProperty("--accent-surf", state.accent + "2e");
-    root.style.setProperty("--surface", state.isDark ? "rgba(30, 30, 46, 0.85)" : "rgba(239, 241, 245, 0.88)");
-    root.style.setProperty("--surface-hover", state.isDark ? "rgba(243, 245, 252, 0.08)" : "rgba(24, 25, 36, 0.08)");
-    root.style.setProperty("--glass-bg", state.isDark ? "rgba(30, 30, 46, 0.34)" : "rgba(239, 241, 245, 0.45)");
-    root.style.setProperty("--glass-notif", state.isDark ? "rgba(30, 30, 46, 0.64)" : "rgba(239, 241, 245, 0.74)");
-    root.style.setProperty("--glass-card", state.isDark ? "rgba(243, 245, 252, 0.05)" : "rgba(255, 255, 255, 0.40)");
-    root.style.setProperty("--glass-rim", state.isDark ? "rgba(243, 245, 252, 0.18)" : "rgba(255, 255, 255, 0.66)");
-    root.style.setProperty("--glass-sheen", state.isDark ? "rgba(243, 245, 252, 0.22)" : "rgba(255, 255, 255, 0.82)");
+    const desktop = $("desktop");
+    desktop.style.setProperty("--bg", state.isDark ? "#1e1e2e" : "#eff1f5");
+    desktop.style.setProperty("--raw-fg", state.isDark ? "#cdd6f4" : "#4c4f69");
+    desktop.style.setProperty("--fg", state.isDark ? "#f3f5fc" : "#181924");
+    desktop.style.setProperty("--muted", state.isDark ? "#b8c2df" : "#565a73");
+    desktop.style.setProperty("--accent", state.accent);
+    desktop.style.setProperty("--accent-surf", state.accent + "2e");
+    desktop.style.setProperty("--surface", state.isDark ? "rgba(30, 30, 46, 0.85)" : "rgba(239, 241, 245, 0.88)");
+    desktop.style.setProperty("--surface-hover", state.isDark ? "rgba(243, 245, 252, 0.08)" : "rgba(24, 25, 36, 0.08)");
+    desktop.style.setProperty("--glass-bg", state.isDark ? "rgba(30, 30, 46, 0.34)" : "rgba(239, 241, 245, 0.45)");
+    desktop.style.setProperty("--glass-notif", state.isDark ? "rgba(30, 30, 46, 0.64)" : "rgba(239, 241, 245, 0.74)");
+    desktop.style.setProperty("--glass-card", state.isDark ? "rgba(243, 245, 252, 0.05)" : "rgba(255, 255, 255, 0.40)");
+    desktop.style.setProperty("--glass-rim", state.isDark ? "rgba(243, 245, 252, 0.18)" : "rgba(255, 255, 255, 0.66)");
+    desktop.style.setProperty("--glass-sheen", state.isDark ? "rgba(243, 245, 252, 0.22)" : "rgba(255, 255, 255, 0.82)");
 
     const wp = WALLPAPERS[state.wallpaperIdx];
-    root.style.setProperty("--wp-sky-1", state.isDark ? wp.sky1 : "#b8cbe6");
-    root.style.setProperty("--wp-sky-2", state.isDark ? wp.sky2 : "#d5e0f2");
-    root.style.setProperty("--wp-sky-3", state.isDark ? wp.sky3 : "#f2dce4");
+    desktop.style.setProperty("--wp-sky-1", state.isDark ? wp.sky1 : "#b8cbe6");
+    desktop.style.setProperty("--wp-sky-2", state.isDark ? wp.sky2 : "#d5e0f2");
+    desktop.style.setProperty("--wp-sky-3", state.isDark ? wp.sky3 : "#f2dce4");
 
-    const desktop = $("desktop");
     desktop.classList.toggle("solid-mode", !state.isTranslucent || state.powerProfile === 0);
     desktop.classList.toggle("game-mode-active", state.gameMode);
     desktop.classList.toggle("locked-active", state.isLocked);
@@ -2022,59 +2050,66 @@
           </div>
         </div>
 
-        <!-- Module 2: Display Pill Slider (height 60, track 20 radius 10) -->
-        <div class="cc-box cc-slider-box ${editCls}">
-          <div class="cc-slider-hdr">
-            <div class="cc-slider-title">${nf(NF.bright, 12)} <span>${tr("display")}</span></div>
-            <span id="ccBrightVal">${state.brightness}%</span>
-          </div>
-          <div id="ccBrightTrack" class="cc-pill-track">
-            <div id="ccBrightFill" class="cc-pill-fill" style="width:${state.brightness}%"></div>
-          </div>
-        </div>
-
-        <!-- Module 3: Sound Pill Slider + Audio Caret -->
-        <div class="cc-box cc-slider-box ${editCls}">
-          <div class="cc-slider-hdr">
-            <div id="ccVolMuteToggle" class="cc-slider-title" style="cursor:pointer;">
-              ${nf(NF.vol, 12, `opacity:${state.muted?"0.35":"1"}`)} <span>${tr("sound")}</span>
+        <!-- Modules 2..5: Hidden while Quick Settings is expanded (unless Edit Mode is active) -->
+        <div class="cc-lower-modules ${(state.ccQuickExpanded && !state.ccEditMode) ? "qs-hidden" : ""}">
+          <!-- Module 2: Display Pill Slider (height 60, track 20 radius 10) -->
+          <div class="cc-box cc-slider-box ${editCls}">
+            <div class="cc-slider-hdr">
+              <div class="cc-slider-title">${nf(NF.bright, 12)} <span>${tr("display")}</span></div>
+              <span id="ccBrightVal">${state.brightness}%</span>
             </div>
-            <div style="display:flex;align-items:center;gap:6px;">
-              <span id="ccVolVal">${state.muted ? tr("muted") : state.volume + "%"}</span>
-              <button id="ccAudioCaret" class="qs-caret" style="opacity:0.8;padding:0 2px;">${nf(NF.caretR, 11)}</button>
+            <div id="ccBrightTrack" class="cc-pill-track">
+              <div id="ccBrightFill" class="cc-pill-fill" style="width:${state.brightness}%"></div>
             </div>
           </div>
-          <div id="ccVolTrack" class="cc-pill-track">
-            <div id="ccVolFill" class="cc-pill-fill" style="width:${state.muted?0:state.volume}%"></div>
-          </div>
-        </div>
 
-        <!-- Module 4: System Status (Battery left, 3 icon-only Power Profile circles center, Lang pill right) -->
-        <div class="cc-box cc-sys-box ${editCls}">
-          <div style="display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;">
-            ${nf(NF.bat3, 14)} <span>84%</span>
+          <!-- Module 3: Sound Pill Slider + Audio Caret -->
+          <div class="cc-box cc-slider-box ${editCls}">
+            <div class="cc-slider-hdr">
+              <div id="ccVolMuteToggle" class="cc-slider-title" style="cursor:pointer;">
+                ${nf(NF.vol, 12, `opacity:${state.muted?"0.35":"1"}`)} <span>${tr("sound")}</span>
+              </div>
+              <div style="display:flex;align-items:center;gap:6px;">
+                <span id="ccVolVal">${state.muted ? tr("muted") : state.volume + "%"}</span>
+                <button id="ccAudioCaret" class="qs-caret" style="opacity:0.8;padding:0 2px;">${nf(NF.caretR, 11)}</button>
+              </div>
+            </div>
+            <div id="ccVolTrack" class="cc-pill-track">
+              <div id="ccVolFill" class="cc-pill-fill" style="width:${state.muted?0:state.volume}%"></div>
+            </div>
           </div>
-          <div class="sys-prof-row">
-            <button id="ccProf0" class="sys-prof-btn ${state.powerProfile===0?"active-eco":""}" title="Eco">${nf(NF.eco, 15)}</button>
-            <button id="ccProf1" class="sys-prof-btn ${state.powerProfile===1?"active-bal":""}" title="Balanced">${nf(NF.bal, 14)}</button>
-            <button id="ccProf2" class="sys-prof-btn ${state.powerProfile===2?"active-perf":""}" title="Performance">${nf(NF.perf, 15)}</button>
-          </div>
-          <button id="ccLangBtn" class="sys-lang-btn">
-            ${nf(NF.lang, 11)} <span>${state.locale}</span>
-          </button>
-        </div>
 
-        <!-- Module 5: Power Buttons (4 circular 36px icon-only buttons) -->
-        <div class="cc-box cc-pwr-box ${editCls}">
-          <button id="ccPwrOff" class="cc-pwr-btn off" title="Shutdown">${nf(NF.off, 16)}</button>
-          <button id="ccPwrReb" class="cc-pwr-btn reb" title="Reboot">${nf(NF.reb, 16)}</button>
-          <button id="ccPwrLock" class="cc-pwr-btn lck" title="Lock">${nf(NF.lock, 16)}</button>
-          <button id="ccPwrOut" class="cc-pwr-btn out" title="Logout">${nf(NF.out, 16)}</button>
+          <!-- Module 4: System Status (Battery left, 3 icon-only Power Profile circles center, Lang pill right) -->
+          <div class="cc-box cc-sys-box ${editCls}">
+            <div style="display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;">
+              ${nf(NF.bat3, 14)} <span>84%</span>
+            </div>
+            <div class="sys-prof-row">
+              <button id="ccProf0" class="sys-prof-btn ${state.powerProfile===0?"active-eco":""}" title="Eco">${nf(NF.eco, 15)}</button>
+              <button id="ccProf1" class="sys-prof-btn ${state.powerProfile===1?"active-bal":""}" title="Balanced">${nf(NF.bal, 14)}</button>
+              <button id="ccProf2" class="sys-prof-btn ${state.powerProfile===2?"active-perf":""}" title="Performance">${nf(NF.perf, 15)}</button>
+            </div>
+            <button id="ccLangBtn" class="sys-lang-btn">
+              ${nf(NF.lang, 11)} <span>${state.locale}</span>
+            </button>
+          </div>
+
+          <!-- Module 5: Power Buttons (4 circular 36px icon-only buttons) -->
+          <div class="cc-box cc-pwr-box ${editCls}">
+            <button id="ccPwrOff" class="cc-pwr-btn off" title="Shutdown">${nf(NF.off, 16)}</button>
+            <button id="ccPwrReb" class="cc-pwr-btn reb" title="Reboot">${nf(NF.reb, 16)}</button>
+            <button id="ccPwrLock" class="cc-pwr-btn lck" title="Lock">${nf(NF.lock, 16)}</button>
+            <button id="ccPwrOut" class="cc-pwr-btn out" title="Logout">${nf(NF.out, 16)}</button>
+          </div>
         </div>
       </div>
     `;
 
-    $("ccEditBtn").onclick = () => { state.ccEditMode = !state.ccEditMode; renderPanel(); };
+    $("ccEditBtn").onclick = () => {
+      state.ccEditMode = !state.ccEditMode;
+      if (state.ccEditMode) state.ccQuickExpanded = false;
+      renderPanel();
+    };
     if ($("ccResetLayoutBtn")) $("ccResetLayoutBtn").onclick = () => { state.ccEditMode = false; state.ccQuickExpanded = false; renderPanel(); };
     $("ccQsChevron").onclick = () => { state.ccQuickExpanded = !state.ccQuickExpanded; renderPanel(); };
 
