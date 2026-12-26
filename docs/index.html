@@ -1484,8 +1484,8 @@
     playing: true,
     tutorialStep: 0,
     windows: [
-      { id: "w1", ws: "1", title: "kitty — nvim GEMINI.md", icon: NF.term, x: 286, y: 12, w: 340, h: 196, minimized: false, body: "$ qs-session reload\nINFO: Configuration Loaded\n$ qs-timer json\n{\"daemon\":true,\"active\":1}" },
-      { id: "w2", ws: "1", title: "Dolphin — MacFinder", icon: NF.folder, x: 320, y: 222, w: 330, h: 176, minimized: false, body: "Theme: KvMacFinderPywal\nHook: libmacfinder.so (LD_PRELOAD)" },
+      { id: "w1", ws: "1", title: "kitty — nvim GEMINI.md", icon: NF.term, x: 376, y: 12, w: 280, h: 186, minimized: false, body: "$ qs-session reload\nINFO: Configuration Loaded\n$ qs-timer json\n{\"daemon\":true,\"active\":1}" },
+      { id: "w2", ws: "1", title: "Dolphin — MacFinder", icon: NF.folder, x: 376, y: 210, w: 280, h: 174, minimized: false, body: "Theme: KvMacFinderPywal\nHook: libmacfinder.so (LD_PRELOAD)" },
       { id: "w3", ws: "2", title: "Firefox ESR — Docs", icon: NF.web, x: 295, y: 24, w: 360, h: 210, minimized: false, body: "Window rule: min(1100, mon_w - 80)\nPiP pinned bottom-right." },
       { id: "w4", ws: "3", title: "Spotify — Playing", icon: NF.spotify, x: 310, y: 36, w: 330, h: 184, minimized: false, body: "Super+Q hides Spotify to tray instead of closing (qs-tray hide)." },
       { id: "w5", ws: "M", title: "btop — special:magic", icon: NF.magic, x: 300, y: 30, w: 340, h: 190, minimized: false, body: "Scratchpad workspace (Super+S)." }
@@ -2992,7 +2992,7 @@
     const lang = state.locale;
     $("tutHeaderTitle").textContent = tr("tutTitle");
     $("tutHeaderSub").textContent = tr("tutSub");
-    $("tutLangBtn").innerHTML = `${nf(NF.lang, 11)} ${lang}`;
+    $("tutLangBtn").innerHTML = `${nf(NF.lang, 11, "min-width:1.45em;margin-right:2px;")} ${lang}`;
     $("tutPrevBtn").innerHTML = `${nf(NF.caretL, 11)} ${tr("prev")}`;
     $("tutNextBtn").innerHTML = `${tr("next")} ${nf(NF.caretR, 11)}`;
 
@@ -3053,6 +3053,12 @@
     renderLockDots();
     if (state.isLocked) renderLockNotifications();
     renderTutorial();
+  }
+
+  function fmtSec(sec) {
+    const s = Math.max(0, Math.floor(sec));
+    const m = Math.floor(s / 60), r = s % 60;
+    return m + ":" + (r < 10 ? "0" + r : r);
   }
 
   // ------------------------------------------------------------------
