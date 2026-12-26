@@ -54,8 +54,8 @@ Item {
     readonly property bool isBiometricActive: biometricStage !== "idle"
     readonly property bool isBiometricExpanded: biometricStage === "expanding" || biometricStage === "filling" || biometricStage === "error"
     readonly property color biometricGreen: "#30d158"
-    readonly property color biometricErrorRed: "#ff5f56"
-    readonly property color biometricWarnAmber: "#f9e2af"
+    readonly property color biometricErrorRed: Theme.dangerRed
+    readonly property color biometricWarnAmber: Theme.lock
     readonly property color biometricRingColor: (biometricOutcome === "error")
         ? biometricErrorRed
         : ((biometricOutcome === "retry") ? biometricWarnAmber : biometricGreen)
@@ -79,7 +79,7 @@ Item {
 
     Behavior on biometricRingProgress {
         enabled: root.isBiometricExpanded
-        NumberAnimation { duration: 180; easing.type: Easing.InOutCubic }
+        NumberAnimation { duration: 360; easing.type: Easing.InOutCubic }
     }
 
     // Rastreador das sessões disponíveis via Instantiator
@@ -113,6 +113,7 @@ Item {
     }
 
     function stopBiometricTimers(): void {
+        biometricExpandTimer.stop();
         biometricHoldTimer.stop();
         biometricCollapseTimer.stop();
         biometricErrorResetTimer.stop();
@@ -140,9 +141,17 @@ Item {
         root.isUserMenuOpen = false;
         root.isSessionMenuOpen = false;
         root.biometricOutcome = "success";
-        root.biometricStage = "filling";
-        root.biometricRingProgress = 1.0;
-        biometricHoldTimer.restart();
+        if (root.biometricStage === "expanding") {
+            root.biometricStage = "filling";
+            Qt.callLater(() => {
+                root.biometricRingProgress = 1.0;
+            });
+            biometricHoldTimer.restart();
+        } else {
+            root.biometricRingProgress = 0.0;
+            root.biometricStage = "expanding";
+            biometricExpandTimer.restart();
+        }
     }
 
     function triggerBiometricFeedback(isErrorState: bool): void {
@@ -153,7 +162,11 @@ Item {
         root.biometricOutcome = isErrorState ? "error" : "retry";
         root.biometricRingProgress = 0.0;
         root.biometricStage = "error";
-        root.biometricRingProgress = 1.0;
+        Qt.callLater(() => {
+            if (root.biometricStage === "error") {
+                root.biometricRingProgress = 1.0;
+            }
+        });
         if (isErrorState) {
             shakeAnimation.restart();
         }
@@ -286,8 +299,20 @@ Item {
     }
 
     Timer {
+        id: biometricExpandTimer
+        interval: 120
+        repeat: false
+        onTriggered: {
+            if (root.biometricOutcome !== "success") return;
+            root.biometricStage = "filling";
+            root.biometricRingProgress = 1.0;
+            biometricHoldTimer.restart();
+        }
+    }
+
+    Timer {
         id: biometricHoldTimer
-        interval: 420
+        interval: 480
         repeat: false
         onTriggered: {
             if (root.biometricOutcome !== "success") return;
@@ -374,6 +399,12 @@ Item {
                 root.triggerBiometricFeedback(true);
             } else if (low.includes("again") || low.includes("novamente") || low.includes("too fast") || low.includes("too short") || low.includes("not centered") || low.includes("remove your finger")) {
                 root.triggerBiometricFeedback(false);
+            } else if (low.includes("place") || low.includes("swipe") || low.includes("scan") || low.includes("verif") || low.includes("coloque") || low.includes("encoste")) {
+                if (root.biometricStage === "idle" && hiddenInput.text.length === 0) {
+                    root.biometricOutcome = "none";
+                    root.biometricRingProgress = 0.0;
+                    root.biometricStage = "expanding";
+                }
             }
         }
 
@@ -401,10 +432,9 @@ Item {
 
                 if (!root.currentRoundSawMismatch) {
                     root.fingerprintFailCount++;
-                }
-
-                if (hiddenInput.text.length === 0) {
-                    root.triggerBiometricFeedback(true);
+                    if (hiddenInput.text.length === 0) {
+                        root.triggerBiometricFeedback(true);
+                    }
                 }
 
                 if (root.fingerprintFailCount < root.maxFingerprintFailures && hiddenInput.text.length === 0) {
@@ -665,10 +695,285 @@ Item {
         }
     }
 
-    // 1. Plano de Fundo (Papel de Parede Nativo com Escurecimento Sutil idêntico à LockWindow.qml)
+    component SddmGlassTimeGlyph: Item {
+        id: glyphRoot
+
+        property string text: ""
+        property string fontFamily: "Quicksand"
+        property int fontSize: 120
+        property int fontWeight: Font.Bold
+        property real letterSpacing: 0
+        property color tintColor: "#ffffff"
+        property real glassOpacity: 0.36
+        property real solidOpacity: 0.65
+        property bool isGlassMode: true
+        property real extraBottomAlpha: 0.0
+
+        readonly property real topInkOffset: (glyphMetrics.tightBoundingRect.height > 0 && solidGlyphLbl.baselineOffset > 0)
+            ? (solidGlyphLbl.baselineOffset + glyphMetrics.tightBoundingRect.y)
+            : 0
+        readonly property real tightH: (glyphMetrics.tightBoundingRect.height > 0)
+            ? Math.ceil(glyphMetrics.tightBoundingRect.height)
+            : solidGlyphLbl.implicitHeight
+        readonly property real glyphY: -Math.round(glyphRoot.topInkOffset)
+        readonly property real solidEffAlpha: Math.max(0.12, glyphRoot.solidOpacity - glyphRoot.extraBottomAlpha)
+
+        width: solidGlyphLbl.implicitWidth
+        height: Math.max(20, glyphRoot.tightH + 1)
+
+        TextMetrics {
+            id: glyphMetrics
+            font: solidGlyphLbl.font
+            text: glyphRoot.text
+        }
+
+        // Sombra suave de profundidade para ancorar sobre o papel de parede
+        Text {
+            y: glyphRoot.glyphY + 3
+            text: glyphRoot.text
+            font.family: glyphRoot.fontFamily
+            font.pixelSize: glyphRoot.fontSize
+            font.weight: glyphRoot.fontWeight
+            font.letterSpacing: glyphRoot.letterSpacing
+            renderType: Text.CurveRendering
+            color: Qt.rgba(0, 0, 0, glyphRoot.isGlassMode
+                ? (0.14 + 0.16 * glyphRoot.glassOpacity)
+                : (0.28 * glyphRoot.solidEffAlpha))
+        }
+
+        Text {
+            id: solidGlyphLbl
+            y: glyphRoot.glyphY
+            text: glyphRoot.text
+            font.family: glyphRoot.fontFamily
+            font.pixelSize: glyphRoot.fontSize
+            font.weight: glyphRoot.fontWeight
+            font.letterSpacing: glyphRoot.letterSpacing
+            renderType: Text.CurveRendering
+            opacity: glyphRoot.isGlassMode ? 0.0 : 1.0
+            color: Qt.rgba(
+                glyphRoot.tintColor.r,
+                glyphRoot.tintColor.g,
+                glyphRoot.tintColor.b,
+                glyphRoot.solidEffAlpha
+            )
+        }
+
+        // Liquid Glass estilo macOS/iOS via QtQuick.Effects MultiEffect (0 dependências Qt5Compat)
+        Loader {
+            anchors.fill: solidGlyphLbl
+            active: glyphRoot.isGlassMode && glyphRoot.width > 4 && glyphRoot.height > 4
+
+            sourceComponent: Item {
+                id: glassGlyphHost
+                anchors.fill: parent
+
+                readonly property real alphaBase: Math.max(0.05, Math.min(0.90, glyphRoot.glassOpacity))
+                readonly property color specHighlight: Qt.rgba(
+                    Math.min(1.0, glyphRoot.tintColor.r * 0.45 + 0.55),
+                    Math.min(1.0, glyphRoot.tintColor.g * 0.45 + 0.55),
+                    Math.min(1.0, glyphRoot.tintColor.b * 0.45 + 0.55),
+                    1.0
+                )
+                readonly property color rimHue: Qt.rgba(
+                    Math.min(1.0, glyphRoot.tintColor.r * 0.58 + 0.42),
+                    Math.min(1.0, glyphRoot.tintColor.g * 0.58 + 0.42),
+                    Math.min(1.0, glyphRoot.tintColor.b * 0.58 + 0.42),
+                    1.0
+                )
+
+                Text {
+                    id: mainMaskItem
+                    anchors.fill: parent
+                    visible: false
+                    layer.enabled: true
+                    text: glyphRoot.text
+                    font.family: glyphRoot.fontFamily
+                    font.pixelSize: glyphRoot.fontSize
+                    font.weight: glyphRoot.fontWeight
+                    font.letterSpacing: glyphRoot.letterSpacing
+                    renderType: Text.CurveRendering
+                    color: "#ffffff"
+                }
+
+                Rectangle {
+                    id: bodyGradSrc
+                    anchors.fill: parent
+                    visible: false
+                    layer.enabled: true
+                    gradient: Gradient {
+                        GradientStop { position: 0.00; color: Qt.rgba(glyphRoot.tintColor.r, glyphRoot.tintColor.g, glyphRoot.tintColor.b, Math.min(0.92, glassGlyphHost.alphaBase * 1.12 + 0.04)) }
+                        GradientStop { position: 0.28; color: Qt.rgba(glyphRoot.tintColor.r, glyphRoot.tintColor.g, glyphRoot.tintColor.b, glassGlyphHost.alphaBase * 0.42) }
+                        GradientStop { position: 0.65; color: Qt.rgba(glyphRoot.tintColor.r, glyphRoot.tintColor.g, glyphRoot.tintColor.b, glassGlyphHost.alphaBase * 0.22) }
+                        GradientStop { position: 1.00; color: Qt.rgba(glyphRoot.tintColor.r, glyphRoot.tintColor.g, glyphRoot.tintColor.b, Math.min(0.90, glassGlyphHost.alphaBase * 0.85 + 0.03)) }
+                    }
+                }
+
+                MultiEffect {
+                    anchors.fill: parent
+                    source: bodyGradSrc
+                    maskEnabled: true
+                    maskSource: mainMaskItem
+                    maskThresholdMin: 0.0
+                    maskSpreadAtMin: 1.0
+                }
+
+                Item {
+                    id: shiftedDownMask
+                    anchors.fill: parent
+                    visible: false
+                    layer.enabled: true
+                    Text {
+                        x: 1.2
+                        y: 2.2
+                        width: parent.width
+                        height: parent.height
+                        text: glyphRoot.text
+                        font.family: glyphRoot.fontFamily
+                        font.pixelSize: glyphRoot.fontSize
+                        font.weight: glyphRoot.fontWeight
+                        font.letterSpacing: glyphRoot.letterSpacing
+                        renderType: Text.CurveRendering
+                        color: "#ffffff"
+                    }
+                }
+
+                Rectangle {
+                    id: topBevelSrc
+                    anchors.fill: parent
+                    visible: false
+                    layer.enabled: true
+                    gradient: Gradient {
+                        GradientStop { position: 0.00; color: Qt.rgba(glassGlyphHost.specHighlight.r, glassGlyphHost.specHighlight.g, glassGlyphHost.specHighlight.b, 0.90) }
+                        GradientStop { position: 0.45; color: Qt.rgba(glassGlyphHost.specHighlight.r, glassGlyphHost.specHighlight.g, glassGlyphHost.specHighlight.b, 0.55) }
+                        GradientStop { position: 1.00; color: Qt.rgba(glassGlyphHost.specHighlight.r, glassGlyphHost.specHighlight.g, glassGlyphHost.specHighlight.b, 0.24) }
+                    }
+                }
+
+                MultiEffect {
+                    id: topBevelCut
+                    anchors.fill: parent
+                    visible: false
+                    layer.enabled: true
+                    source: topBevelSrc
+                    maskEnabled: true
+                    maskSource: shiftedDownMask
+                    maskInverted: true
+                    maskThresholdMin: 0.0
+                    maskSpreadAtMin: 1.0
+                }
+
+                MultiEffect {
+                    anchors.fill: parent
+                    source: topBevelCut
+                    maskEnabled: true
+                    maskSource: mainMaskItem
+                    maskThresholdMin: 0.0
+                    maskSpreadAtMin: 1.0
+                }
+
+                Text {
+                    id: rimOutlineMask
+                    anchors.fill: parent
+                    visible: false
+                    layer.enabled: true
+                    text: glyphRoot.text
+                    font.family: glyphRoot.fontFamily
+                    font.pixelSize: glyphRoot.fontSize
+                    font.weight: glyphRoot.fontWeight
+                    font.letterSpacing: glyphRoot.letterSpacing
+                    renderType: Text.CurveRendering
+                    color: "#00ffffff"
+                    style: Text.Outline
+                    styleColor: "#ffffff"
+                }
+
+                Rectangle {
+                    id: rimGradSrc
+                    anchors.fill: parent
+                    visible: false
+                    layer.enabled: true
+                    gradient: Gradient {
+                        GradientStop { position: 0.00; color: Qt.rgba(glassGlyphHost.rimHue.r, glassGlyphHost.rimHue.g, glassGlyphHost.rimHue.b, 0.80) }
+                        GradientStop { position: 0.42; color: Qt.rgba(glassGlyphHost.rimHue.r, glassGlyphHost.rimHue.g, glassGlyphHost.rimHue.b, 0.34) }
+                        GradientStop { position: 0.80; color: Qt.rgba(glyphRoot.tintColor.r, glyphRoot.tintColor.g, glyphRoot.tintColor.b, 0.28) }
+                        GradientStop { position: 1.00; color: Qt.rgba(glassGlyphHost.rimHue.r, glassGlyphHost.rimHue.g, glassGlyphHost.rimHue.b, 0.54) }
+                    }
+                }
+
+                MultiEffect {
+                    anchors.fill: parent
+                    source: rimGradSrc
+                    maskEnabled: true
+                    maskSource: rimOutlineMask
+                    maskThresholdMin: 0.0
+                    maskSpreadAtMin: 1.0
+                }
+            }
+        }
+    }
+
+    // 1. Plano de Fundo + Relógio de Profundidade + Recorte IA + Vinheta (1:1 LockWindow.qml)
     Item {
         id: bgLayer
         anchors.fill: parent
+
+        property var clockNow: new Date()
+
+        Timer {
+            interval: 1000
+            repeat: true
+            running: true
+            onTriggered: {
+                let d = new Date();
+                if (d.getMinutes() !== bgLayer.clockNow.getMinutes()) {
+                    bgLayer.clockNow = d;
+                }
+            }
+        }
+
+        function resolveClockTint(key): color {
+            switch (key) {
+                case "white":
+                case "glass": return Qt.rgba(1.0, 1.0, 1.0, 1.0);
+                case "black": return Qt.rgba(0.05, 0.05, 0.08, 1.0);
+                case "accent": return Theme.accent;
+                case "fg": return Theme.fg;
+                case "color1": return Theme.color1;
+                case "color2": return Theme.color2;
+                case "color3": return Theme.color3;
+                case "color5": return Theme.color5;
+                case "color6": return Theme.color6;
+                default: return Qt.rgba(1.0, 1.0, 1.0, 1.0);
+            }
+        }
+
+        function formatClockDate(now): string {
+            let isPt = (Theme.locale === "pt-BR");
+            if (Theme.dateFormat === "numeric") {
+                return isPt ? Qt.formatDate(now, "dd/MM/yyyy") : Qt.formatDate(now, "MM/dd/yyyy");
+            }
+            if (Theme.dateFormat === "short") {
+                let dPt = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+                let mPt = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
+                let dEn = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+                let mEn = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+                let dn = isPt ? dPt[now.getDay()] : dEn[now.getDay()];
+                let mn = isPt ? mPt[now.getMonth()] : mEn[now.getMonth()];
+                let dd = String(now.getDate()).padStart(2, "0");
+                let out = isPt ? (dn + ", " + dd + " " + mn) : (dn + ", " + mn + " " + dd);
+                return (Theme.clockModel === "editorial") ? out.toUpperCase() : out;
+            }
+            let dPtF = ["Domingo", "Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira", "Sexta-feira", "Sábado"];
+            let mPtF = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+            let dEnF = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+            let mEnF = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+            let dnF = isPt ? dPtF[now.getDay()] : dEnF[now.getDay()];
+            let mnF = isPt ? mPtF[now.getMonth()] : mEnF[now.getMonth()];
+            let ddF = String(now.getDate()).padStart(2, "0");
+            let fullOut = isPt ? (dnF + ", " + ddF + " de " + mnF) : (dnF + ", " + mnF + " " + ddF);
+            return (Theme.clockModel === "editorial") ? fullOut.toUpperCase() : fullOut;
+        }
 
         Image {
             id: bgWallpaper
@@ -681,11 +986,157 @@ Item {
             mipmap: true
         }
 
-        // Camada de escurecimento sutil (levemente escurecida - exatamente 35% de preto como no Quickshell)
-        Rectangle {
+        // Camada de Relógio + Data 1:1 com DepthClockOverlay.qml (atrás do recorte IA)
+        Item {
+            id: sddmDepthClock
+            readonly property bool isHorizontalDate: Theme.datePosition === "left" || Theme.datePosition === "right"
+            readonly property bool showDate: Theme.datePosition !== "hidden"
+            readonly property real baseFactor: (Theme.clockModel === "stacked" || Theme.clockModel === "minimal")
+                ? 0.122
+                : (Theme.clockModel === "editorial" ? 0.150 : 0.146)
+            readonly property int clockPx: Math.max(48, Math.round(bgLayer.height * baseFactor * Theme.clockScale))
+            readonly property int datePx: Math.max(12, Math.round(bgLayer.height * 0.020 * Math.sqrt(Theme.clockScale)))
+            readonly property color baseTint: bgLayer.resolveClockTint(Theme.clockColorKey)
+            readonly property color dateBase: (Theme.dateColorKey === "same" || !Theme.dateColorKey)
+                ? baseTint
+                : bgLayer.resolveClockTint(Theme.dateColorKey)
+            readonly property real effDateAlpha: Math.min(1.0, ((Theme.clockColorKey === "glass" || Theme.clockTranslucent)
+                ? (Theme.clockGlassOpacity + 0.14)
+                : (Theme.clockSolidOpacity + 0.06)))
+            readonly property color dateColor: Qt.rgba(dateBase.r, dateBase.g, dateBase.b, effDateAlpha)
+
+            visible: Theme.lockClockEnabled
+            z: 2
+            width: Math.max(120, sddmClockGrid.implicitWidth)
+            height: Math.max(56, sddmClockGrid.implicitHeight)
+            x: Math.max(20, Math.min(bgLayer.width - width - 20, Math.round(bgLayer.width * Theme.clockXRatio - width / 2)))
+            y: Math.max(20, Math.min(bgLayer.height - height - 20, Math.round(bgLayer.height * Theme.clockYRatio - height / 2)))
+
+            Grid {
+                id: sddmClockGrid
+                anchors.centerIn: parent
+                columns: sddmDepthClock.isHorizontalDate ? 3 : 1
+                spacing: sddmDepthClock.isHorizontalDate ? 10 : 5
+                horizontalItemAlignment: Grid.AlignHCenter
+                verticalItemAlignment: Grid.AlignVCenter
+
+                Text {
+                    visible: sddmDepthClock.showDate && (Theme.datePosition === "above" || Theme.datePosition === "left")
+                    text: bgLayer.formatClockDate(bgLayer.clockNow)
+                    font.family: Theme.clockFont || "Quicksand"
+                    font.pixelSize: sddmDepthClock.datePx
+                    font.weight: (Theme.clockModel === "minimal") ? Font.Medium : Font.DemiBold
+                    font.letterSpacing: (Theme.clockModel === "editorial") ? 2.0 : 0.2
+                    renderType: Text.CurveRendering
+                    color: sddmDepthClock.dateColor
+                }
+
+                Item {
+                    width: (Theme.clockModel === "stacked") ? stackedSddmCol.implicitWidth : inlineSddmTime.width
+                    height: (Theme.clockModel === "stacked") ? stackedSddmCol.implicitHeight : inlineSddmTime.height
+
+                    SddmGlassTimeGlyph {
+                        id: inlineSddmTime
+                        visible: Theme.clockModel !== "stacked"
+                        text: Qt.formatTime(bgLayer.clockNow, "HH:mm")
+                        fontFamily: Theme.clockFont || "Quicksand"
+                        fontSize: sddmDepthClock.clockPx
+                        fontWeight: (Theme.clockModel === "minimal") ? Font.Light : Font.Bold
+                        letterSpacing: (Theme.clockModel === "minimal")
+                            ? -2
+                            : ((Theme.clockModel === "editorial") ? -Math.round(sddmDepthClock.clockPx * 0.02) : -Math.round(sddmDepthClock.clockPx * 0.03))
+                        tintColor: sddmDepthClock.baseTint
+                        glassOpacity: Theme.clockGlassOpacity
+                        solidOpacity: Theme.clockSolidOpacity
+                        isGlassMode: Theme.clockTranslucent
+                    }
+
+                    Column {
+                        id: stackedSddmCol
+                        visible: Theme.clockModel === "stacked"
+                        spacing: 5
+
+                        SddmGlassTimeGlyph {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: Qt.formatTime(bgLayer.clockNow, "HH")
+                            fontFamily: Theme.clockFont || "Quicksand"
+                            fontSize: sddmDepthClock.clockPx
+                            fontWeight: Font.Bold
+                            tintColor: sddmDepthClock.baseTint
+                            glassOpacity: Theme.clockGlassOpacity
+                            solidOpacity: Theme.clockSolidOpacity
+                            isGlassMode: Theme.clockTranslucent
+                        }
+
+                        SddmGlassTimeGlyph {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: Qt.formatTime(bgLayer.clockNow, "mm")
+                            fontFamily: Theme.clockFont || "Quicksand"
+                            fontSize: sddmDepthClock.clockPx
+                            fontWeight: Font.Bold
+                            tintColor: sddmDepthClock.baseTint
+                            glassOpacity: Theme.clockGlassOpacity
+                            solidOpacity: Theme.clockSolidOpacity
+                            isGlassMode: Theme.clockTranslucent
+                            extraBottomAlpha: 0.12
+                        }
+                    }
+                }
+
+                Text {
+                    visible: sddmDepthClock.showDate && (Theme.datePosition === "below" || Theme.datePosition === "right")
+                    text: bgLayer.formatClockDate(bgLayer.clockNow)
+                    font.family: Theme.clockFont || "Quicksand"
+                    font.pixelSize: sddmDepthClock.datePx
+                    font.weight: (Theme.clockModel === "minimal") ? Font.Medium : Font.DemiBold
+                    font.letterSpacing: (Theme.clockModel === "editorial") ? 2.0 : 0.2
+                    renderType: Text.CurveRendering
+                    color: sddmDepthClock.dateColor
+                }
+            }
+        }
+
+        // Recorte IA do Primeiro Plano sobre o Relógio (quando disponível para o wallpaper ativo)
+        Image {
             anchors.fill: parent
-            color: "#000000"
-            opacity: 0.35
+            z: 5
+            fillMode: Image.PreserveAspectCrop
+            source: (Theme.lockClockEnabled && Theme.depthEffectEnabled && Theme.hasDepthMask) ? "depth_mask.png" : ""
+            visible: Theme.lockClockEnabled && Theme.depthEffectEnabled && Theme.hasDepthMask && status === Image.Ready
+            asynchronous: true
+            cache: true
+            smooth: true
+        }
+
+        // Vinheta radial sutil 1:1 com LockWindow.qml (preserva centro vivo e escurece apenas as bordas)
+        Shape {
+            anchors.fill: parent
+            z: 6
+            enabled: false
+            visible: width > 0 && height > 0
+
+            ShapePath {
+                strokeColor: "transparent"
+                strokeWidth: 0
+                fillGradient: RadialGradient {
+                    centerX: bgLayer.width * 0.5
+                    centerY: bgLayer.height * 0.5
+                    focalX: bgLayer.width * 0.5
+                    focalY: bgLayer.height * 0.5
+                    centerRadius: Math.max(bgLayer.width, bgLayer.height) * 0.72
+
+                    GradientStop { position: 0.00; color: Qt.rgba(0, 0, 0, 0.00) }
+                    GradientStop { position: 0.58; color: Qt.rgba(0, 0, 0, 0.00) }
+                    GradientStop { position: 0.78; color: Qt.rgba(0, 0, 0, 0.10) }
+                    GradientStop { position: 0.94; color: Qt.rgba(0, 0, 0, 0.34) }
+                    GradientStop { position: 1.00; color: Qt.rgba(0, 0, 0, 0.44) }
+                }
+
+                PathRectangle {
+                    width: bgLayer.width
+                    height: bgLayer.height
+                }
+            }
         }
     }
 
@@ -777,7 +1228,7 @@ Item {
         id: dynamicBar
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
-        anchors.topMargin: 12
+        anchors.topMargin: 5
         width: root.barWidth
         height: root.barHeight
 
@@ -885,25 +1336,7 @@ Item {
                             }
                         }
 
-                        // Indicador sutil de digital ativa enquanto o leitor biométrico escuta (oculta ao digitar senha)
-                        Text {
-                            visible: root.isFingerprintListening && root.passwordLength === 0 && !root.isFingerprintExhausted && !root.hasSessionLoggedIn
-                            text: "󰈷"
-                            font.family: nerdFontRegular.name
-                            font.pixelSize: 14
-                            renderType: Text.CurveRendering
-                            color: Theme.accent
-                            anchors.verticalCenter: parent.verticalCenter
-
-                            SequentialAnimation on opacity {
-                                running: root.isFingerprintListening && root.passwordLength === 0 && !root.isFingerprintExhausted && !root.hasSessionLoggedIn
-                                loops: Animation.Infinite
-                                NumberAnimation { to: 0.35; duration: 900; easing.type: Easing.InOutSine }
-                                NumberAnimation { to: 0.95; duration: 900; easing.type: Easing.InOutSine }
-                            }
-                        }
-
-                        // Bolinhas representativas da senha (aumenta dinamicamente a cada tecla)
+                        // Bolinhas representativas da senha (compacto estilo LockScreen.qml: sem ícone fixo de digital)
                         Row {
                             id: dotsRow
                             spacing: 6

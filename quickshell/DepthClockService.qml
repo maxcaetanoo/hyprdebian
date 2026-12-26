@@ -318,6 +318,24 @@ QtObject {
             "mkdir -p '" + Theme.cacheDir + "' && cat << 'EOF' > " + tmpPath + "\n" + payload + "\nEOF\nmv -f " + tmpPath + " " + root.configPath
         ];
         saverProc.running = true;
+        sddmSyncDebounce.restart();
+    }
+
+    property var sddmSyncDebounce: Timer {
+        id: sddmSyncDebounce
+        interval: 600
+        repeat: false
+        onTriggered: {
+            if (!saverProc.running) {
+                sddmSyncProc.running = false;
+                sddmSyncProc.running = true;
+            }
+        }
+    }
+
+    property var sddmSyncProc: Process {
+        id: sddmSyncProc
+        command: [Theme.binDir + "/qs-sddm", "sync"]
     }
 
     function setDesktopEnabled(enabled): void {

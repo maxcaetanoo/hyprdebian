@@ -5,6 +5,7 @@ QtObject {
     id: root
 
     readonly property string mode: "dark"
+    readonly property string locale: "en-US"
     readonly property string cursorTheme: "Bibata-Modern-Ice"
     readonly property bool isBarTranslucent: true
 
@@ -14,7 +15,15 @@ QtObject {
     readonly property color fg: isBarTranslucent
         ? (isDark ? mixOpaque(rawFg, Qt.rgba(1.0, 1.0, 1.0, 1.0), 0.80) : mixOpaque(rawFg, Qt.rgba(0.043, 0.043, 0.063, 1.0), 0.65))
         : rawFg
-    readonly property color accent: "#dc455b"
+    readonly property color accent: "#8fa5cc"
+
+    readonly property color color1: "#902d50"
+    readonly property color color2: "#3d5d8d"
+    readonly property color color3: "#5a5d72"
+    readonly property color color4: "#dc455b"
+    readonly property color color5: "#5c87b7"
+    readonly property color color6: "#8fa5cc"
+    readonly property color color7: "#c3c1c4"
 
     readonly property color barGlassBg: Qt.rgba(bg.r, bg.g, bg.b, isDark ? 0.34 : 0.26)
     readonly property color barGlassFrost: isDark ? Qt.rgba(fg.r, fg.g, fg.b, 0.035) : Qt.rgba(1.0, 1.0, 1.0, 0.10)
@@ -32,6 +41,25 @@ QtObject {
     readonly property color powerOff: "#f38ba8"
     readonly property color reboot: "#a6e3a1"
     readonly property color suspend: "#89b4fa"
+    readonly property color lock: "#f9e2af"
+    readonly property color dangerRed: "#ff5f56"
+    readonly property color dangerRedInk: "#4d0000"
+
+    readonly property bool lockClockEnabled: true
+    readonly property bool depthEffectEnabled: true
+    readonly property bool hasDepthMask: true
+    readonly property string clockModel: "ios"
+    readonly property string clockFont: "Quicksand"
+    readonly property real clockScale: 1.0000
+    readonly property string clockColorKey: "white"
+    readonly property string dateColorKey: "same"
+    readonly property bool clockTranslucent: true
+    readonly property real clockGlassOpacity: 0.32
+    readonly property real clockSolidOpacity: 0.23
+    readonly property string datePosition: "above"
+    readonly property string dateFormat: "short"
+    readonly property real clockXRatio: 0.5673
+    readonly property real clockYRatio: 0.2113
 
     function mixOpaque(c1, c2, ratio) {
         let t = Math.max(0.0, Math.min(1.0, ratio));

@@ -775,8 +775,9 @@ int main(int argc, char *argv[]) {
         char cmd[1024];
         snprintf(cmd, sizeof(cmd),
                  "quickshell ipc call theme setAccent '%s' >/dev/null 2>&1 || true; "
-                 "%s/.local/bin/wal-theme --refresh-kvantum >/dev/null 2>&1 &",
-                 key, home);
+                 "(%s/.local/bin/wal-theme --refresh-kvantum >/dev/null 2>&1; "
+                 "%s/.local/bin/qs-sddm sync >/dev/null 2>&1) &",
+                 key, home, home);
         int r = system(cmd);
         (void)r;
         printf("{\"success\":true,\"accent_key\":\"%s\"}\n", key);
