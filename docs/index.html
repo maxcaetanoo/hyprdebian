@@ -957,9 +957,15 @@
   .notif-popup-card {
     pointer-events: auto; border-radius: 18px; padding: 12px 14px;
     position: relative; overflow: hidden; cursor: pointer;
+    background: var(--glass-bg);
+    backdrop-filter: blur(22px) saturate(1.25);
+    -webkit-backdrop-filter: blur(22px) saturate(1.25);
+    border: 0;
+    box-shadow: var(--shadow-elev);
     animation: popupEnter 0.26s var(--jelly);
   }
-  .notif-popup-card.critical { border-color: var(--power-off); border-width: 1.5px; }
+  .solid-mode .notif-popup-card { background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .notif-popup-card.critical { border: 1.5px solid var(--power-off); }
   @keyframes popupEnter { from { opacity: 0; transform: translateX(52px); } to { opacity: 1; transform: translateX(0); } }
   .notif-drain { position: absolute; bottom: 0; left: 0; height: 3px; background: var(--accent); transition: width 0.1s linear; }
 
@@ -3406,7 +3412,7 @@
   function renderPopupToast(n) {
     const stack = $("notifPopupsStack");
     const el = document.createElement("div");
-    el.className = "notif-popup-card notif-glass" + (n.critical ? " critical" : "");
+    el.className = "notif-popup-card" + (n.critical ? " critical" : "");
     el.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
         <span style="font-size:10px;font-weight:700;color:${n.critical ? "var(--power-off)" : "var(--accent)"}">${nf(n.glyph, 11)} ${n.app}</span>

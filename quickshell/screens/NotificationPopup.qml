@@ -748,14 +748,12 @@ Scope {
                     ? String(modelData.hints["timer-name"]).trim()
                     : ((modelData && modelData.timerName) ? String(modelData.timerName).trim() : "")
 
-                // Borda sutil estilo iOS Glass; destaque em Theme.powerOff para alertas críticos
+                // Cartões sem bordas respeitando a transparência do DynamicBar; destaque em Theme.powerOff apenas para críticas
                 readonly property bool isCritical: notifWindow.isEffectiveCritical(modelData)
 
-                color: Theme.isBarTranslucent ? Theme.notifGlassBg : Theme.bg
-                border.width: isCritical ? 1.5 : 1
-                border.color: isCritical
-                    ? Theme.powerOff
-                    : (Theme.isDark ? Qt.rgba(1, 1, 1, 0.18) : Qt.rgba(1, 1, 1, 0.52))
+                color: Theme.isBarTranslucent ? Theme.barGlassBg : Theme.bg
+                border.width: isCritical ? 1.5 : 0
+                border.color: isCritical ? Theme.powerOff : "transparent"
                 antialiasing: true
 
                 Behavior on color { ColorAnimation { duration: 180 } }
@@ -764,7 +762,7 @@ Scope {
                 LiquidGlassOverlay {
                     active: Theme.isBarTranslucent
                     radius: cardItem.radius
-                    showRim: !cardItem.isCritical
+                    showRim: false
                 }
 
                 // Nome real e limpo do aplicativo (ignora invólucros CLI como notify-send)
