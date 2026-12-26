@@ -555,6 +555,7 @@
     font-size: 11px;
     line-height: 1.5;
     overflow: auto;
+    white-space: pre-wrap;
     color: #dfe4f8;
   }
 
@@ -973,6 +974,50 @@
   .tut-footer { padding: 10px 14px; border-top: 1px solid rgba(255,255,255,0.08); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .toggle-tut-fab { position: absolute; top: 10px; left: 12px; z-index: 80; border-radius: 10px; padding: 5px 10px; font-size: 11px; font-weight: 700; cursor: pointer; border: 1px solid rgba(255,255,255,0.20); background: rgba(18, 19, 28, 0.78); color: #f3f5fc; }
 
+  /* Interactive Step-by-Step Arrow Tour Overlay */
+  .tour-overlay-layer { position: absolute; inset: 0; z-index: 92; pointer-events: none; display: none; }
+  .tour-overlay-layer.active { display: block; }
+  .tour-arrow-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .tour-focus-ring {
+    position: absolute; border-radius: 16px;
+    border: 2px solid var(--accent);
+    box-shadow: 0 0 0 4px rgba(137, 180, 250, 0.22), 0 0 24px rgba(137, 180, 250, 0.45);
+    pointer-events: none;
+    animation: tourPulse 1.8s infinite ease-in-out;
+  }
+  @keyframes tourPulse {
+    0%, 100% { box-shadow: 0 0 0 4px rgba(137, 180, 250, 0.22), 0 0 20px rgba(137, 180, 250, 0.38); }
+    50% { box-shadow: 0 0 0 7px rgba(137, 180, 250, 0.34), 0 0 30px rgba(137, 180, 250, 0.58); }
+  }
+  .tour-tooltip {
+    position: absolute; width: 292px; max-width: calc(100% - 28px);
+    background: #141622; color: #f3f5fc;
+    border: 1.5px solid var(--accent); border-radius: 16px;
+    padding: 12px 14px; box-shadow: 0 18px 46px rgba(0,0,0,0.62);
+    pointer-events: auto;
+  }
+  .tour-tip-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+  .tour-tip-step { font-size: 10px; font-weight: 800; color: var(--accent); text-transform: uppercase; letter-spacing: 0.05em; }
+  .tour-tip-close {
+    height: 20px; padding: 0 8px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.14);
+    background: rgba(255,255,255,0.08); color: #cfd6ec; display: inline-flex; align-items: center;
+    cursor: pointer; font-size: 9.5px; font-weight: 700;
+  }
+  .tour-tip-close:hover { border-color: var(--accent); color: #fff; }
+  .explain-box b { color: #fff; }
+  .explain-box code { background: rgba(255,255,255,0.09); padding: 1px 5px; border-radius: 5px; color: var(--accent); font-size: 10.5px; }
+  .tour-tip-title { font-size: 13px; font-weight: 800; color: #ffffff; margin-bottom: 4px; }
+  .tour-tip-text { font-size: 11px; line-height: 1.5; color: #cfd6ec; margin-bottom: 10px; }
+  .tour-tip-actions { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .tour-start-btn {
+    width: 100%; border: 0; border-radius: 12px; padding: 10px 14px;
+    background: linear-gradient(135deg, var(--accent), #74c7ec);
+    color: #0e101a; font-weight: 800; font-size: 12px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    transition: transform 0.15s var(--jelly), filter 0.15s ease;
+  }
+  .tour-start-btn:hover { transform: scale(1.02); filter: brightness(1.06); }
+
   @media (max-width: 980px) {
     .app-layout { grid-template-columns: 1fr; grid-template-rows: 54vh 46vh; }
     .app-layout.tutorial-collapsed { grid-template-rows: 100vh 0; }
@@ -1129,6 +1174,31 @@
         <div id="lockHotPill" class="lock-hot-pill"></div>
       </div>
     </div>
+
+    <!-- Step-by-Step Interactive Tour Overlay (Spotlight Ring + Curved Arrow + Card) -->
+    <div id="tourOverlayLayer" class="tour-overlay-layer">
+      <div id="tourFocusRing" class="tour-focus-ring"></div>
+      <svg id="tourArrowSvg" class="tour-arrow-svg">
+        <defs>
+          <marker id="tourArrowHead" markerWidth="10" markerHeight="8" refX="8.5" refY="4" orient="auto">
+            <polygon points="0 0, 10 4, 0 8" fill="var(--accent)"/>
+          </marker>
+        </defs>
+        <path id="tourArrowPath" d="" fill="none" stroke="var(--accent)" stroke-width="2.6" stroke-linecap="round" marker-end="url(#tourArrowHead)"/>
+      </svg>
+      <div id="tourTooltip" class="tour-tooltip">
+        <div class="tour-tip-top">
+          <span id="tourTipStep" class="tour-tip-step">Step 1 / 4</span>
+          <button id="tourTipClose" class="tour-tip-close" title="Close"></button>
+        </div>
+        <div id="tourTipTitle" class="tour-tip-title"></div>
+        <div id="tourTipText" class="tour-tip-text"></div>
+        <div class="tour-tip-actions">
+          <button id="tourTipPrev" class="pill-btn"></button>
+          <button id="tourTipNext" class="pill-btn active"></button>
+        </div>
+      </div>
+    </div>
   </main>
 
   <!-- RIGHT: TUTORIAL TEXT BOXES & HARDWARE CONTROLS -->
@@ -1256,17 +1326,22 @@
   const UI_TEXT = {
     "en-US": {
       guideBtn: "Guide",
-      tutTitle: "hyprdebian Tutorial",
-      tutSub: "Interactive System & Docs",
+      tutTitle: "hyprdebian Guide",
+      tutSub: "Interactive User Walkthrough",
       prev: "Prev",
       next: "Next",
       dateShort: "Wed, Dec 23",
       dateFull: "Wednesday, December 23",
-      whatLabel: "What it is",
-      howLabel: "Architecture & Code",
-      simLabel: "Hardware & Extra Controls",
-      keysLabel: "Shortcuts & IPC",
-      openInSystem: "Interact directly on the desktop on the left, or trigger hardware events below:",
+      whatLabel: "What it does",
+      howLabel: "How to use",
+      simLabel: "Try on Desktop",
+      keysLabel: "Shortcuts",
+      startTour: "Start Step-by-Step Tour",
+      tourRunning: "Tour Active",
+      tourFinish: "Finish",
+      tourExit: "Exit",
+      tourStepOf: "Step {i} / {n}",
+      openInSystem: "Try it directly on the desktop on the left, or launch the guided step-by-step tour:",
       controlCenter: "Control Center",
       editControlCenter: "Edit Layout",
       wifi: "Wi-Fi",
@@ -1293,7 +1368,7 @@
       enabled: "Enabled",
       disabled: "Disabled",
       notifications: "Notifications",
-      searchPlaceholder: "Search apps or files (qs-search)...",
+      searchPlaceholder: "Search apps or files...",
       overviewTitle: "Overview & Tray",
       timerTitle: "Task Timer",
       calendarTitle: "December 2026",
@@ -1308,9 +1383,9 @@
       clear: "Clear",
       delete: "Delete",
       emptyList: "Empty",
-      closeHint: "Close (#ff5f56)",
+      closeHint: "Close",
       widgetsShowDesktop: "Show on Desktop",
-      widgetsAvailable: "Catalog (WidgetManager)",
+      widgetsAvailable: "Available Widgets",
       widgetsInsert: "Insert",
       widgetsRemove: "Remove",
       widgetsAdded: "Active",
@@ -1325,17 +1400,22 @@
     },
     "pt-BR": {
       guideBtn: "Guia",
-      tutTitle: "Tutorial hyprdebian",
-      tutSub: "Sistema Interativo & Docs",
+      tutTitle: "Guia hyprdebian",
+      tutSub: "Manual Interativo de Uso",
       prev: "Anterior",
       next: "Próximo",
       dateShort: "Qua, 23 Dez",
       dateFull: "Quarta-feira, 23 de Dezembro",
-      whatLabel: "O que é",
-      howLabel: "Arquitetura & Código",
-      simLabel: "Controles de Hardware & Simulação",
-      keysLabel: "Atalhos & IPC",
-      openInSystem: "Interaja direto no desktop à esquerda ou simule eventos físicos de hardware abaixo:",
+      whatLabel: "O que faz",
+      howLabel: "Como usar",
+      simLabel: "Testar no Desktop",
+      keysLabel: "Atalhos",
+      startTour: "Iniciar Tutorial Passo a Passo",
+      tourRunning: "Tutorial Ativo",
+      tourFinish: "Concluir",
+      tourExit: "Sair",
+      tourStepOf: "Passo {i} / {n}",
+      openInSystem: "Experimente direto no desktop à esquerda ou inicie o tutorial passo a passo com setas:",
       controlCenter: "Central de Controle",
       editControlCenter: "Editar Layout",
       wifi: "Wi-Fi",
@@ -1362,8 +1442,8 @@
       enabled: "Ativado",
       disabled: "Desativado",
       notifications: "Notificações",
-      searchPlaceholder: "Buscar apps ou arquivos (qs-search)...",
-      overviewTitle: "Overview & Tray",
+      searchPlaceholder: "Buscar apps ou arquivos...",
+      overviewTitle: "Overview & Bandeja",
       timerTitle: "Timer Task",
       calendarTitle: "Dezembro 2026",
       lockPromptHint: "Digital ou senha (1234) para ver",
@@ -1377,9 +1457,9 @@
       clear: "Limpar",
       delete: "Excluir",
       emptyList: "Vazio",
-      closeHint: "Fechar (#ff5f56)",
+      closeHint: "Fechar",
       widgetsShowDesktop: "Exibir no Desktop",
-      widgetsAvailable: "Catálogo (WidgetManager)",
+      widgetsAvailable: "Widgets Disponíveis",
       widgetsInsert: "Inserir",
       widgetsRemove: "Remover",
       widgetsAdded: "Ativo",
@@ -1483,12 +1563,14 @@
     trackIdx: 0,
     playing: true,
     tutorialStep: 0,
+    tourActive: false,
+    tourIdx: 0,
     windows: [
-      { id: "w1", ws: "1", title: "kitty — nvim GEMINI.md", icon: NF.term, x: 376, y: 12, w: 280, h: 186, minimized: false, body: "$ qs-session reload\nINFO: Configuration Loaded\n$ qs-timer json\n{\"daemon\":true,\"active\":1}" },
-      { id: "w2", ws: "1", title: "Dolphin — MacFinder", icon: NF.folder, x: 376, y: 210, w: 280, h: 174, minimized: false, body: "Theme: KvMacFinderPywal\nHook: libmacfinder.so (LD_PRELOAD)" },
-      { id: "w3", ws: "2", title: "Firefox ESR — Docs", icon: NF.web, x: 295, y: 24, w: 360, h: 210, minimized: false, body: "Window rule: min(1100, mon_w - 80)\nPiP pinned bottom-right." },
-      { id: "w4", ws: "3", title: "Spotify — Playing", icon: NF.spotify, x: 310, y: 36, w: 330, h: 184, minimized: false, body: "Super+Q hides Spotify to tray instead of closing (qs-tray hide)." },
-      { id: "w5", ws: "M", title: "btop — special:magic", icon: NF.magic, x: 300, y: 30, w: 340, h: 190, minimized: false, body: "Scratchpad workspace (Super+S)." }
+      { id: "w1", ws: "1", title: "Terminal — Workspace 1", icon: NF.term, x: 376, y: 12, w: 280, h: 186, minimized: false, body: "Welcome to hyprdebian desktop!\nDrag titlebar or click dots to minimize/maximize/close." },
+      { id: "w2", ws: "1", title: "Files — Home", icon: NF.folder, x: 376, y: 210, w: 280, h: 174, minimized: false, body: "Documents • Downloads • Pictures\nSynced automatically with Dark & Light themes." },
+      { id: "w3", ws: "2", title: "Browser — Reading", icon: NF.web, x: 295, y: 24, w: 360, h: 210, minimized: false, body: "Workspace 2 web window.\nSwitch workspaces anytime with Super + Number." },
+      { id: "w4", ws: "3", title: "Spotify — Playing", icon: NF.spotify, x: 310, y: 36, w: 330, h: 184, minimized: false, body: "Closing Spotify hides it cleanly to the system tray while music keeps playing." },
+      { id: "w5", ws: "M", title: "Scratchpad — Magic", icon: NF.magic, x: 300, y: 30, w: 340, h: 190, minimized: false, body: "Quick scratchpad overlay (Super+S)." }
     ],
     notifications: [
       { id: "n1", app: "Twingate", summary: "Authentication Required", body: "Your VPN session expired. Authenticate to reconnect.", critical: true, time: "now", action: "Authenticate", expanded: false, glyph: NF.warn },
@@ -1496,22 +1578,22 @@
       { id: "n3", app: "Bluetooth", summary: "Device Connected", body: "WH-1000XM4 • Battery 85%", critical: false, time: "8m", action: null, expanded: false, glyph: NF.bt }
     ],
     clipboard: [
-      { id: "c1", kind: "text", fav: true, text: "quickshell ipc call theme reload" },
-      { id: "c2", kind: "text", fav: false, text: "hyprctl eval \"_G.onQuickshellOverviewReady()\"" },
-      { id: "c3", kind: "image", fav: true, text: "[PNG 1920x1080] screenshot-2312.png" }
+      { id: "c1", kind: "text", fav: true, text: "Meeting notes: Friday 10:00 AM" },
+      { id: "c2", kind: "text", fav: false, text: "https://github.com/maxcaetanoo/hyprdebian" },
+      { id: "c3", kind: "image", fav: true, text: "[Screenshot] Desktop capture preview" }
     ],
     timers: { taskName: "System Study", remaining: 1480, alertsDone: 2, alertsTotal: 4, running: true, phase: "work" },
     events: [
-      { id: "e1", day: 23, title: "Review hyprdebian docs", time: "15:30", color: "#89b4fa", done: false },
-      { id: "e2", day: 24, title: "Dotfiles automated backup", time: "09:00", color: "#a6e3a1", done: false }
+      { id: "e1", day: 23, title: "Review weekly schedule", time: "15:30", color: "#89b4fa", done: false },
+      { id: "e2", day: 24, title: "Backup personal files", time: "09:00", color: "#a6e3a1", done: false }
     ],
     monitors: { mirror: false, primary: "eDP-1", extPos: "right" },
     searchItems: [
-      { name: "Kitty Terminal", desc: "OpenGL GPU Terminal", cat: "App", glyph: NF.term },
-      { name: "Dolphin MacFinder", desc: "Kvantum Pywal File Manager", cat: "App", glyph: NF.folder },
-      { name: "Firefox ESR", desc: "Web Browser", cat: "App", glyph: NF.web },
-      { name: "~/.config/quickshell/Theme.qml", desc: "60-30-10 Palette & Glass", cat: "File", glyph: NF.file },
-      { name: "~/.config/hypr/modules/keybindings.lua", desc: "Hyprland Lua Keybinds", cat: "File", glyph: NF.file }
+      { name: "Terminal", desc: "Command Line", cat: "App", glyph: NF.term },
+      { name: "Files", desc: "File Manager", cat: "App", glyph: NF.folder },
+      { name: "Firefox", desc: "Web Browser", cat: "App", glyph: NF.web },
+      { name: "Notes.txt", desc: "Documents / Personal", cat: "File", glyph: NF.file },
+      { name: "Project Plan.md", desc: "Workspace Documents", cat: "File", glyph: NF.file }
     ],
     widgetOverlay: false,
     pinnedRevealed: false,
@@ -1540,19 +1622,19 @@
       colorPickerId: "",
       pages: [
         {
-          id: "sn_1", title: "Widgets Architecture", paperColor: "color3", detached: false,
+          id: "sn_1", title: "Quick Checklist", paperColor: "color3", detached: false,
           x: 390, y: 310, w: 310, h: 196,
-          content: "[x] Long press 420ms or pencil to Edit\n[ ] Drag 4 curved corners to resize\n• Pull bottom-right ear to tear off!"
+          content: "[x] Hold 420ms or click pencil to move\n[ ] Drag curved corners to resize\n• Pull bottom-right corner to detach!"
         },
         {
-          id: "sn_2", title: "Snap & Push", paperColor: "color4", detached: false,
+          id: "sn_2", title: "Tips & Alignment", paperColor: "color4", detached: false,
           x: 410, y: 330, w: 310, h: 196,
-          content: "**Canva Guides**: snaps to DynamicBar\n[ ] Drag one widget into another to push\n• Never overlaps DynamicBar or borders"
+          content: "**Smart Guides**: snap neatly to bar\n[ ] Push other widgets by dragging\n• Right-click a circle tab to delete"
         },
         {
-          id: "sn_3", title: "Lyrics & Flip", paperColor: "color2", detached: false,
+          id: "sn_3", title: "Music & Stats", paperColor: "color2", detached: false,
           x: 430, y: 350, w: 310, h: 196,
-          content: "[x] Click CPU/GPU/RAM/SSD tiles to flip\n• Click Mic in MediaWidget for Lyrics"
+          content: "[x] Click CPU/GPU/RAM/SSD cards to flip\n• Click Mic button for synced lyrics"
         }
       ]
     }
@@ -1563,30 +1645,29 @@
   }
 
   // ------------------------------------------------------------------
-  // 3. Dedicated Tutorial Chapters (Per-Step Scene Switching)
+  // 3. User-Only Guide Chapters + Dedicated Arrow Tour Walkthroughs
   // ------------------------------------------------------------------
   const TUTORIAL_STEPS = [
     {
-      chip: { "en-US": "1. Theme & 60-30-10", "pt-BR": "1. Tema & 60-30-10" },
-      title: { "en-US": "Clean Desktop, Pywal 60-30-10 & hyprbars", "pt-BR": "Desktop Limpo, Pywal 60-30-10 & hyprbars" },
+      chip: { "en-US": "1. Appearance & Windows", "pt-BR": "1. Aparência & Janelas" },
+      title: { "en-US": "Desktop Colors, Theme & Windows", "pt-BR": "Cores do Desktop, Tema & Janelas" },
       what: {
-        "en-US": "The unlocked Hyprland + Quickshell workspace. Colors adapt via Pywal 60-30-10 with hot reload—zero process restarts.",
-        "pt-BR": "Workspace desbloqueado do Hyprland + Quickshell. As cores seguem a regra 60-30-10 do Pywal com hot reload sem reiniciar."
+        "en-US": "Your desktop adapts automatically to your wallpaper colors in Dark or Light mode, with smooth translucent glass or solid panels.",
+        "pt-BR": "O desktop adapta todas as cores ao papel de parede nos modos Escuro ou Claro, com efeito vidro translúcido ou sólido."
       },
       how: {
         "en-US": [
-          "60% base (`bg`), 30% opaque text (`fg`/`muted`), 10% interactive Pywal accent.",
-          "C++ `hyprbars` renders the 29px titlebar with macOS `#ff5f56` Close, `#ffbd2e` Minimize, `#27c93f` Maximize.",
-          "All icons come from the bundled `JetBrainsMono Nerd Font`."
+          "Move windows by dragging their top titlebar, or use the top-left red, yellow, and green dots to close, minimize, or maximize.",
+          "Switch freely between Dark/Light themes and Translucent/Solid mode anytime—your open windows stay uninterrupted.",
+          "Start the guided tour below to inspect each area step by step with arrows on screen."
         ],
         "pt-BR": [
-          "60% fundo (`bg`), 30% texto opaco (`fg`/`muted`), 10% destaque Pywal.",
-          "Plugin C++ `hyprbars` renderiza barra de 29px com botões `#ff5f56`, `#ffbd2e` e `#27c93f`.",
-          "Todos os ícones usam a `JetBrainsMono Nerd Font` embarcada no site."
+          "Arraste qualquer janela pela barra superior e use as bolinhas vermelha, amarela e verde para fechar, minimizar ou maximizar.",
+          "Alterne entre modo Escuro/Claro e Vidro/Sólido a qualquer momento sem perder nada que estiver aberto.",
+          "Use o botão do tutorial guiado abaixo para ver cada item apontado por setas direto na tela."
         ]
       },
-      keys: "Super+R (safe reload) • XF86Tools (Dark/Light) • Ctrl+XF86Tools (Glass/Solid)",
-      cmd: "quickshell ipc call theme reload",
+      keys: "Super+R (Reload) • Theme Key (Dark/Light) • Ctrl + Theme Key (Glass/Solid)",
       enterScene: () => {
         exitLockClean();
         state.activePanel = null;
@@ -1597,32 +1678,48 @@
         state.windows.forEach(w => { if (w.id === "w1" || w.id === "w2") w.minimized = false; });
       },
       actions: [
-        { label: { "en-US": "Toggle Dark / Light", "pt-BR": "Claro / Escuro" }, cls: "", fn: () => toggleThemeMode() },
-        { label: { "en-US": "Toggle Glass / Solid", "pt-BR": "Vidro / Sólido" }, cls: "secondary", fn: () => toggleTranslucent() },
+        { label: { "en-US": "Dark / Light", "pt-BR": "Claro / Escuro" }, cls: "", fn: () => toggleThemeMode() },
+        { label: { "en-US": "Glass / Solid", "pt-BR": "Vidro / Sólido" }, cls: "secondary", fn: () => toggleTranslucent() },
         { label: { "en-US": "Volume +", "pt-BR": "Volume +" }, cls: "secondary", fn: () => { state.muted = false; state.volume = (state.volume + 10) % 105 || 15; showOsd("volume"); } }
+      ],
+      tour: [
+        {
+          target: ".hyprbar",
+          title: { "en-US": "Move & Resize Windows", "pt-BR": "Mover e Organizar Janelas" },
+          text: { "en-US": "Drag any window by its top bar to reposition it across the workspace.", "pt-BR": "Arraste qualquer janela pela barra superior para movê-la pelo espaço de trabalho." }
+        },
+        {
+          target: ".hyprbar-dots",
+          title: { "en-US": "Window Controls", "pt-BR": "Botões da Janela" },
+          text: { "en-US": "Red closes the window, yellow minimizes it into the top bar tray, and green maximizes it.", "pt-BR": "O botão vermelho fecha a janela, o amarelo minimiza para a barra superior e o verde maximiza." }
+        },
+        {
+          target: "#dynamicPill",
+          title: { "en-US": "Adaptive Color Theme", "pt-BR": "Tema Adaptativo" },
+          text: { "en-US": "All menus, highlights, and glass panels share the active wallpaper accent color automatically.", "pt-BR": "Todos os menus, destaques e vidros acompanham juntos a cor principal do papel de parede." }
+        }
       ]
     },
     {
-      chip: { "en-US": "2. DynamicBar", "pt-BR": "2. DynamicBar" },
-      title: { "en-US": "Inertial DynamicBar & HomeScreen", "pt-BR": "DynamicBar Inercial & HomeScreen" },
+      chip: { "en-US": "2. Top Bar", "pt-BR": "2. Barra Superior" },
+      title: { "en-US": "Top Bar, Clock & Minimized Apps", "pt-BR": "Barra Superior, Relógio & Minimizados" },
       what: {
-        "en-US": "Hovering the top DynamicBar expands HomeScreen: date on the left, Control Center icon on the right, and minimized window icons below.",
-        "pt-BR": "Passar o cursor na DynamicBar expande a HomeScreen: data à esquerda, ícone da Central à direita e ícones de janelas minimizadas abaixo."
+        "en-US": "The floating top pill displays time, battery, and recording status—and expands when hovered to show the date, menu button, and minimized apps.",
+        "pt-BR": "A barra flutuante no topo exibe hora, bateria e gravação—e se expande ao passar o mouse para mostrar data, menu principal e apps minimizados."
       },
       how: {
         "en-US": [
-          "Scroll over the clock (`󰥔`) to roll between Clock and active Task Timer (`󰔛`).",
-          "Workspace switches trigger `barShakeAnim` jelly physics across the pill.",
-          "Click the date inside the bar to open Calendar or `󰍜` to open Control Center."
+          "Hover your cursor over the top bar to reveal today's date (click to open Calendar) and the Control Center button.",
+          "Scroll the mouse wheel directly over the clock to toggle between current time and any active countdown timer.",
+          "Minimized windows gather cleanly as icons at the bottom of the bar—click any icon to bring that window back."
         ],
         "pt-BR": [
-          "Role sobre o relógio (`󰥔`) para alternar com o Timer Task ativo (`󰔛`).",
-          "Trocar workspace dispara a física inercial `barShakeAnim` na barra.",
-          "Clique na data para abrir a Agenda ou em `󰍜` para abrir a Central de Controle."
+          "Passe o cursor sobre a barra superior para abrir a data de hoje (clique para ver a Agenda) e o botão da Central de Controle.",
+          "Role a roda do mouse sobre o relógio para alternar entre a hora atual e o timer em andamento.",
+          "Janelas minimizadas ficam guardadas como ícones na barra—clique em um ícone para restaurar a janela na hora."
         ]
       },
-      keys: "Super+B (Tap: peek | Hold: Auto-Hide) • Super+1..0 (Workspaces) • Super+S (Magic)",
-      cmd: "quickshell ipc call bar toggleAutoHide",
+      keys: "Super+B (Peek / Toggle Auto-Hide) • Super+1..0 (Switch Workspaces) • Super+S (Magic)",
       enterScene: () => {
         exitLockClean();
         state.activePanel = null;
@@ -1632,32 +1729,57 @@
         $("dynamicPill").classList.add("home-hover");
       },
       actions: [
-        { label: { "en-US": "Switch WS 2 (Jelly)", "pt-BR": "Ir p/ WS 2 (Jelly)" }, cls: "", fn: () => switchWorkspace("2") },
-        { label: { "en-US": "Roll Clock / Timer", "pt-BR": "Alternar Timer/Hora" }, cls: "secondary", fn: () => toggleBarTimerMode() },
-        { label: { "en-US": "Toggle Auto-Hide", "pt-BR": "Alternar Auto-Hide" }, cls: "secondary", fn: () => { state.isAutoHide = !state.isAutoHide; renderBarState(); showOsd("theme", "Auto-Hide: " + (state.isAutoHide ? "ON" : "OFF")); } }
+        { label: { "en-US": "Switch Workspace", "pt-BR": "Trocar Espaço" }, cls: "", fn: () => switchWorkspace(state.activeWs === "1" ? "2" : "1") },
+        { label: { "en-US": "Clock / Timer", "pt-BR": "Alternar Timer/Hora" }, cls: "secondary", fn: () => toggleBarTimerMode() },
+        { label: { "en-US": "Toggle Auto-Hide", "pt-BR": "Auto-Ocultar Barra" }, cls: "secondary", fn: () => { state.isAutoHide = !state.isAutoHide; renderBarState(); showOsd("theme", "Auto-Hide: " + (state.isAutoHide ? "ON" : "OFF")); } }
+      ],
+      tour: [
+        {
+          target: "#barClockZone",
+          title: { "en-US": "Clock & Active Timer", "pt-BR": "Relógio & Timer" },
+          text: { "en-US": "Scroll up or down right here with the mouse wheel to switch between Clock and Timer view.", "pt-BR": "Role a roda do mouse aqui para alternar entre o relógio e o contador do Timer ativo." },
+          prepare: () => { $("dynamicPill").classList.add("home-hover"); }
+        },
+        {
+          target: "#homeDateBtn",
+          title: { "en-US": "Quick Calendar", "pt-BR": "Atalho da Agenda" },
+          text: { "en-US": "Hover the bar and click the date to open your monthly calendar and tasks.", "pt-BR": "Passe o mouse na barra e clique na data para abrir seu calendário e eventos." },
+          prepare: () => { $("dynamicPill").classList.add("home-hover"); }
+        },
+        {
+          target: "#homeMenuBtn",
+          title: { "en-US": "Open Control Center", "pt-BR": "Abrir Central de Controle" },
+          text: { "en-US": "Click this menu icon to open Wi-Fi, Bluetooth, Brightness, Volume, and system controls.", "pt-BR": "Clique neste ícone para abrir Wi-Fi, Bluetooth, Brilho, Som e ajustes rápidos." },
+          prepare: () => { $("dynamicPill").classList.add("home-hover"); }
+        },
+        {
+          target: "#minimizedTray",
+          title: { "en-US": "Minimized Windows Tray", "pt-BR": "Apps Minimizados" },
+          text: { "en-US": "Any window you minimize appears here as a small icon. Click it to bring the window back immediately.", "pt-BR": "As janelas minimizadas aparecem aqui como ícones. Clique em qualquer um para reabrir a janela." },
+          prepare: () => { state.windows[0].minimized = true; renderWindows(); $("dynamicPill").classList.add("home-hover"); }
+        }
       ]
     },
     {
       chip: { "en-US": "3. Control Center", "pt-BR": "3. Central Controle" },
-      title: { "en-US": "Modular Control Center (1:1 Layout)", "pt-BR": "Central de Controle Modular (1:1)" },
+      title: { "en-US": "Modular Control Center", "pt-BR": "Central de Controle" },
       what: {
-        "en-US": "Exact recreation of ControlCenterScreen: Quick Settings container with expandable chevron (12 toggles), Display/Sound 20px pill sliders, circular Eco/Balanced/Perf & Power rows.",
-        "pt-BR": "Reconstrução fiel do ControlCenterScreen: caixa única de Ajustes Rápidos expansível (12 funções), barras de 20px e linhas circulares de Energia e Sistema."
+        "en-US": "All your daily system controls in one expandable panel: connections, display & audio sliders, power modes, language switch, and power menu.",
+        "pt-BR": "Todos os seus controles diários em um só lugar: conexões, barras de brilho e som, perfis de energia, troca de idioma e energia."
       },
       how: {
         "en-US": [
-          "Click the bottom chevron (``) inside Quick Settings to reveal Monitors, Widgets, Capture, Game Mode, Translucent, Auto-Hide, Touchpad & Fingerprint.",
-          "Hover right edge of Wi-Fi, Bluetooth, Theme, Monitors, Widgets, or Sound to reveal borderless `` carets (`Regra 8`).",
-          "Hover top-right corner of Control Center to reveal the Edit pencil (`󰏫`) and enter customize mode."
+          "Click any Quick Toggle button to switch it on/off, or hover its right side and click the small arrow (``) to open detailed settings.",
+          "Click the bottom arrow (``) inside Quick Settings to reveal extra shortcuts (Monitors, Widgets, Capture, Game Mode, Transparency, Auto-Hide, Touchpad & Fingerprint). Lower cards hide cleanly while expanded.",
+          "Drag or scroll over the Brightness and Sound bars to adjust levels smoothly."
         ],
         "pt-BR": [
-          "Clique na seta inferior (``) para expandir os 8 botões extras de Ajustes Rápidos.",
-          "Passe o mouse na borda direita de Wi-Fi, Bluetooth, Tema, Monitores, Widgets ou Som para abrir submenus pelo caret `` (`Regra 8`).",
-          "Passe no canto superior direito da Central para revelar o lápis (`󰏫`) de edição."
+          "Clique nos botões de Ajustes Rápidos para ligar/desligar, ou passe o mouse na borda direita e clique na seta (``) para abrir as opções detalhadas.",
+          "Clique na seta inferior (``) para revelar Monitores, Widgets, Captura, Modo Jogo, Transparência, Auto-Ocultar, Touchpad e Digital. Os itens abaixo se recolhem para dar espaço.",
+          "Arraste ou role o mouse nas barras de Brilho e Volume para ajustar os níveis."
         ]
       },
-      keys: "Super+C (Control Center) • XF86AudioRaiseVolume • XF86MonBrightnessUp",
-      cmd: "quickshell ipc call controlCenter toggle",
+      keys: "Super+C (Open Control Center) • Volume / Brightness Keys",
       enterScene: () => {
         exitLockClean();
         state.activeWs = "1";
@@ -1665,34 +1787,58 @@
         toggleQuickHub(false);
         state.activePanel = "control";
         state.ccSubmenu = "main";
+        state.ccQuickExpanded = false;
       },
       actions: [
         { label: { "en-US": "Expand Quick Settings", "pt-BR": "Expandir Ajustes" }, cls: "", fn: () => { state.activePanel = "control"; state.ccSubmenu = "main"; state.ccQuickExpanded = !state.ccQuickExpanded; renderPanel(); } },
-        { label: { "en-US": "Submenu: Theme", "pt-BR": "Submenu: Tema" }, cls: "secondary", fn: () => { state.activePanel = "control"; state.ccSubmenu = "theme"; renderPanel(); } },
-        { label: { "en-US": "Submenu: Displays", "pt-BR": "Submenu: Monitores" }, cls: "secondary", fn: () => { state.activePanel = "control"; state.ccSubmenu = "display"; renderPanel(); } }
+        { label: { "en-US": "Open Theme Options", "pt-BR": "Abrir Tema" }, cls: "secondary", fn: () => { state.activePanel = "control"; state.ccSubmenu = "theme"; renderPanel(); } },
+        { label: { "en-US": "Open Monitors", "pt-BR": "Abrir Monitores" }, cls: "secondary", fn: () => { state.activePanel = "control"; state.ccSubmenu = "display"; renderPanel(); } }
+      ],
+      tour: [
+        {
+          target: "#ccWifi",
+          title: { "en-US": "Quick Toggles & Submenus", "pt-BR": "Botões & Submenus" },
+          text: { "en-US": "Click the circle or title to toggle on/off. Hover the right side and click the caret arrow to open Wi-Fi networks, Bluetooth devices, or Theme colors.", "pt-BR": "Clique no botão para ligar ou desligar. Passe o mouse na ponta direita e clique na seta para abrir redes Wi-Fi, dispositivos Bluetooth ou cores." },
+          prepare: () => { state.activePanel = "control"; state.ccSubmenu = "main"; state.ccQuickExpanded = false; renderBarState(); renderPanel(); }
+        },
+        {
+          target: "#ccQsChevron",
+          title: { "en-US": "Expand More Controls", "pt-BR": "Expandir Mais Opções" },
+          text: { "en-US": "Click this bottom chevron to reveal Monitors, Widgets, Screen Capture, Game Mode, Transparency, Auto-Hide, Touchpad, and Fingerprint slots.", "pt-BR": "Clique nesta seta inferior para abrir Monitores, Widgets, Captura, Modo Jogo, Transparência, Auto-Ocultar, Touchpad e Digital." },
+          prepare: () => { state.activePanel = "control"; state.ccSubmenu = "main"; state.ccQuickExpanded = true; renderBarState(); renderPanel(); }
+        },
+        {
+          target: "#ccBrightTrack",
+          title: { "en-US": "Brightness & Sound Sliders", "pt-BR": "Barras de Brilho e Som" },
+          text: { "en-US": "Click, drag, or scroll your mouse wheel directly on these pill bars to adjust screen brightness and volume.", "pt-BR": "Clique, arraste ou role a roda do mouse direto sobre estas barras para ajustar brilho e volume." },
+          prepare: () => { state.activePanel = "control"; state.ccSubmenu = "main"; state.ccQuickExpanded = false; renderBarState(); renderPanel(); }
+        },
+        {
+          target: "#ccProf1",
+          title: { "en-US": "Power Modes, Language & Edit", "pt-BR": "Perfis de Energia, Idioma & Edição" },
+          text: { "en-US": "Switch between Eco, Balanced, and Performance battery profiles, toggle en-US/pt-BR language on the right, or click the top pencil to rearrange cards.", "pt-BR": "Alterne entre os perfis Eco, Equilibrado e Desempenho, mude o idioma en-US/pt-BR ao lado, ou use o lápis no topo para reorganizar a Central." },
+          prepare: () => { state.activePanel = "control"; state.ccSubmenu = "main"; state.ccQuickExpanded = false; renderBarState(); renderPanel(); }
+        }
       ]
     },
     {
-      chip: { "en-US": "4. AI Depth Clock", "pt-BR": "4. Relógio IA" },
-      title: { "en-US": "Depth Anything V2 (ONNX Runtime) Clock", "pt-BR": "Relógio de Profundidade com IA ONNX" },
+      chip: { "en-US": "4. Depth Clock", "pt-BR": "4. Relógio Profundo" },
+      title: { "en-US": "Wallpaper Depth Clock", "pt-BR": "Relógio com Profundidade no Wallpaper" },
       what: {
-        "en-US": "Desktop windows clear out here so you can inspect and drag the Depth Clock behind the AI foreground mountain mask.",
-        "pt-BR": "As janelas são ocultadas aqui para você testar e arrastar o Relógio de Profundidade atrás da máscara frontal gerada por IA."
+        "en-US": "A large desktop clock that naturally sits behind mountain peaks or foreground subjects of your wallpaper, with translucent glass or solid lettering.",
+        "pt-BR": "Um relógio grande na área de trabalho que fica posicionado atrás das montanhas e elementos do papel de parede, com estilo vidro ou sólido."
       },
       how: {
         "en-US": [
-          "`qs-depth` computes depth via ONNX Runtime (`Depth Anything V2`) and caches `.qsd` + RGBA cutout masks.",
-          "`GlassTimeGlyph` draws 4 `OpacityMask` passes for refractive liquid-glass digits.",
-          "Per-wallpaper coordinates & styles persist in `~/.cache/quickshell/depth_clock.json`."
+          "Open Control Center -> Widgets -> Depth Clock to switch styles (Liquid Glass, Solid, or Off) and toggle the foreground depth effect.",
+          "Drag the clock directly across the wallpaper to place it anywhere you want—each wallpaper remembers its own best position."
         ],
         "pt-BR": [
-          "`qs-depth` calcula profundidade via ONNX Runtime (`Depth Anything V2`) e grava cache `.qsd` + máscara RGBA.",
-          "`GlassTimeGlyph` aplica 4 passes `OpacityMask` para o efeito vidro líquido nos dígitos.",
-          "Posição e estilo por wallpaper ficam salvos em `~/.cache/quickshell/depth_clock.json`."
+          "Abra Central de Controle -> Widgets -> Depth Clock para alternar entre Vidro Líquido, Sólido ou Desligado, ou ativar/desativar a máscara frontal.",
+          "Arraste o relógio diretamente no fundo de tela para posicioná-lo onde preferir; cada wallpaper guarda sua própria posição."
         ]
       },
-      keys: "Control Center -> Widgets -> Depth Clock -> Move on Desktop",
-      cmd: "qs-depth ensure <wallpaper.jpg> auto",
+      keys: "Control Center -> Widgets -> Depth Clock",
       enterScene: () => {
         exitLockClean();
         state.activeWs = "4";
@@ -1700,32 +1846,48 @@
         toggleQuickHub(false);
       },
       actions: [
-        { label: { "en-US": "Next Wallpaper", "pt-BR": "Trocar Wallpaper" }, cls: "", fn: () => { state.wallpaperIdx = (state.wallpaperIdx + 1) % WALLPAPERS.length; applyThemeCss(); } },
-        { label: { "en-US": "Toggle Glass / Solid", "pt-BR": "Vidro / Sólido" }, cls: "secondary", fn: () => { state.clockModel = state.clockModel === "glass" ? "solid" : "glass"; applyThemeCss(); } },
-        { label: { "en-US": "Toggle AI Mask", "pt-BR": "Alternar Máscara IA" }, cls: "secondary", fn: () => { state.depthEnabled = !state.depthEnabled; applyThemeCss(); } }
+        { label: { "en-US": "Change Wallpaper", "pt-BR": "Trocar Wallpaper" }, cls: "", fn: () => { state.wallpaperIdx = (state.wallpaperIdx + 1) % WALLPAPERS.length; applyThemeCss(); } },
+        { label: { "en-US": "Glass / Solid", "pt-BR": "Vidro / Sólido" }, cls: "secondary", fn: () => { state.clockModel = state.clockModel === "glass" ? "solid" : "glass"; applyThemeCss(); } },
+        { label: { "en-US": "Toggle Depth Mask", "pt-BR": "Alternar Recorte" }, cls: "secondary", fn: () => { state.depthEnabled = !state.depthEnabled; applyThemeCss(); } }
+      ],
+      tour: [
+        {
+          target: "#depthClockTime",
+          title: { "en-US": "Behind the Scenery", "pt-BR": "Atrás da Paisagem" },
+          text: { "en-US": "The foreground mountains overlap the bottom of the digits naturally for a layered lock/desktop look.", "pt-BR": "As montanhas da frente passam naturalmente sobre os números criando o efeito de camada." }
+        },
+        {
+          target: "#depthClock",
+          title: { "en-US": "Drag to Reposition", "pt-BR": "Arraste para Posicionar" },
+          text: { "en-US": "Click and drag the clock right here on the wallpaper to test moving it behind different peaks.", "pt-BR": "Clique e arraste o relógio diretamente no fundo de tela para escolher a melhor posição." }
+        },
+        {
+          target: "#dynamicPill",
+          title: { "en-US": "Customize Style Anytime", "pt-BR": "Personalize Quando Quiser" },
+          text: { "en-US": "Inside Control Center -> Widgets -> Depth Clock you can pick Liquid Glass or Solid digits or switch wallpapers.", "pt-BR": "Na Central de Controle -> Widgets -> Depth Clock você alterna entre vidro e sólido ou ajusta a visibilidade." }
+        }
       ]
     },
     {
-      chip: { "en-US": "5. Notifications & Media", "pt-BR": "5. Notif. & Mídia" },
-      title: { "en-US": "Persistent Notifications, Twingate & Music", "pt-BR": "Notificações, Twingate & Pseudo-Mídia" },
+      chip: { "en-US": "5. Notifications & Music", "pt-BR": "5. Notif. & Música" },
+      title: { "en-US": "Notification Center & Pinned Music", "pt-BR": "Central de Notificações & Música Fixada" },
       what: {
-        "en-US": "Notification Center (`360px`) pins the current Spotify track at top (compact: art + title + artist; expanded: full MediaScreen) above notifications.",
-        "pt-BR": "A Central (`360px`) fixa a música atual no topo (compacto: capa, título e artista; expandido: toda a MediaScreen) acima das notificações."
+        "en-US": "See all alerts in one clean feed with your active music pinned on top. Important security prompts stay highlighted until you act on them.",
+        "pt-BR": "Veja todas as notificações em um só painel com sua música atual fixada no topo. Alertas urgentes ficam destacados até você responder."
       },
       how: {
         "en-US": [
-          "Critical alerts & active popups restore across restarts (`NotificationHistory.qml`).",
-          "Twingate auth notifications upgrade automatically to urgent persistent alerts.",
-          "Click the top music card inside the Notification Center to expand MediaScreen."
+          "Click the pinned Spotify card at the top of Notification Center to expand full playback controls, scrubber, and Next/Previous buttons.",
+          "Click any notification card to expand its full message and action buttons, or use the trash icon to clear it.",
+          "Popups in the top-right corner pause their timer automatically when you hover over them."
         ],
         "pt-BR": [
-          "Alertas críticos e popups ativos voltam após reiniciar (`NotificationHistory.qml`).",
-          "Notificações de autenticação Twingate viram alertas urgentes com som.",
-          "Clique no card de música dentro da Central para expandir a MediaScreen."
+          "Clique no card da música fixado no topo da Central para expandir todos os controles de reprodução e barra de progresso.",
+          "Clique em qualquer notificação para expandir o texto completo e botões de ação, ou clique na lixeira para descartar.",
+          "Popups no canto superior direito pausam a contagem automaticamente enquanto o cursor estiver sobre eles."
         ]
       },
-      keys: "Super+N (Notifications) • Super+Space (Tap: Play/Pause | Hold: MediaScreen)",
-      cmd: "quickshell ipc call notificationMenu toggle",
+      keys: "Super+N (Open Notifications) • Super+Space (Play/Pause or Hold for Media)",
       enterScene: () => {
         exitLockClean();
         state.activeWs = "4";
@@ -1734,60 +1896,100 @@
         toggleQuickHub(false);
       },
       actions: [
-        { label: { "en-US": "Trigger Twingate Auth", "pt-BR": "Simular Twingate Auth" }, cls: "danger", fn: () => spawnNotification("Twingate", "Authentication Required", "Click Authenticate to renew VPN.", true, "Authenticate") },
-        { label: { "en-US": "Spawn Test Popup", "pt-BR": "Popup Comum (10s)" }, cls: "secondary", fn: () => spawnNotification("Build", "C Backends Compiled", "All 25 binaries passed -Wall -Wextra.", false, "Open") },
+        { label: { "en-US": "Urgent Login Alert", "pt-BR": "Simular Alerta Urgente" }, cls: "danger", fn: () => spawnNotification("Twingate", "Authentication Required", "Click Authenticate to renew VPN.", true, "Authenticate") },
+        { label: { "en-US": "Test Popup Alert", "pt-BR": "Popup Comum (10s)" }, cls: "secondary", fn: () => spawnNotification("System", "Update Ready", "Everything is up to date.", false, "Open") },
         { label: { "en-US": "Next Track", "pt-BR": "Próxima Música" }, cls: "secondary", fn: () => nextTrackSim() }
+      ],
+      tour: [
+        {
+          target: "#nmMusicCard",
+          title: { "en-US": "Pinned Music Player", "pt-BR": "Player Fixado no Topo" },
+          text: { "en-US": "Your active track stays pinned above notifications. Click this card to expand play/pause, skip, and seek controls.", "pt-BR": "Sua música atual fica sempre visível acima das notificações. Clique neste card para abrir os controles completos." },
+          prepare: () => { state.activePanel = "notifications"; state.ccSubmenu = "main"; renderBarState(); renderPanel(); }
+        },
+        {
+          target: "[data-nid]",
+          title: { "en-US": "Expandable Alerts", "pt-BR": "Alertas Expansíveis" },
+          text: { "en-US": "Click any notification to read more details and run actions like Authenticate, or click the trash icon to remove it.", "pt-BR": "Clique em qualquer notificação para expandir detalhes e usar botões de ação, ou clique na lixeira para remover." },
+          prepare: () => { state.activePanel = "notifications"; renderBarState(); renderPanel(); }
+        },
+        {
+          target: "#nmClear",
+          title: { "en-US": "Clear All Notifications", "pt-BR": "Limpar Tudo" },
+          text: { "en-US": "Use Clear at the top right whenever you want to empty your notification feed at once.", "pt-BR": "Use o botão Limpar no canto superior direito para esvaziar todas as notificações de uma vez." },
+          prepare: () => { state.activePanel = "notifications"; renderBarState(); renderPanel(); }
+        }
       ]
     },
     {
-      chip: { "en-US": "6. Lock Screen", "pt-BR": "6. Tela Bloqueio" },
-      title: { "en-US": "iPhone 17 Lock Screen, Biometrics & Submap", "pt-BR": "Tela de Bloqueio iPhone 17, Biometria & Submap" },
+      chip: { "en-US": "6. Lock Screen", "pt-BR": "6. Tela de Bloqueio" },
+      title: { "en-US": "Lock Screen, Biometrics & Notifications", "pt-BR": "Tela de Bloqueio, Digital & Notificações" },
       what: {
-        "en-US": "Full-screen overlay hiding desktop windows/bar. Supports parallel password (`1234`) + 1+3 fingerprint unlock, blurred Liquid Glass notifications, and LockStatusCard.",
-        "pt-BR": "Overlay em tela cheia ocultando janelas e barra. Autenticação paralela senha (`1234`) + digital (1+3 tentativas), notificações Liquid Glass desfocadas e LockStatusCard."
+        "en-US": "Unlock seamlessly using fingerprint or password (`1234`), preview stacked notifications without leaving the screen, and control music or volume while locked.",
+        "pt-BR": "Desbloqueie por impressão digital ou senha (`1234`), leia notificações empilhadas sem sair da tela de bloqueio e controle música ou volume mesmo bloqueado."
       },
       how: {
         "en-US": [
-          "Clicking bottom miniature prompts fingerprint OR password (`1234`) while staying on the Lock Screen to expand notifications & full `MediaScreen`.",
-          "`submap lock` exclusively allows volume, brightness, and `mouse:275/276` track controls—hiding OSD and showing `LockStatusCard` without Play button."
+          "Touch your fingerprint sensor or type password `1234` + Enter in the top pill to unlock immediately.",
+          "Move your cursor near the bottom center edge to peek at your stacked notification miniature; click it and verify once with fingerprint or password to read & expand everything safely while staying locked.",
+          "While locked, volume, brightness, and mouse side buttons show a compact card cleanly above the clock."
         ],
         "pt-BR": [
-          "Clicar na miniatura pede digital OU senha (`1234`) permanecendo na tela de bloqueio para expandir notificações e `MediaScreen`.",
-          "`submap lock` libera só volume, brilho e botões `mouse:275/276`, trocando OSD pelo `LockStatusCard` sem botão Play."
+          "Passe a digital ou digite a senha `1234` + Enter na pílula do topo para desbloquear na hora.",
+          "Aproxime o cursor da borda inferior central para revelar as notificações empilhadas; clique para autenticar com digital ou senha e ler tudo sem desbloquear a área de trabalho.",
+          "Mesmo com a tela bloqueada, volume, brilho e botões laterais do mouse para trocar música continuam funcionando."
         ]
       },
-      keys: "Super+L (Lock) • Type 1234+Enter or use Hardware Sim buttons ->",
-      cmd: "quickshell ipc call lockScreen lock",
+      keys: "Super+L (Lock) • Type 1234 + Enter • Fingerprint Sensor",
       enterScene: () => setLocked(true),
       actions: [
         { label: { "en-US": "Touch Fingerprint", "pt-BR": "Passar Digital" }, cls: "good", fn: () => triggerLockBiometricAnim(true) },
         { label: { "en-US": "Fingerprint Fail", "pt-BR": "Falhar Digital" }, cls: "danger", fn: () => triggerLockBiometricAnim(false) },
-        { label: { "en-US": "Mouse Back (275)", "pt-BR": "Mouse Voltar (275)" }, cls: "secondary", fn: () => prevTrackSim() },
-        { label: { "en-US": "Mouse Forward (276)", "pt-BR": "Mouse Seguir (276)" }, cls: "secondary", fn: () => nextTrackSim() },
-        { label: { "en-US": "Volume + (No OSD)", "pt-BR": "Volume + (Sem OSD)" }, cls: "secondary", fn: () => { state.muted = false; state.volume = (state.volume + 10) % 105 || 15; showOsd("volume"); } }
+        { label: { "en-US": "Prev Track", "pt-BR": "Voltar Música" }, cls: "secondary", fn: () => prevTrackSim() },
+        { label: { "en-US": "Next Track", "pt-BR": "Próxima Música" }, cls: "secondary", fn: () => nextTrackSim() },
+        { label: { "en-US": "Volume +", "pt-BR": "Volume +" }, cls: "secondary", fn: () => { state.muted = false; state.volume = (state.volume + 10) % 105 || 15; showOsd("volume"); } }
+      ],
+      tour: [
+        {
+          target: "#lockIsland",
+          title: { "en-US": "Unlock Pill (Password or Fingerprint)", "pt-BR": "Desbloqueio (Senha ou Digital)" },
+          text: { "en-US": "Type 1234 + Enter directly here, or click Touch Fingerprint in the sidebar to see the biometric ring animation.", "pt-BR": "Digite 1234 + Enter direto nesta barra superior ou clique em Passar Digital na barra lateral para ver o anel biométrico." },
+          prepare: () => setLocked(true)
+        },
+        {
+          target: "#lockFrontMini",
+          title: { "en-US": "Stacked Notifications Preview", "pt-BR": "Notificações Empilhadas" },
+          text: { "en-US": "Notifications and active music stack cleanly at the bottom. Hover near the bottom bar or click the stack to expand after verifying.", "pt-BR": "Notificações e a música em reprodução ficam empilhadas embaixo. Clique aqui para autenticar e ler tudo na própria tela de bloqueio." },
+          prepare: () => { setLocked(true); state.lockNotifsPeek = true; renderLockNotifications(); }
+        },
+        {
+          target: "#lockBigTime",
+          title: { "en-US": "Volume & Track Feedback", "pt-BR": "Controles com Tela Bloqueada" },
+          text: { "en-US": "Volume, brightness, and mouse skip buttons show a sleek compact card without leaving the Lock Screen.", "pt-BR": "Ajustes de volume, brilho e botões de passar música exibem um aviso discreto sem destravar suas janelas." },
+          prepare: () => { setLocked(true); showOsd("volume"); }
+        }
       ]
     },
     {
       chip: { "en-US": "7. Productivity", "pt-BR": "7. Produtividade" },
-      title: { "en-US": "Search, Clipboard, Timer, Calendar & Overview", "pt-BR": "Busca, Clipboard, Timer, Agenda & Overview" },
+      title: { "en-US": "Overview, Search, Clipboard, Timer & Calendar", "pt-BR": "Overview, Busca, Clipboard, Timer & Agenda" },
       what: {
-        "en-US": "Lazy-loaded tools hosted inside DynamicBar (`ErrorBoundary`): Overview grid, Search (`qs-search`), Clipboard (`qs-clipboard`), Task Timer (`qs-timer`), and Calendar.",
-        "pt-BR": "Telas carregadas sob demanda na DynamicBar (`ErrorBoundary`): grade Overview, Busca, Clipboard, Timer Task e Agenda."
+        "en-US": "Five quick panels built right into the top bar so you can switch workspaces, find files, reuse copied items, run focus timers, and manage daily events.",
+        "pt-BR": "Cinco ferramentas integradas diretamente na barra superior: visão geral de espaços, busca instantânea, histórico de cópia, timer e agenda."
       },
       how: {
         "en-US": [
-          "`OverviewWorkspacesScreen`: workspace thumbnails with `#ff5f56` close circles and workspace focus.",
-          "`TimerScreen`: autonomous `qs-timer` daemon supporting Task intervals, `--sync` step-alerts, and alarms.",
-          "Press `Esc` or switch tabs via the simulator buttons below."
+          "**Overview (`Super+Tab`)**: See all workspaces side by side; use arrow keys or click a card to jump, or click a red circle button to close any window.",
+          "**Search (`Super+A`)** & **Clipboard (`Super+V`)**: Filter apps, files, or copied text/screenshots—pin favorites with the star button.",
+          "**Focus Timer (`Super+T`)** & **Calendar**: Start study/work intervals with bells and check your daily reminders. Press `Esc` anytime to close."
         ],
         "pt-BR": [
-          "`OverviewWorkspacesScreen`: miniaturas de workspaces com círculos `#ff5f56` para fechar janelas.",
-          "`TimerScreen`: daemon autônomo `qs-timer` com intervalos Task, passos `--sync` e alarmes.",
-          "Pressione `Esc` ou alterne as telas abaixo."
+          "**Overview (`Super+Tab`)**: Veja todos os espaços lado a lado, clique para ir até um espaço ou use o círculo vermelho para fechar janelas.",
+          "**Busca (`Super+A`)** e **Clipboard (`Super+V`)**: Encontre apps, arquivos ou textos/prints copiados e marque favoritos com a estrela.",
+          "**Timer (`Super+T`)** e **Agenda**: Controle ciclos de foco com alarmes e visualize compromissos do dia. Aperte `Esc` para fechar qualquer painel."
         ]
       },
       keys: "Super+Tab (Overview) • Super+A (Search) • Super+V (Clipboard) • Super+T (Timer)",
-      cmd: "quickshell ipc call overviewWorkspaces toggle",
       enterScene: () => {
         exitLockClean();
         state.activeWs = "1";
@@ -1801,31 +2003,56 @@
         { label: { "en-US": "Clipboard", "pt-BR": "Clipboard" }, cls: "secondary", fn: () => openPanel("clipboard") },
         { label: { "en-US": "Timer", "pt-BR": "Timer" }, cls: "secondary", fn: () => openPanel("timer") },
         { label: { "en-US": "Calendar", "pt-BR": "Agenda" }, cls: "secondary", fn: () => openPanel("calendar") }
+      ],
+      tour: [
+        {
+          target: ".overview-grid",
+          title: { "en-US": "Workspace Overview", "pt-BR": "Visão Geral dos Espaços" },
+          text: { "en-US": "Click any workspace card to switch immediately, or click a red circle button next to an open app to close it.", "pt-BR": "Clique em qualquer cartão para ir para aquele espaço de trabalho, ou clique no círculo vermelho para fechar uma janela." },
+          prepare: () => { state.activePanel = "overview"; renderBarState(); renderPanel(); }
+        },
+        {
+          target: "#dynamicPill",
+          title: { "en-US": "Instant Search", "pt-BR": "Busca Rápida" },
+          text: { "en-US": "Type to filter apps and files instantly, then click an item to open it.", "pt-BR": "Digite para filtrar aplicativos e arquivos na hora e clique no resultado para abrir." },
+          prepare: () => { state.activePanel = "search"; renderBarState(); renderPanel(); }
+        },
+        {
+          target: "#dynamicPill",
+          title: { "en-US": "Clipboard History", "pt-BR": "Histórico de Transferência" },
+          text: { "en-US": "Filter between All, Favorites, or Images—star your important snippets or delete unwanted ones.", "pt-BR": "Filtre por Tudo, Favoritos ou Imagens; marque itens importantes com a estrela ou exclua o que não precisar." },
+          prepare: () => { state.activePanel = "clipboard"; renderBarState(); renderPanel(); }
+        },
+        {
+          target: "#dynamicPill",
+          title: { "en-US": "Focus Timer & Calendar", "pt-BR": "Timer de Foco & Agenda" },
+          text: { "en-US": "Start, pause, or reset study sessions here—the running countdown also shows up inside your top bar clock.", "pt-BR": "Inicie, pause ou zere sessões de foco por aqui—e acompanhe a contagem também pelo relógio da barra superior." },
+          prepare: () => { state.activePanel = "timer"; renderBarState(); renderPanel(); }
+        }
       ]
     },
     {
       chip: { "en-US": "8. Widgets & Hub", "pt-BR": "8. Widgets & Hub" },
-      title: { "en-US": "Widgets Physics, Expansion & Radial Hub", "pt-BR": "Física dos Widgets, Expansão & Hub Radial" },
+      title: { "en-US": "Desktop Widgets, Resize & Radial Hub", "pt-BR": "Widgets, Movimentação & Menu Radial" },
       what: {
-        "en-US": "Modular desktop widgets (`SystemMonitorWidget`, `MediaWidget`, `StickyNotesWidget`) using `WidgetManager` snap guides, push/wedge anti-collision physics, and continuous 4-corner expansion (`max 728x460`), plus the `800ms` radial hub.",
-        "pt-BR": "Widgets modulares (`SystemMonitorWidget`, `MediaWidget`, `StickyNotesWidget`) com guias de alinhamento do `WidgetManager`, física de empurrão/cunha sem sobreposição e expansão contínua nos 4 cantos (`máx 728x460`), além do hub radial de `800ms`."
+        "en-US": "Interactive System Monitor, Spotify Player, and Sticky Notes widgets with smart snap-guides and 4-corner resizing, plus a floating radial menu triggered by double-Ctrl.",
+        "pt-BR": "Widgets interativos de Monitor do Sistema, Spotify e Notas Adesivas com guias de alinhamento e redimensionamento nos 4 cantos, além do menu circular rápido no duplo Ctrl."
       },
       how: {
         "en-US": [
-          "**Move & Resize (`WidgetResizeCorner`)**: Hold any widget `420ms` (or hover top-right -> `󰏫`) to enter Edit Mode, drag with `AlignmentGuides` (10px snap + push/wedge physics), or drag the 4 curved corners.",
-          "**System Monitor**: Resizes responsively between `2x2`, `4x1`, and `1x4`; click any tile (`CPU/GPU/RAM/SSD`) for a 3D coin-flip hardware view.",
-          "**Spotify Media**: Interactive scrubber, 6 controls (`Shuffle/Prev/Play/Next/Loop/Mic`) and synced **Lyrics Mode (`󰍬`)**.",
-          "**Sticky Notes**: Circle tabs expand on select, right-click tab turns `#ff5f56` (`Regra 11`), interactive `[x]` checklists, auto-hiding footer palette (`󰏘`), and bottom-right dog-ear tear-off!"
+          "**Move & Resize**: Hold on any widget briefly (or hover its top-right corner and click the pencil `󰏫`) to enter Edit Mode. Drag smoothly with alignment guides (dragging into another widget pushes it aside without overlap) or pull any of the 4 curved corners to resize.",
+          "**System Monitor**: Resizes automatically between 2x2, 4x1, and 1x4 grids; click any tile (CPU/GPU/RAM/SSD) to flip it over for details.",
+          "**Spotify Media**: Drag or click the progress bar, toggle Shuffle/Repeat, or click the microphone (`󰍬`) to switch to Synced Lyrics.",
+          "**Sticky Notes & Radial Menu**: Click circle tabs to switch pages, right-click a tab to delete, click `[ ]` checkboxes, hover the bottom edge for paper colors, or pull the curled bottom-right corner to detach a note! Press `Ctrl` twice quickly for the radial hub."
         ],
         "pt-BR": [
-          "**Mover & Expandir (`WidgetResizeCorner`)**: Segure `420ms` no widget (ou clique `󰏫` no canto superior direito) para entrar no Modo Edição, arrastar com guias (`AlignmentGuides`) e física de empurrão/cunha, ou redimensionar pelos 4 cantos.",
-          "**Monitor do Sistema**: Adapta grade entre `2x2`, `4x1` e `1x4`; clique em qualquer tile para girar em 3D e ver specs.",
-          "**Mídia Spotify**: Scrubber interativo, 6 controles e **Modo Letras (`󰍬`)** sincronizado.",
-          "**Notas Adesivas**: Abas em círculos expansíveis, botão direito para excluir em `#ff5f56`, checklists clicáveis e orelha inferior direita destacável!"
+          "**Mover & Redimensionar**: Segure sobre qualquer widget por meio segundo (ou clique no lápis `󰏫` no canto superior direito) para entrar no Modo Edição. Arraste com guias de alinhamento (empurrando outros widgets sem sobrepor) ou puxe os 4 cantos arredondados para aumentar/diminuir.",
+          "**Monitor do Sistema**: Ajusta a grade automaticamente entre 2x2, 4x1 e 1x4; clique em qualquer bloco para virar e ver detalhes.",
+          "**Spotify Media**: Controle a barra de tempo, Aleatório/Repetir ou clique no microfone (`󰍬`) para ver Letras sincronizadas.",
+          "**Notas Adesivas & Hub Radial**: Troque páginas pelas bolinhas no topo (botão direito exclui), marque caixinhas `[ ]`, passe no rodapé para trocar cores ou puxe a orelha inferior direita para destacar uma folha! Aperte `Ctrl` duas vezes para abrir o hub circular."
         ]
       },
-      keys: "Ctrl+Ctrl (Quick Access) • Super+D (Overlay + Pin) • Alt+Space (Peek Pinned) • Super+G (Game Mode)",
-      cmd: "quickshell ipc call widgets status",
+      keys: "Ctrl x2 (Radial Hub) • Super+D (Overlay + Pin) • Alt+Space (Peek Pinned) • Super+G (Game Mode)",
       enterScene: () => {
         exitLockClean();
         state.activeWs = "4";
@@ -1841,8 +2068,40 @@
         { label: { "en-US": "Overlay + Pin (Super+D)", "pt-BR": "Overlay + Fixar (Super+D)" }, cls: "secondary", fn: () => { state.widgetOverlay = !state.widgetOverlay; state.pinnedRevealed = false; applyThemeCss(); renderWidgetsLayer(); } },
         { label: { "en-US": "Peek Pinned (Alt+Space)", "pt-BR": "Espiar Fixados (Alt+Space)" }, cls: "secondary", fn: () => { state.pinnedRevealed = !state.pinnedRevealed; state.widgetOverlay = false; renderWidgetsLayer(); } },
         { label: { "en-US": "Reset Widgets", "pt-BR": "Resetar Widgets" }, cls: "secondary", fn: () => resetAllWidgets() },
-        { label: { "en-US": "Replay 800ms Ring", "pt-BR": "Repetir Anel 800ms" }, cls: "secondary", fn: () => { toggleQuickHub(false); setTimeout(() => toggleQuickHub(true), 120); } },
-        { label: { "en-US": "Toggle Game Mode", "pt-BR": "Alternar Game Mode" }, cls: "secondary", fn: () => toggleGameMode() }
+        { label: { "en-US": "Replay Radial Menu", "pt-BR": "Animar Menu Radial" }, cls: "secondary", fn: () => { toggleQuickHub(false); setTimeout(() => toggleQuickHub(true), 120); } },
+        { label: { "en-US": "Toggle Game Mode", "pt-BR": "Alternar Modo Jogo" }, cls: "secondary", fn: () => toggleGameMode() }
+      ],
+      tour: [
+        {
+          target: "#widgetSysmon",
+          title: { "en-US": "Live Stats & Flip Cards", "pt-BR": "Monitor & Cartões Giratórios" },
+          text: { "en-US": "Click any card (CPU, GPU, RAM, SSD) to flip it over for hardware specs. Resize it wide or tall and the grid reorganizes automatically.", "pt-BR": "Clique em qualquer cartão (CPU, GPU, RAM, SSD) para virar e ver detalhes. Ao esticar o widget na largura ou altura, a grade se adapta sozinha." },
+          prepare: () => { ["sysmon","media","notes"].forEach(id => { state.widgets[id].editMode = false; }); renderWidgetsLayer(); }
+        },
+        {
+          target: "#widgetMedia",
+          title: { "en-US": "Spotify Player & Lyrics Mode", "pt-BR": "Player & Modo Letras" },
+          text: { "en-US": "Click anywhere on the timeline to jump, toggle Shuffle/Repeat, or click the Microphone icon on the right to enter Lyrics View.", "pt-BR": "Clique na barra para avançar a música, ative Aleatório/Repetir ou clique no Microfone à direita para abrir as letras sincronizadas." },
+          prepare: () => { state.widgets.media.showLyrics = true; if (state.widgets.media.h < 180) state.widgets.media.h = 200; renderWidgetsLayer(); }
+        },
+        {
+          target: "#widgetNotes",
+          title: { "en-US": "Tabs, Checklists & Tear-Off Ear", "pt-BR": "Abas, Checklists & Folha Destacável" },
+          text: { "en-US": "Switch notes via colored circles at top (right-click to delete), hover the bottom for formatting/colors, or pull the curled bottom-right corner to tear a sheet loose onto the desktop!", "pt-BR": "Troque de página pelas bolinhas coloridas (botão direito exclui), passe no rodapé para cores/formatação ou puxe a ponta dobrada embaixo à direita para destacar uma nota!" },
+          prepare: () => { state.widgets.media.showLyrics = false; state.widgets.media.h = 142; renderWidgetsLayer(); }
+        },
+        {
+          target: "#widgetNotes .resize-corner.tl",
+          title: { "en-US": "Move & Resize Any Widget", "pt-BR": "Mover & Expandir Pelos 4 Cantos" },
+          text: { "en-US": "Hold a widget for ~0.4s (or click the top-right pencil) to turn on Edit Mode. Drag widgets to align with guides or push neighbors aside—or pull any of the 4 corners to resize.", "pt-BR": "Segure em um widget (ou clique no lápis superior) para editar. Arraste para alinhar nas guias e empurrar outros widgets, ou puxe os 4 cantos curvados para redimensionar." },
+          prepare: () => { ["sysmon","media","notes"].forEach(id => { state.widgets[id].editMode = true; }); renderWidgetsLayer(); }
+        },
+        {
+          target: "#quickHubBtn",
+          title: { "en-US": "Floating Quick Access (Double Ctrl)", "pt-BR": "Hub Circular Rápido (Ctrl x2)" },
+          text: { "en-US": "Press Ctrl twice quickly—or click this floating button—to fan out quick actions: Screenshot, Record, Game Mode, Power, App Search & Lock Screen.", "pt-BR": "Aperte Ctrl duas vezes rápido — ou clique neste botão — para abrir em círculo os atalhos de Print, Gravação, Modo Jogo, Energia, Busca e Bloqueio." },
+          prepare: () => { ["sysmon","media","notes"].forEach(id => { state.widgets[id].editMode = false; }); renderWidgetsLayer(); toggleQuickHub(true); }
+        }
       ]
     }
   ];
@@ -2461,10 +2720,10 @@
       };
     });
     $("ccLangBtn").onclick = () => toggleLocale();
-    $("ccPwrOff").onclick = () => showOsd("theme", "qs-session shutdown");
-    $("ccPwrReb").onclick = () => showOsd("theme", "qs-session reboot");
+    $("ccPwrOff").onclick = () => showOsd("theme", "Shutdown");
+    $("ccPwrReb").onclick = () => showOsd("theme", "Reboot");
     $("ccPwrLock").onclick = () => setLocked(true);
-    $("ccPwrOut").onclick = () => showOsd("theme", "qs-session logout");
+    $("ccPwrOut").onclick = () => showOsd("theme", "Logout");
   }
 
   function wirePillSlider(trackEl, min, max, onChange) {
@@ -2580,7 +2839,7 @@
         }).join("")}
         <div class="card-mini cc-box" id="subOpenDepthBtn" style="min-height:46px;margin-top:8px;">
           <div class="squircle-36" style="color:var(--accent)">${nf(NF.clock, 15)}</div>
-          <div style="flex:1;"><div style="font-size:11.5px;font-weight:700;">AI Depth Clock</div><div style="font-size:9.5px;color:var(--muted);">${state.clockModel} · ${state.depthEnabled?"ONNX Mask":"No Mask"}</div></div>
+          <div style="flex:1;"><div style="font-size:11.5px;font-weight:700;">Depth Clock</div><div style="font-size:9.5px;color:var(--muted);">${state.clockModel} · ${state.depthEnabled?"Depth On":"Depth Off"}</div></div>
           ${nf(NF.caretR, 12, "color:var(--muted)")}
         </div>
       `;
@@ -2597,7 +2856,7 @@
       html += `
         <div class="card-mini cc-box" id="subShotBtn" style="min-height:48px;margin-bottom:6px;">
           <div class="squircle-36" style="color:var(--accent)">${nf(NF.capture, 15)}</div>
-          <div style="flex:1;font-size:12px;font-weight:700;">Screenshot (qs-screen)</div>
+          <div style="flex:1;font-size:12px;font-weight:700;">Screenshot</div>
         </div>
         <div class="card-mini cc-box" id="subRecBtn" style="min-height:48px;">
           <div class="squircle-36" style="color:${state.recording?"var(--danger)":"var(--accent)"}">${nf(NF.rec, 15)}</div>
@@ -2988,6 +3247,10 @@
   // ------------------------------------------------------------------
   // 7. Right Tutorial Sidebar Renderer
   // ------------------------------------------------------------------
+  function fmtGuideText(t) {
+    return String(t || "").replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, "<code>$1</code>");
+  }
+
   function renderTutorial() {
     const lang = state.locale;
     $("tutHeaderTitle").textContent = tr("tutTitle");
@@ -3010,13 +3273,18 @@
 
     $("tutBody").innerHTML = `
       <div class="explain-box highlight">
-        <div class="explain-label"><span>${tr("whatLabel")}</span><span>Scene ${state.tutorialStep + 1}</span></div>
+        <div class="explain-label"><span>${tr("whatLabel")}</span><span>${s.chip[lang]}</span></div>
         <h3>${s.title[lang]}</h3>
         <p>${s.what[lang]}</p>
       </div>
 
+      <button id="tutStartTourBtn" class="tour-start-btn">
+        ${nf(state.tourActive ? NF.reset : NF.play, 13)}
+        <span>${state.tourActive ? `${tr("tourRunning")} (${state.tourIdx + 1}/${(s.tour||[]).length})` : tr("startTour")}</span>
+      </button>
+
       <div class="explain-box hardware">
-        <div class="explain-label"><span>${tr("simLabel")}</span><span>Interactive</span></div>
+        <div class="explain-label"><span>${tr("simLabel")}</span><span>${lang}</span></div>
         <p style="margin-bottom:4px;">${tr("openInSystem")}</p>
         <div class="sim-cta-row">
           ${s.actions.map((a, idx) => `<button class="sim-cta ${a.cls}" data-act="${idx}">${a.label[lang]}</button>`).join("")}
@@ -3024,20 +3292,133 @@
       </div>
 
       <div class="explain-box">
-        <div class="explain-label"><span>${tr("howLabel")}</span><span>Source</span></div>
-        <ul>${s.how[lang].map(line => `<li>${line}</li>`).join("")}</ul>
+        <div class="explain-label"><span>${tr("howLabel")}</span></div>
+        <ul>${s.how[lang].map(line => `<li>${fmtGuideText(line)}</li>`).join("")}</ul>
       </div>
 
       <div class="explain-box">
-        <div class="explain-label"><span>${tr("keysLabel")}</span><span>CLI / IPC</span></div>
+        <div class="explain-label"><span>${tr("keysLabel")}</span></div>
         <p>${s.keys}</p>
-        <div class="code-note">$ ${s.cmd}</div>
       </div>
     `;
+    $("tutStartTourBtn").onclick = () => startTour(0);
     $("tutBody").querySelectorAll("[data-act]").forEach(b => b.onclick = () => s.actions[Number(b.dataset.act)].fn());
   }
 
+  let tourSettleTimer = null;
+  function startTour(idx) {
+    const s = TUTORIAL_STEPS[state.tutorialStep];
+    if (!s || !Array.isArray(s.tour) || s.tour.length === 0) return;
+    state.tourActive = true;
+    state.tourIdx = Math.max(0, Math.min(s.tour.length - 1, idx || 0));
+    if (typeof s.enterScene === "function") s.enterScene();
+    const cur = s.tour[state.tourIdx];
+    if (cur && typeof cur.prepare === "function") cur.prepare();
+    renderAll();
+    clearTimeout(tourSettleTimer);
+    tourSettleTimer = setTimeout(() => { if (state.tourActive) renderTourOverlay(); }, 270);
+  }
+
+  function endTour() {
+    clearTimeout(tourSettleTimer);
+    state.tourActive = false;
+    state.tourIdx = 0;
+    const layer = $("tourOverlayLayer");
+    if (layer) layer.classList.remove("active");
+    renderTutorial();
+  }
+
+  function stepTour(delta) {
+    const s = TUTORIAL_STEPS[state.tutorialStep];
+    if (!s || !s.tour) return;
+    const next = state.tourIdx + delta;
+    if (next < 0) return;
+    if (next >= s.tour.length) { endTour(); return; }
+    startTour(next);
+  }
+
+  function renderTourOverlay() {
+    const layer = $("tourOverlayLayer");
+    const s = TUTORIAL_STEPS[state.tutorialStep];
+    if (!layer || !state.tourActive || !s || !s.tour || !s.tour[state.tourIdx]) {
+      if (layer) layer.classList.remove("active");
+      return;
+    }
+
+    layer.classList.add("active");
+    const step = s.tour[state.tourIdx];
+    const lang = state.locale;
+    const desk = $("desktop");
+    const dr = desk.getBoundingClientRect();
+    const targetEl = desk.querySelector(step.target) || $("dynamicPill");
+    const trRect = targetEl.getBoundingClientRect();
+
+    const tx = trRect.left - dr.left;
+    const ty = trRect.top - dr.top;
+    const tw = Math.max(24, trRect.width);
+    const th = Math.max(24, trRect.height);
+
+    const ring = $("tourFocusRing");
+    ring.style.left = Math.max(4, tx - 5) + "px";
+    ring.style.top = Math.max(4, ty - 5) + "px";
+    ring.style.width = (tw + 10) + "px";
+    ring.style.height = (th + 10) + "px";
+
+    $("tourTipStep").textContent = tr("tourStepOf").replace("{i}", state.tourIdx + 1).replace("{n}", s.tour.length);
+    $("tourTipTitle").textContent = step.title[lang];
+    $("tourTipText").textContent = step.text[lang];
+    $("tourTipClose").textContent = tr("tourExit");
+    $("tourTipPrev").innerHTML = `${nf(NF.caretL, 11)} ${tr("prev")}`;
+    $("tourTipPrev").disabled = state.tourIdx === 0;
+    const isLast = state.tourIdx === s.tour.length - 1;
+    $("tourTipNext").innerHTML = isLast
+      ? `${tr("tourFinish")} ${nf(NF.check, 11)}`
+      : `${tr("next")} ${nf(NF.caretR, 11)}`;
+
+    const tip = $("tourTooltip");
+    const tipW = tip.offsetWidth || 292;
+    const tipH = tip.offsetHeight || 160;
+    const gap = 56;
+    const pad = 16;
+
+    let lx = 0, ly = 0;
+    if (tx + tw + gap + tipW <= dr.width - pad) {
+      lx = tx + tw + gap;
+      ly = Math.max(pad, Math.min(dr.height - tipH - pad, ty + th * 0.5 - tipH * 0.5));
+    } else if (tx - gap - tipW >= pad) {
+      lx = tx - gap - tipW;
+      ly = Math.max(pad, Math.min(dr.height - tipH - pad, ty + th * 0.5 - tipH * 0.5));
+    } else if (ty + th + gap + tipH <= dr.height - pad) {
+      lx = Math.max(pad, Math.min(dr.width - tipW - pad, tx + tw * 0.5 - tipW * 0.5));
+      ly = ty + th + gap;
+    } else {
+      lx = Math.max(pad, Math.min(dr.width - tipW - pad, tx + tw * 0.5 - tipW * 0.5));
+      ly = Math.max(pad, ty - tipH - gap);
+    }
+    tip.style.left = Math.round(lx) + "px";
+    tip.style.top = Math.round(ly) + "px";
+
+    // Compute clean curved SVG arrow from tooltip edge to target edge
+    const tipCx = lx + tipW * 0.5, tipCy = ly + tipH * 0.5;
+    const tCx = tx + tw * 0.5, tCy = ty + th * 0.5;
+    let sx = tipCx, sy = tipCy, ex = tCx, ey = tCy;
+
+    if (Math.abs(tCx - tipCx) > Math.abs(tCy - tipCy)) {
+      if (tCx > tipCx) { sx = lx + tipW; sy = tipCy; ex = tx - 7; ey = tCy; }
+      else { sx = lx; sy = tipCy; ex = tx + tw + 7; ey = tCy; }
+    } else {
+      if (tCy > tipCy) { sx = tipCx; sy = ly + tipH; ex = tCx; ey = ty - 7; }
+      else { sx = tipCx; sy = ly; ex = tCx; ey = ty + th + 7; }
+    }
+    const midX = (sx + ex) * 0.5;
+    const midY = (sy + ey) * 0.5 - Math.min(28, Math.hypot(ex - sx, ey - sy) * 0.16);
+    $("tourArrowPath").setAttribute("d", `M ${sx.toFixed(1)} ${sy.toFixed(1)} Q ${midX.toFixed(1)} ${midY.toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}`);
+  }
+
   function selectTutorialStep(idx) {
+    clearTimeout(tourSettleTimer);
+    state.tourActive = false;
+    state.tourIdx = 0;
     state.tutorialStep = idx;
     const step = TUTORIAL_STEPS[idx];
     if (step && typeof step.enterScene === "function") step.enterScene();
@@ -3053,6 +3434,7 @@
     renderLockDots();
     if (state.isLocked) renderLockNotifications();
     renderTutorial();
+    renderTourOverlay();
   }
 
   function fmtSec(sec) {
@@ -4014,12 +4396,14 @@
 
   initStaticGlyphs();
   makeDraggable($("depthClock"), $("depthClock"));
-  window.addEventListener("resize", () => renderWidgetsLayer());
-
-  $("toggleTutBtn").onclick = () => { $("app").classList.toggle("tutorial-collapsed"); setTimeout(() => renderWidgetsLayer(), 300); };
+  $("toggleTutBtn").onclick = () => { $("app").classList.toggle("tutorial-collapsed"); setTimeout(() => { renderWidgetsLayer(); renderTourOverlay(); }, 300); };
   $("tutLangBtn").onclick = () => toggleLocale();
   $("tutPrevBtn").onclick = () => { if (state.tutorialStep > 0) selectTutorialStep(state.tutorialStep - 1); };
   $("tutNextBtn").onclick = () => { if (state.tutorialStep < TUTORIAL_STEPS.length - 1) selectTutorialStep(state.tutorialStep + 1); };
+  $("tourTipClose").onclick = () => endTour();
+  $("tourTipPrev").onclick = () => stepTour(-1);
+  $("tourTipNext").onclick = () => stepTour(1);
+  window.addEventListener("resize", () => { renderWidgetsLayer(); renderTourOverlay(); });
 
   const pill = $("dynamicPill");
   pill.addEventListener("mouseenter", () => { if (!state.activePanel) pill.classList.add("home-hover"); });
@@ -4068,6 +4452,7 @@
   let lastCtrlUp = 0;
   window.addEventListener("keydown", e => {
     if (e.key === "Escape") {
+      if (state.tourActive) { endTour(); return; }
       if (state.quickHubOpen) { toggleQuickHub(false); return; }
       if (state.activePanel) {
         if (state.activePanel === "control" && state.ccSubmenu !== "main") {
@@ -4081,6 +4466,10 @@
         ["sysmon","media","notes"].forEach(id => { state.widgets[id].editMode = false; });
         renderWidgetsLayer();
       }
+    } else if (state.tourActive && e.key === "ArrowRight") {
+      stepTour(1);
+    } else if (state.tourActive && e.key === "ArrowLeft") {
+      stepTour(-1);
     }
   });
   window.addEventListener("keyup", e => {
