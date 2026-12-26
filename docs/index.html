@@ -129,9 +129,13 @@
   }
   .desktop-stage.locked-active .lock-vignette { opacity: 1; }
 
-  .wallpaper-layer { position: absolute; inset: 0; z-index: 0; }
-  .wallpaper-svg, .depth-foreground-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-  .depth-foreground-svg { z-index: 2; pointer-events: none; transition: opacity 0.35s ease; }
+  .wallpaper-layer { position: absolute; inset: 0; z-index: 0; background: #0d0e16; overflow: hidden; }
+  .wallpaper-img, .depth-foreground-img {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: cover; object-position: center;
+    transition: opacity 0.32s ease;
+  }
+  .depth-foreground-img { z-index: 2; pointer-events: none; }
 
   .depth-clock-layer {
     position: absolute;
@@ -1041,10 +1045,89 @@
 
   /* Common UI Elements */
   .slider-row { background: var(--glass-card); border: 1px solid var(--border-subtle); border-radius: 14px; padding: 9px 12px; margin-top: 8px; color: var(--fg); }
-  .swatch-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 7px; }
-  .swatch { width: 24px; height: 24px; border-radius: 50%; cursor: pointer; border: 2px solid transparent; transition: transform 0.16s var(--jelly); }
-  .swatch:hover { transform: scale(1.16); }
-  .swatch.active { border-color: var(--fg); transform: scale(1.16); }
+  .swatch-row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  .accent-swatch-item {
+    position: relative; width: 32px; height: 32px; border: 0; background: transparent; padding: 0;
+    cursor: pointer; display: grid; place-items: center;
+  }
+  .accent-swatch-halo {
+    position: absolute; inset: 0; border-radius: 16px; border: 2px solid transparent; opacity: 0;
+    transition: opacity 0.15s ease, border-color 0.15s ease;
+  }
+  .accent-swatch-item.selected .accent-swatch-halo { opacity: 1; }
+  .accent-swatch-dot {
+    width: 24px; height: 24px; border-radius: 50%; border: 1px solid rgba(0,0,0,0.22);
+    display: grid; place-items: center; font-size: 10px; font-weight: 700;
+    transition: width 0.12s ease, height 0.12s ease, background 0.15s ease;
+  }
+  .accent-swatch-item:hover .accent-swatch-dot { width: 26px; height: 26px; }
+  .accent-swatch-item.selected .accent-swatch-dot { width: 22px; height: 22px; }
+
+  /* 1:1 ThemeScreen.qml Widgets (MacBook Aesthetic) */
+  .theme-sec-lbl { font-size: 10px; font-weight: 700; letter-spacing: 0.04em; color: var(--muted); text-transform: uppercase; margin: 8px 0 5px 2px; }
+  .theme-box { border-radius: 12px; background: var(--surface); padding: 6px; border: 0; }
+  .theme-switch-track {
+    width: 44px; height: 24px; border-radius: 12px; border: 0; padding: 0; cursor: pointer;
+    position: relative; background: var(--surface-hover); transition: background 0.18s ease;
+  }
+  .theme-switch-track.is-dark { background: var(--accent); }
+  .theme-switch-thumb {
+    position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 9px;
+    background: var(--fg); color: var(--bg); display: grid; place-items: center; font-size: 10px;
+    transition: left 0.18s var(--smooth), background 0.18s ease;
+  }
+  .theme-switch-track.is-dark .theme-switch-thumb { left: 23px; background: var(--bg); color: var(--accent); }
+  .theme-list-scroll { max-height: 176px; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; }
+  .theme-list-scroll::-webkit-scrollbar { width: 4px; }
+  .theme-list-scroll::-webkit-scrollbar-thumb { background: var(--border-subtle); border-radius: 4px; }
+  .theme-row-btn {
+    width: 100%; height: 36px; border-radius: 8px; border: 0; background: transparent; padding: 0 8px;
+    display: flex; align-items: center; gap: 8px; cursor: pointer; color: var(--fg); text-align: left;
+    transition: background 0.12s ease;
+  }
+  .theme-row-btn:hover { background: var(--surface-hover); }
+  .theme-row-btn.active { background: var(--accent-surf); color: var(--accent); font-weight: 700; }
+  .theme-dots-row { display: flex; align-items: center; gap: 3px; flex-shrink: 0; }
+  .theme-dot { width: 10px; height: 10px; border-radius: 50%; border: 1px solid rgba(0,0,0,0.25); }
+  .theme-mini-pills { display: flex; gap: 6px; }
+  .theme-mini-pill {
+    flex: 1; min-width: 0; height: 42px; border-radius: 8px; border: 1px solid transparent;
+    background: transparent; color: var(--fg); cursor: pointer; font-size: 10.5px; font-weight: 700;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+  }
+  .theme-mini-pill:hover { background: var(--surface-hover); }
+  .theme-mini-pill.active { background: var(--accent-surf); border-color: var(--accent); color: var(--accent); }
+
+  /* 1:1 WallpaperMenuScreen.qml Carousel */
+  .wp-panel-stage { position: relative; display: flex; flex-direction: column; gap: 8px; }
+  .wp-filter-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    background: var(--glass-card); border: 1px solid var(--border-subtle); border-radius: 12px; padding: 6px 10px;
+  }
+  .wp-carousel {
+    display: flex; gap: 12px; overflow-x: auto; padding: 4px 2px 6px; scrollbar-width: none; scroll-behavior: smooth;
+  }
+  .wp-carousel::-webkit-scrollbar { display: none; }
+  .wp-card {
+    position: relative; flex: 0 0 226px; height: 132px; border-radius: 14px; overflow: hidden;
+    cursor: pointer; border: 1.5px solid var(--border-subtle);
+    opacity: 0.56; transform: scale(0.96);
+    transition: opacity 0.18s ease, transform 0.2s var(--jelly), border-color 0.16s ease;
+  }
+  .wp-card:hover { opacity: 0.88; }
+  .wp-card.selected { opacity: 1; transform: scale(1); border-color: var(--accent); box-shadow: 0 8px 22px rgba(0,0,0,0.34); }
+  .wp-card img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .wp-card-overlay {
+    position: absolute; inset: auto 0 0 0; padding: 6px 9px;
+    background: linear-gradient(180deg, transparent 0%, rgba(10,11,18,0.82) 100%);
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    color: #f3f5fc; font-size: 10px; font-weight: 700;
+  }
+  .wp-active-badge {
+    position: absolute; top: 8px; left: 8px; width: 22px; height: 22px; border-radius: 11px;
+    background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; font-size: 11px; font-weight: 800;
+  }
 
   .pill-btn {
     border: 1px solid var(--border-subtle); background: var(--glass-card); color: var(--fg);
@@ -1170,34 +1253,17 @@
   <main id="desktop" class="desktop-stage">
     <button class="toggle-tut-fab unlocked-only" id="toggleTutBtn">Guide</button>
 
-    <!-- Wallpaper & AI Depth Mask Canvas -->
+    <!-- Real System Wallpaper & AI Depth Mask Canvas -->
     <div id="wallpaperBg" class="wallpaper-layer">
-      <svg class="wallpaper-svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
-        <defs>
-          <linearGradient id="skyGrad" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stop-color="var(--wp-sky-1, #19182e)"/>
-            <stop offset="55%" stop-color="var(--wp-sky-2, #2b274b)"/>
-            <stop offset="100%" stop-color="var(--wp-sky-3, #4c3b6e)"/>
-          </linearGradient>
-          <radialGradient id="sunGlow" cx="72%" cy="28%" r="42%">
-            <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.48"/>
-            <stop offset="100%" stop-color="var(--accent)" stop-opacity="0"/>
-          </radialGradient>
-        </defs>
-        <rect width="1600" height="900" fill="url(#skyGrad)"/>
-        <rect width="1600" height="900" fill="url(#sunGlow)"/>
-        <path d="M0 640 L260 470 L530 610 L830 430 L1140 590 L1410 460 L1600 560 L1600 900 L0 900 Z" fill="rgba(12,13,22,0.45)"/>
-      </svg>
+      <img id="wallpaperImg" class="wallpaper-img" src="./wallpapers/mountain-pink-field.jpg" alt="Desktop Wallpaper">
     </div>
 
-    <div id="depthClock" class="depth-clock-layer" style="left: 50%; top: 15%;">
+    <div id="depthClock" class="depth-clock-layer" style="left: 56%; top: 18%;">
       <div id="depthClockTime" class="depth-clock-time glass-mode" style="font-size: 98px;">16:00</div>
       <div id="depthClockDate" class="depth-clock-date" style="font-size: 15px;">Wednesday, December 23</div>
     </div>
 
-    <svg id="depthForeground" class="depth-foreground-svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
-      <path d="M0 900 L0 685 L210 580 L480 695 L790 275 L1060 660 L1320 530 L1600 665 L1600 900 Z" fill="rgba(15,16,26,0.92)"/>
-    </svg>
+    <img id="depthMaskImg" class="depth-foreground-img" src="./wallpapers/mountain-pink-field-mask.webp" alt="">
 
     <div id="lockVignette" class="lock-vignette"></div>
 
@@ -1449,7 +1515,12 @@
     shuffle:   C(0xf049e), // 󰒞
     repeat:    C(0xf0456), // 󰑖
     pin:       C(0xf0403), // 󰐃
-    unpin:     C(0xf0931)  // 󰤱
+    unpin:     C(0xf0931), // 󰤱
+    wp:        C(0xf0e09), // 󰸉
+    wpSaved:   C(0xf0193), // 󰆓
+    wpGen:     C(0xf024d), // 󰉍
+    wpAnime:   C(0xf011b), // 󰄛
+    wpAll:     C(0xf02e9)  // 󰋩
   };
 
   function nf(glyph, sizePx, extraStyle) {
@@ -1485,6 +1556,18 @@
       wifi: "Wi-Fi",
       bluetooth: "Bluetooth",
       theme: "Theme",
+      accentColor: "Accent Color",
+      searchTheme: "Search theme...",
+      themes: "Themes",
+      wallpaperTheme: "Wallpaper",
+      iconTheme: "Icon Theme",
+      cursorTheme: "Cursor Theme",
+      autoLightDark: "Light / Dark Auto",
+      savedWp: "Saved",
+      generalWp: "General",
+      animeWp: "Anime",
+      allWp: "All",
+      searchWp: "Search wallpaper...",
       dnd: "Do Not Disturb",
       monitors: "Monitors",
       widgets: "Widgets",
@@ -1562,6 +1645,18 @@
       wifi: "Wi-Fi",
       bluetooth: "Bluetooth",
       theme: "Tema",
+      accentColor: "Cor de Destaque",
+      searchTheme: "Buscar tema...",
+      themes: "Temas",
+      wallpaperTheme: "Papel de Parede",
+      iconTheme: "Tema de Ícones",
+      cursorTheme: "Cursor do Mouse",
+      autoLightDark: "Claro / Escuro Auto",
+      savedWp: "Salvos",
+      generalWp: "Geral",
+      animeWp: "Anime",
+      allWp: "Todos",
+      searchWp: "Buscar wallpaper...",
       dnd: "Não Perturbe",
       monitors: "Monitores",
       widgets: "Widgets",
@@ -1618,54 +1713,83 @@
     }
   };
 
-  const COLOR_THEMES = [
+  const ACCENT_KEYS = ["color4", "color6", "color2", "color3", "color1", "color5", "color7"];
+
+  const WALLPAPERS = [
     {
-      name: "Catppuccin",
-      dark:  { bg: "#1e1e2e", fg: "#f3f5fc", muted: "#b8c2df", accent: "#89b4fa", sky: ["#16182c", "#26284a", "#483768"] },
-      light: { bg: "#eff1f5", fg: "#181a28", muted: "#4c4f69", accent: "#1e66f5", sky: ["#dbe6f7", "#e8eef9", "#f5e3ec"] }
+      id: "mountain-pink-field", name: "Mountain Pink Field", cat: "saved", sub: "general",
+      img: "./wallpapers/mountain-pink-field.jpg", thumb: "./wallpapers/mountain-pink-field-thumb.jpg", mask: "./wallpapers/mountain-pink-field-mask.webp",
+      clockLeft: "56%", clockTop: "18%",
+      dark:  { bg: "#120916", fg: "#ebe8ed", muted: "#c0b8c5", color1: "#902d50", color2: "#3d5d8d", color3: "#5a5d72", color4: "#dc455b", color5: "#5c87b7", color6: "#8fa5cc", color7: "#c3c1c4" },
+      light: { bg: "#f6eef3", fg: "#1b1220", muted: "#58485e", color1: "#a8244b", color2: "#2c4c7d", color3: "#5b4f6e", color4: "#c92a46", color5: "#3a699c", color6: "#4e6fa3", color7: "#4a4350" }
     },
     {
-      name: "Tokyo Night",
-      dark:  { bg: "#1a1b26", fg: "#e9edfc", muted: "#a9b1d6", accent: "#7aa2f7", sky: ["#121320", "#1f2338", "#343b61"] },
-      light: { bg: "#e1e2e7", fg: "#191c2b", muted: "#4b526d", accent: "#2e7de9", sky: ["#d4dcf0", "#e2e6f3", "#ede1ef"] }
+      id: "mountains-and-lake", name: "Mountains & Calm Lake", cat: "saved", sub: "general",
+      img: "./wallpapers/mountains-and-lake.jpg", thumb: "./wallpapers/mountains-and-lake-thumb.jpg", mask: "./wallpapers/mountains-and-lake-mask.webp",
+      clockLeft: "50%", clockTop: "18%",
+      dark:  { bg: "#1b1817", fg: "#f2ece8", muted: "#cabdb5", color1: "#ba8d88", color2: "#6f8a6e", color3: "#c99c62", color4: "#8094b8", color5: "#a8798a", color6: "#78a4a6", color7: "#d6cbc4" },
+      light: { bg: "#f5f0ec", fg: "#1f1916", muted: "#5c4d45", color1: "#99534c", color2: "#3f6940", color3: "#9e6b2b", color4: "#3c5f94", color5: "#7f4b61", color6: "#387578", color7: "#4f443e" }
     },
     {
-      name: "Nord",
-      dark:  { bg: "#2e3440", fg: "#eceff4", muted: "#b6c2d6", accent: "#88c0d0", sky: ["#1f2530", "#2e3948", "#435568"] },
-      light: { bg: "#eceff4", fg: "#1f2430", muted: "#4c566a", accent: "#5e81ac", sky: ["#d8e2ec", "#e5ebf2", "#eef2f7"] }
+      id: "sakura-branch", name: "Sakura Branch", cat: "saved", sub: "anime",
+      img: "./wallpapers/sakura-branch.jpg", thumb: "./wallpapers/sakura-branch-thumb.jpg", mask: "./wallpapers/sakura-branch-mask.webp",
+      clockLeft: "50%", clockTop: "24%",
+      dark:  { bg: "#0d262c", fg: "#ebf3f5", muted: "#aec6cc", color1: "#e27d9b", color2: "#58b09c", color3: "#e0b575", color4: "#66b2d6", color5: "#c78ec7", color6: "#7fd6cf", color7: "#c8dce0" },
+      light: { bg: "#eef5f6", fg: "#102329", muted: "#445e66", color1: "#b8446c", color2: "#287d6b", color3: "#9e6e24", color4: "#256d94", color5: "#8c4a8c", color6: "#218079", color7: "#3f5359" }
     },
     {
-      name: "Rosé Pine",
-      dark:  { bg: "#191724", fg: "#f2effc", muted: "#b4aed0", accent: "#ebbcba", sky: ["#151320", "#262138", "#49324e"] },
-      light: { bg: "#faf4ed", fg: "#28233a", muted: "#575279", accent: "#d7827e", sky: ["#f3e5dc", "#f7ece4", "#f2dbe2"] }
+      id: "yellow-trees", name: "Golden Valley Trees", cat: "saved", sub: "general",
+      img: "./wallpapers/yellow-trees.jpg", thumb: "./wallpapers/yellow-trees-thumb.jpg", mask: "./wallpapers/yellow-trees-mask.webp",
+      clockLeft: "50%", clockTop: "18%",
+      dark:  { bg: "#1d1814", fg: "#f5efe6", muted: "#cbbda9", color1: "#c76846", color2: "#7ca362", color3: "#d4983d", color4: "#5b99d2", color5: "#b87fa3", color6: "#72b0ad", color7: "#d9ccb9" },
+      light: { bg: "#f7f2e9", fg: "#211a14", muted: "#5b4f43", color1: "#a14325", color2: "#48732e", color3: "#9c6314", color4: "#29649c", color5: "#82486d", color6: "#2d7572", color7: "#4d4237" }
     },
     {
-      name: "Gruvbox",
-      dark:  { bg: "#282828", fg: "#fbf1c7", muted: "#d5c4a1", accent: "#fabd2f", sky: ["#1d1b18", "#342a21", "#573f28"] },
-      light: { bg: "#fbf1c7", fg: "#28241d", muted: "#5a5247", accent: "#b57614", sky: ["#f3e5bc", "#f7ebd0", "#eedcc0"] }
-    },
-    {
-      name: "Dracula",
-      dark:  { bg: "#282a36", fg: "#f8f8f2", muted: "#bfc4dc", accent: "#bd93f9", sky: ["#191a26", "#2c2842", "#4b3868"] },
-      light: { bg: "#f4f3fa", fg: "#201e30", muted: "#524e6e", accent: "#7c3aed", sky: ["#e3ddf7", "#ece8fa", "#f5e3f2"] }
+      id: "cloud-in-the-dark", name: "Cloud in the Dark", cat: "saved", sub: "anime",
+      img: "./wallpapers/cloud-in-the-dark.jpg", thumb: "./wallpapers/cloud-in-the-dark-thumb.jpg", mask: "./wallpapers/cloud-in-the-dark-mask.webp",
+      clockLeft: "50%", clockTop: "20%",
+      dark:  { bg: "#121317", fg: "#eceef2", muted: "#aeb4c2", color1: "#cf6e7d", color2: "#7eb598", color3: "#d1ba7d", color4: "#8fa8d4", color5: "#b096cc", color6: "#88c2c7", color7: "#c5cad4" },
+      light: { bg: "#f2f3f6", fg: "#16181f", muted: "#515666", color1: "#a63d4f", color2: "#397859", color3: "#8f7126", color4: "#385b96", color5: "#6b4d94", color6: "#327a82", color7: "#454954" }
     }
   ];
 
-  const ACCENTS = [
-    { key: "color4", hex: "#89b4fa" },
-    { key: "color6", hex: "#94e2d5" },
-    { key: "color2", hex: "#a6e3a1" },
-    { key: "color3", hex: "#f9e2af" },
-    { key: "color1", hex: "#f38ba8" },
-    { key: "color5", hex: "#f5c2e7" },
-    { key: "color7", hex: "#bac2de" }
-  ];
-
-  const WALLPAPERS = [
-    { sky1: "#16182c", sky2: "#26284a", sky3: "#483768" },
-    { sky1: "#0f2233", sky2: "#16425b", sky3: "#2f6690" },
-    { sky1: "#291528", sky2: "#5e2744", sky3: "#a4455d" },
-    { sky1: "#12211d", sky2: "#1e3a32", sky3: "#356154" }
+  const COLOR_THEMES = [
+    { id: "wallpaper", name: "wallpaper", isWallpaper: true },
+    {
+      id: "catppuccin-mocha", name: "catppuccin-mocha",
+      dark:  { bg: "#1e1e2e", fg: "#f3f5fc", muted: "#b8c2df", color1: "#f38ba8", color2: "#a6e3a1", color3: "#f9e2af", color4: "#89b4fa", color5: "#f5c2e7", color6: "#94e2d5", color7: "#bac2de" },
+      light: { bg: "#eff1f5", fg: "#181a28", muted: "#4c4f69", color1: "#d20f39", color2: "#40a02b", color3: "#df8e1d", color4: "#1e66f5", color5: "#ea76cb", color6: "#179299", color7: "#5c5f77" }
+    },
+    {
+      id: "base16-nord", name: "base16-nord",
+      dark:  { bg: "#2e3440", fg: "#eceff4", muted: "#b6c2d6", color1: "#bf616a", color2: "#a3be8c", color3: "#ebcb8b", color4: "#88c0d0", color5: "#b48ead", color6: "#8fbcbb", color7: "#d8dee9" },
+      light: { bg: "#eceff4", fg: "#1f2430", muted: "#4c566a", color1: "#b5404b", color2: "#50783f", color3: "#9e7328", color4: "#3b6ea5", color5: "#88507d", color6: "#367d7c", color7: "#434c5e" }
+    },
+    {
+      id: "tokyonight-night", name: "tokyonight-night",
+      dark:  { bg: "#1a1b26", fg: "#e9edfc", muted: "#a9b1d6", color1: "#f7768e", color2: "#9ece6a", color3: "#e0af68", color4: "#7aa2f7", color5: "#bb9af7", color6: "#7dcfff", color7: "#c0caf5" },
+      light: { bg: "#e1e2e7", fg: "#191c2b", muted: "#4b526d", color1: "#c64343", color2: "#487e30", color3: "#8f5e15", color4: "#2e7de9", color5: "#7847bd", color6: "#007197", color7: "#3760bf" }
+    },
+    {
+      id: "rose-pine", name: "rose-pine",
+      dark:  { bg: "#191724", fg: "#f2effc", muted: "#b4aed0", color1: "#eb6f92", color2: "#9ccfd8", color3: "#f6c177", color4: "#ebbcba", color5: "#c4a7e7", color6: "#31748f", color7: "#e0def4" },
+      light: { bg: "#faf4ed", fg: "#28233a", muted: "#575279", color1: "#b4637a", color2: "#286983", color3: "#ea9d34", color4: "#d7827e", color5: "#907aa9", color6: "#56949f", color7: "#575279" }
+    },
+    {
+      id: "dracula", name: "dracula",
+      dark:  { bg: "#282a36", fg: "#f8f8f2", muted: "#bfc4dc", color1: "#ff5555", color2: "#50fa7b", color3: "#f1fa8c", color4: "#bd93f9", color5: "#ff79c6", color6: "#8be9fd", color7: "#f8f8f2" },
+      light: { bg: "#f4f3fa", fg: "#201e30", muted: "#524e6e", color1: "#d63636", color2: "#258c44", color3: "#9e7c10", color4: "#7c3aed", color5: "#bd358b", color6: "#177f99", color7: "#423e5e" }
+    },
+    {
+      id: "base16-gruvbox-dark-medium", name: "base16-gruvbox",
+      dark:  { bg: "#282828", fg: "#fbf1c7", muted: "#d5c4a1", color1: "#fb4934", color2: "#b8bb26", color3: "#fabd2f", color4: "#83a598", color5: "#d3869b", color6: "#8ec07c", color7: "#ebdbb2" },
+      light: { bg: "#fbf1c7", fg: "#28241d", muted: "#5a5247", color1: "#9d0006", color2: "#79740e", color3: "#b57614", color4: "#076678", color5: "#8f3f71", color6: "#427b58", color7: "#3c3836" }
+    },
+    {
+      id: "base16-onedark", name: "base16-onedark",
+      dark:  { bg: "#282c34", fg: "#eceff4", muted: "#abb2bf", color1: "#e06c75", color2: "#98c379", color3: "#e5c07b", color4: "#61afef", color5: "#c678dd", color6: "#56b6c2", color7: "#dcdfe4" },
+      light: { bg: "#fafafa", fg: "#23262e", muted: "#5a5e6b", color1: "#ca1243", color2: "#50a14f", color3: "#c18401", color4: "#4078f2", color5: "#a626a4", color6: "#0184bc", color7: "#383a42" }
+    }
   ];
 
   const TRACKS = [
@@ -1709,7 +1833,13 @@
     touchpadEnabled: true,
     powerProfile: 1,
     themeIdx: 0,
-    accent: "#89b4fa",
+    accentKey: "color4",
+    accent: "#dc455b",
+    themeFilter: "",
+    iconFamily: "whitesur",
+    cursorFamily: "bibata-modern",
+    wpCategory: "saved",
+    wpSearch: "",
     tilingSplit: "horiz",
     wallpaperIdx: 0,
     depthEnabled: true,
@@ -1879,7 +2009,8 @@
       },
       actions: [
         { label: { "en-US": "Dark / Light", "pt-BR": "Claro / Escuro" }, cls: "", fn: () => toggleThemeMode() },
-        { label: { "en-US": "Color Theme", "pt-BR": "Tema de Cores" }, cls: "", fn: () => cycleColorTheme() },
+        { label: { "en-US": "Theme", "pt-BR": "Tema" }, cls: "", fn: () => cycleColorTheme() },
+        { label: { "en-US": "Accent Color", "pt-BR": "Cor Destaque" }, cls: "secondary", fn: () => cycleAccentKey() },
         { label: { "en-US": "Glass / Solid", "pt-BR": "Vidro / Sólido" }, cls: "secondary", fn: () => toggleTranslucent() },
         { label: { "en-US": "Tile Split H/V", "pt-BR": "Split H/V" }, cls: "secondary", fn: () => toggleTilingSplit() },
         { label: { "en-US": "Swap Sides", "pt-BR": "Trocar Lados" }, cls: "secondary", fn: () => swapTiledWindows() },
@@ -2058,7 +2189,7 @@
         toggleQuickHub(false);
       },
       actions: [
-        { label: { "en-US": "Change Wallpaper", "pt-BR": "Trocar Wallpaper" }, cls: "", fn: () => { state.wallpaperIdx = (state.wallpaperIdx + 1) % WALLPAPERS.length; applyThemeCss(); } },
+        { label: { "en-US": "Change Wallpaper", "pt-BR": "Trocar Wallpaper" }, cls: "", fn: () => selectWallpaper((state.wallpaperIdx + 1) % WALLPAPERS.length) },
         { label: { "en-US": "Glass / Solid", "pt-BR": "Vidro / Sólido" }, cls: "secondary", fn: () => { state.clockModel = state.clockModel === "glass" ? "solid" : "glass"; applyThemeCss(); } },
         { label: { "en-US": "Toggle Depth Mask", "pt-BR": "Alternar Recorte" }, cls: "secondary", fn: () => { state.depthEnabled = !state.depthEnabled; applyThemeCss(); } }
       ],
@@ -2066,7 +2197,7 @@
         {
           target: "#depthClockTime",
           title: { "en-US": "Behind the Scenery", "pt-BR": "Atrás da Paisagem" },
-          text: { "en-US": "The foreground mountains overlap the bottom of the digits naturally for a layered lock/desktop look.", "pt-BR": "As montanhas da frente passam naturalmente sobre os números criando o efeito de camada." }
+          text: { "en-US": "The foreground cutout of the real wallpaper overlaps the bottom of the digits naturally.", "pt-BR": "O recorte frontal do papel de parede passa naturalmente sobre os números criando o efeito de camada." }
         },
         {
           target: "#depthClock",
@@ -2081,7 +2212,62 @@
       ]
     },
     {
-      chip: { "en-US": "5. Notifications", "pt-BR": "5. Notificações" },
+      chip: { "en-US": "5. Wallpapers", "pt-BR": "5. Wallpapers" },
+      title: { "en-US": "Wallpaper Switcher & Color Sync", "pt-BR": "Troca de Wallpaper & Cores Reativas" },
+      what: {
+        "en-US": "Browse your saved wallpapers or search online galleries in a sleek top carousel. Selecting a wallpaper applies its image, updates system colors, and loads its AI foreground cutout.",
+        "pt-BR": "Navegue pelos seus papéis de parede salvos ou busque imagens online em um carrossel horizontal no topo. Ao escolher um wallpaper, o fundo, as cores e o recorte de profundidade atualizam juntos."
+      },
+      how: {
+        "en-US": [
+          "Press `Super+W` (or open the carousel below) and click, scroll, or use Left/Right arrows to switch cards—click the active card to apply immediately.",
+          "Switch categories (**Saved**, **General**, **Anime**, **All**) in the top filter bar or type any keyword to search.",
+          "When the **Wallpaper** theme is active inside Control Center -> Theme, its 7 accent color circles update automatically from the chosen image!"
+        ],
+        "pt-BR": [
+          "Aperte `Super+W` (ou abra o carrossel abaixo) e clique ou navegue pelos cards para trocar o papel de parede na hora.",
+          "Alterne as categorias (**Salvos**, **Geral**, **Anime**, **Todos**) na barra de filtros ou digite para pesquisar.",
+          "Com o tema **Wallpaper** ativo em Central de Controle -> Tema, as 7 bolinhas de destaque são extraídas automaticamente da imagem aplicada!"
+        ]
+      },
+      keys: "Super+W (Open Wallpapers) • Tab (Categories) • Left / Right / Enter (Apply) • Esc (Close)",
+      enterScene: () => {
+        exitLockClean();
+        state.activeWs = "4";
+        state.activePanel = "wallpaper";
+        state.ccSubmenu = "main";
+        toggleQuickHub(false);
+      },
+      actions: [
+        { label: { "en-US": "Prev Wallpaper", "pt-BR": "Wallpaper Anterior" }, cls: "secondary", fn: () => selectWallpaper((state.wallpaperIdx - 1 + WALLPAPERS.length) % WALLPAPERS.length) },
+        { label: { "en-US": "Next Wallpaper", "pt-BR": "Próximo Wallpaper" }, cls: "", fn: () => selectWallpaper((state.wallpaperIdx + 1) % WALLPAPERS.length) },
+        { label: { "en-US": "Toggle Carousel", "pt-BR": "Abrir / Fechar Carrossel" }, cls: "secondary", fn: () => openPanel("wallpaper") },
+        { label: { "en-US": "Use Wallpaper Colors", "pt-BR": "Usar Cores do Wallpaper" }, cls: "secondary", fn: () => selectColorTheme(0) },
+        { label: { "en-US": "Toggle Depth Cutout", "pt-BR": "Alternar Recorte" }, cls: "secondary", fn: () => { state.depthEnabled = !state.depthEnabled; applyThemeCss(); } }
+      ],
+      tour: [
+        {
+          target: "#wpCarousel",
+          title: { "en-US": "Horizontal Wallpaper Carousel", "pt-BR": "Carrossel de Wallpapers" },
+          text: { "en-US": "Click any real wallpaper card here to apply it instantly along with its matching depth mask and Pywal palette.", "pt-BR": "Clique em qualquer cartão para aplicar na hora a imagem, o recorte de profundidade e a paleta de cores." },
+          prepare: () => { state.activePanel = "wallpaper"; renderBarState(); renderPanel(); }
+        },
+        {
+          target: "#wpFilterPill",
+          title: { "en-US": "Categories & Instant Search", "pt-BR": "Categorias e Busca Rápida" },
+          text: { "en-US": "Filter between Saved, General, Anime, or All wallpapers, or type in Search to narrow results.", "pt-BR": "Filtre entre Salvos, Geral, Anime ou Todos, ou digite na busca para filtrar os papéis de parede." },
+          prepare: () => { state.activePanel = "wallpaper"; renderBarState(); renderPanel(); }
+        },
+        {
+          target: "#depthClock",
+          title: { "en-US": "Synced Depth & Palette", "pt-BR": "Profundidade e Cores Sincronizadas" },
+          text: { "en-US": "Every saved wallpaper carries its own foreground cutout behind the clock and updates the accent circles inside Theme settings.", "pt-BR": "Cada wallpaper salvo aplica seu próprio recorte na frente do relógio e atualiza as bolinhas de destaque no menu Tema." },
+          prepare: () => { state.activePanel = null; renderBarState(); renderPanel(); }
+        }
+      ]
+    },
+    {
+      chip: { "en-US": "6. Notifications", "pt-BR": "6. Notificações" },
       title: { "en-US": "Notification Center & Popups", "pt-BR": "Central de Notificações & Popups" },
       what: {
         "en-US": "Review all your alerts in one clean glass feed. Important login prompts stay highlighted until you respond, while the music card stays exclusive to the Lock Screen and Media Widget.",
@@ -2154,7 +2340,7 @@
     },
     {
       id: "osd",
-      chip: { "en-US": "6. Floating OSD", "pt-BR": "6. OSD Flutuante" },
+      chip: { "en-US": "7. Floating OSD", "pt-BR": "7. OSD Flutuante" },
       title: { "en-US": "Bottom Floating OSD Capsule", "pt-BR": "OSD Flutuante na Base da Tela" },
       what: {
         "en-US": "A clean borderless capsule at the bottom center of your active screen that appears whenever you adjust volume, screen brightness, workspaces, microphone, Bluetooth, theme, or Spotify tracks.",
@@ -2214,7 +2400,7 @@
       ]
     },
     {
-      chip: { "en-US": "7. Lock Screen", "pt-BR": "7. Tela de Bloqueio" },
+      chip: { "en-US": "8. Lock Screen", "pt-BR": "8. Tela de Bloqueio" },
       title: { "en-US": "Lock Screen, Biometrics & Notifications", "pt-BR": "Tela de Bloqueio, Digital & Notificações" },
       what: {
         "en-US": "Unlock seamlessly using fingerprint or password (`1234`), keep your depth wallpaper clock behind foreground peaks, preview stacked music & notifications at the bottom, and adjust volume or tracks while locked.",
@@ -2264,7 +2450,7 @@
       ]
     },
     {
-      chip: { "en-US": "8. Productivity", "pt-BR": "8. Produtividade" },
+      chip: { "en-US": "9. Productivity", "pt-BR": "9. Produtividade" },
       title: { "en-US": "Overview, Search, Clipboard, Timer & Calendar", "pt-BR": "Overview, Busca, Clipboard, Timer & Agenda" },
       what: {
         "en-US": "Five quick panels built right into the top bar so you can switch workspaces, find files, reuse copied items, run focus timers, and manage daily events.",
@@ -2325,7 +2511,7 @@
       ]
     },
     {
-      chip: { "en-US": "9. Widgets & Hub", "pt-BR": "9. Widgets & Hub" },
+      chip: { "en-US": "10. Widgets & Hub", "pt-BR": "10. Widgets & Hub" },
       title: { "en-US": "Desktop Widgets, Resize & Radial Hub", "pt-BR": "Widgets, Movimentação & Menu Radial" },
       what: {
         "en-US": "Interactive System Monitor, Spotify Player, and Sticky Notes widgets with smart snap-guides and 4-corner resizing, plus a floating radial menu triggered by double-Ctrl.",
@@ -2427,10 +2613,28 @@
     renderQuickHub();
   }
 
+  function getThemePaletteFor(themeObj, isDarkFlag) {
+    if (!themeObj || themeObj.isWallpaper) {
+      const wp = WALLPAPERS[state.wallpaperIdx % WALLPAPERS.length];
+      return isDarkFlag ? wp.dark : wp.light;
+    }
+    return isDarkFlag ? themeObj.dark : themeObj.light;
+  }
+
+  function getActiveThemePalette() {
+    const themeObj = COLOR_THEMES[state.themeIdx % COLOR_THEMES.length];
+    return getThemePaletteFor(themeObj, state.isDark);
+  }
+
+  function getThemeDots(themeObj) {
+    const p = getThemePaletteFor(themeObj, state.isDark);
+    return [p.bg, p.fg, p.color1, p.color2, p.color3, p.color4, p.color5, p.color6];
+  }
+
   function applyThemeCss() {
     const desktop = $("desktop");
-    const themeObj = COLOR_THEMES[state.themeIdx % COLOR_THEMES.length];
-    const pal = state.isDark ? themeObj.dark : themeObj.light;
+    const pal = getActiveThemePalette();
+    state.accent = pal[state.accentKey] || pal.color4;
     const bgRgb = hexToRgb(pal.bg);
     const fgRgb = hexToRgb(pal.fg);
     const acRgb = hexToRgb(state.accent);
@@ -2465,10 +2669,18 @@
     desktop.style.setProperty("--logout", state.isDark ? "#89b4fa" : "#1e66f5");
     desktop.style.setProperty("--lock", state.isDark ? "#f9e2af" : "#df8e1d");
 
-    const wp = WALLPAPERS[state.wallpaperIdx];
-    desktop.style.setProperty("--wp-sky-1", state.wallpaperIdx === 0 ? pal.sky[0] : (state.isDark ? wp.sky1 : pal.sky[0]));
-    desktop.style.setProperty("--wp-sky-2", state.wallpaperIdx === 0 ? pal.sky[1] : (state.isDark ? wp.sky2 : pal.sky[1]));
-    desktop.style.setProperty("--wp-sky-3", state.wallpaperIdx === 0 ? pal.sky[2] : (state.isDark ? wp.sky3 : pal.sky[2]));
+    const wp = WALLPAPERS[state.wallpaperIdx % WALLPAPERS.length];
+    const wpImg = $("wallpaperImg");
+    const maskImg = $("depthMaskImg");
+    if (wpImg && !wpImg.getAttribute("src").endsWith(wp.img.slice(1))) {
+      wpImg.src = wp.img;
+    }
+    if (maskImg) {
+      if (!maskImg.getAttribute("src").endsWith(wp.mask.slice(1))) {
+        maskImg.src = wp.mask;
+      }
+      maskImg.style.opacity = state.depthEnabled ? "1" : "0";
+    }
 
     desktop.classList.toggle("light-mode", !state.isDark);
     desktop.classList.toggle("solid-mode", !state.isTranslucent || state.powerProfile === 0);
@@ -2481,7 +2693,6 @@
     dct.style.fontSize = state.clockSizePx + "px";
     dct.classList.toggle("glass-mode", state.clockModel === "glass");
     dct.style.color = state.clockModel === "glass" ? "transparent" : "var(--fg)";
-    $("depthForeground").style.opacity = state.depthEnabled ? "1" : "0.18";
   }
 
   // ------------------------------------------------------------------
@@ -2637,19 +2848,45 @@
   function toggleThemeMode() {
     state.isDark = !state.isDark;
     const t = COLOR_THEMES[state.themeIdx % COLOR_THEMES.length];
-    state.accent = (state.isDark ? t.dark : t.light).accent;
     applyThemeCss();
-    showOsd("theme", `${t.name} (${state.isDark ? "Dark" : "Light"})`);
+    const label = t.isWallpaper ? tr("wallpaperTheme") : t.name;
+    showOsd("theme", `${label} (${state.isDark ? tr("dark") : tr("light")})`);
     if (state.activePanel === "control") renderPanel();
   }
 
   function selectColorTheme(idx) {
     state.themeIdx = ((idx % COLOR_THEMES.length) + COLOR_THEMES.length) % COLOR_THEMES.length;
     const t = COLOR_THEMES[state.themeIdx];
-    state.accent = (state.isDark ? t.dark : t.light).accent;
     applyThemeCss();
-    showOsd("theme", `${t.name} · ${state.isDark ? "Dark" : "Light"}`);
+    const label = t.isWallpaper ? tr("wallpaperTheme") : t.name;
+    showOsd("theme", `${label} · ${state.isDark ? tr("dark") : tr("light")}`);
+    if (state.activePanel === "control" || state.activePanel === "wallpaper") renderPanel();
+  }
+
+  function selectAccentKey(key) {
+    if (!ACCENT_KEYS.includes(key)) return;
+    state.accentKey = key;
+    applyThemeCss();
     if (state.activePanel === "control") renderPanel();
+  }
+
+  function cycleAccentKey() {
+    const next = (ACCENT_KEYS.indexOf(state.accentKey) + 1) % ACCENT_KEYS.length;
+    selectAccentKey(ACCENT_KEYS[next]);
+    showOsd("theme", "Accent: " + ACCENT_KEYS[next]);
+  }
+
+  function selectWallpaper(idx) {
+    state.wallpaperIdx = ((idx % WALLPAPERS.length) + WALLPAPERS.length) % WALLPAPERS.length;
+    const wp = WALLPAPERS[state.wallpaperIdx];
+    const dc = $("depthClock");
+    if (dc) {
+      dc.style.left = wp.clockLeft;
+      dc.style.top = wp.clockTop;
+    }
+    applyThemeCss();
+    showOsd("theme", wp.name);
+    if (state.activePanel === "wallpaper" || state.activePanel === "control") renderPanel();
   }
 
   function cycleColorTheme() {
@@ -3124,7 +3361,7 @@
     const panelWidths = {
       control: "360px", notifications: "360px", media: "410px",
       timer: "420px", search: "460px", clipboard: "460px",
-      calendar: "500px", overview: "480px"
+      calendar: "500px", overview: "480px", wallpaper: "min(820px, calc(100vw - 450px))"
     };
     if (hasPanel) {
       pill.style.width = panelWidths[state.activePanel] || "360px";
@@ -3372,6 +3609,71 @@
     else if (state.activePanel === "timer") renderTimerPanel(body);
     else if (state.activePanel === "calendar") renderCalendarPanel(body);
     else if (state.activePanel === "overview") renderOverviewPanel(body);
+    else if (state.activePanel === "wallpaper") renderWallpaperPanel(body);
+  }
+
+  function renderWallpaperPanel(body) {
+    const q = state.wpSearch.trim().toLowerCase();
+    const list = WALLPAPERS.map((w, idx) => ({ w, idx })).filter(({ w }) => {
+      if (state.wpCategory === "general" && w.sub !== "general") return false;
+      if (state.wpCategory === "anime" && w.sub !== "anime") return false;
+      if (q && !w.name.toLowerCase().includes(q) && !w.id.toLowerCase().includes(q)) return false;
+      return true;
+    });
+
+    const cats = [
+      { id: "saved", label: tr("savedWp"), icon: NF.wpSaved },
+      { id: "general", label: tr("generalWp"), icon: NF.wpGen },
+      { id: "anime", label: tr("animeWp"), icon: NF.wpAnime },
+      { id: "all", label: tr("allWp"), icon: NF.wpAll }
+    ];
+
+    body.innerHTML = `
+      <div class="wp-panel-stage">
+        <div id="wpFilterPill" class="wp-filter-bar">
+          <div style="display:flex;gap:5px;flex-wrap:wrap;">
+            ${cats.map(c => `<button class="pill-btn ${state.wpCategory===c.id?"active":""}" data-wpcat="${c.id}" style="font-size:10.5px;padding:4px 9px;">${nf(c.icon, 11)} ${c.label}</button>`).join("")}
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;padding:4px 9px;border-radius:9px;background:var(--input-bg);border:1px solid var(--border-subtle);min-width:165px;">
+            ${nf(NF.search, 11, "color:var(--accent)")}
+            <input id="wpSearchInput" type="text" value="${state.wpSearch.replace(/"/g, "&quot;")}" placeholder="${tr("searchWp")}" style="border:0;background:transparent;outline:none;font-size:10.5px;width:130px;color:var(--fg);">
+          </div>
+        </div>
+        <div id="wpCarousel" class="wp-carousel">
+          ${list.map(({ w, idx }) => {
+            const active = state.wallpaperIdx === idx;
+            return `
+              <div class="wp-card ${active ? "selected" : ""}" data-wpidx="${idx}">
+                <img src="${w.thumb}" alt="${w.name}">
+                ${active ? `<div class="wp-active-badge">${nf(NF.check, 11)}</div>` : ""}
+                <div class="wp-card-overlay">
+                  <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${w.name}</span>
+                  <span style="opacity:0.8;">${w.sub}</span>
+                </div>
+              </div>
+            `;
+          }).join("") || `<div style="padding:36px 20px;color:var(--muted);font-size:11px;width:100%;text-align:center;">${tr("emptyList")}</div>`}
+        </div>
+      </div>
+    `;
+
+    body.querySelectorAll("[data-wpcat]").forEach(b => b.onclick = () => {
+      state.wpCategory = b.dataset.wpcat;
+      renderPanel();
+    });
+    const wpSearch = $("wpSearchInput");
+    if (wpSearch) {
+      wpSearch.oninput = () => {
+        const pos = wpSearch.selectionStart;
+        state.wpSearch = wpSearch.value;
+        renderPanel();
+        const ni = $("wpSearchInput");
+        if (ni) { ni.focus(); ni.setSelectionRange(pos, pos); }
+      };
+    }
+    body.querySelectorAll("[data-wpidx]").forEach(card => card.onclick = () => {
+      selectWallpaper(Number(card.dataset.wpidx));
+    });
   }
 
   // Exact 1:1 ControlCenterScreen.qml Renderer
@@ -3584,21 +3886,92 @@
       </div>
     `;
     if (state.ccSubmenu === "theme") {
-      html += `
-        <div class="cc-box" style="padding:10px 12px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;cursor:pointer;" id="subThemeToggle">
-          <span style="font-size:12px;font-weight:700;">${nf(state.isDark ? NF.moon : NF.sun, 14)} ${state.isDark ? tr("dark") : tr("light")}</span>
-          <span style="font-size:11px;color:var(--accent)">Toggle</span>
+      const pal = getActiveThemePalette();
+      const ft = state.themeFilter.trim().toLowerCase();
+      const filteredThemes = COLOR_THEMES.map((t, i) => ({ t, i })).filter(({ t }) => {
+        if (!ft) return true;
+        return t.name.toLowerCase().includes(ft) || (t.isWallpaper && tr("wallpaperTheme").toLowerCase().includes(ft));
+      });
+      html = `
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <button id="ccSubBack" style="border:0;background:transparent;cursor:pointer;color:var(--muted);font-size:14px;padding:2px 4px;">${nf(NF.caretL, 14)}</button>
+            <strong style="font-size:13px;">${tr("theme")}</strong>
+          </div>
+          <button id="subThemeToggle" class="theme-switch-track ${state.isDark?"is-dark":""}" title="Light / Dark">
+            <span class="theme-switch-thumb">${nf(state.isDark ? NF.moon : NF.sun, 10)}</span>
+          </button>
         </div>
-        <div class="slider-row" style="margin-bottom:8px;">
-          <div style="font-size:11px;font-weight:700;margin-bottom:6px;">Color Themes</div>
-          <div style="display:flex;gap:5px;flex-wrap:wrap;">
-            ${COLOR_THEMES.map((t, i) => `<button class="pill-btn ${state.themeIdx===i?"active":""}" data-ctheme="${i}" style="font-size:10px;padding:4px 8px;">${t.name}</button>`).join("")}
+
+        <div class="theme-sec-lbl">${tr("accentColor")}</div>
+        <div class="theme-box" style="padding:8px 6px;">
+          <div class="swatch-row">
+            ${ACCENT_KEYS.map(key => {
+              const col = pal[key] || pal.color4;
+              const rgb = hexToRgb(col);
+              const lum = (rgb[0] * 0.299 + rgb[1] * 0.587 + rgb[2] * 0.114) / 255;
+              const chkColor = lum > 0.55 ? "#11111b" : "#ffffff";
+              const isSel = state.accentKey === key;
+              return `
+                <button class="accent-swatch-item ${isSel?"selected":""}" data-accentkey="${key}" title="${key}">
+                  <span class="accent-swatch-halo" style="border-color:${col}"></span>
+                  <span class="accent-swatch-dot" style="background:${col};color:${chkColor}">${isSel ? nf(NF.check, 10) : ""}</span>
+                </button>`;
+            }).join("")}
           </div>
         </div>
-        <div class="slider-row">
-          <div style="font-size:11px;font-weight:700;">Pywal Accent (10%)</div>
-          <div class="swatch-row">
-            ${ACCENTS.map(a => `<button class="swatch ${state.accent === a.hex ? "active" : ""}" data-accent="${a.hex}" style="background:${a.hex}"></button>`).join("")}
+
+        <div class="theme-box" style="margin-top:8px;padding:6px 10px;display:flex;align-items:center;gap:8px;">
+          ${nf(NF.search, 12, "color:var(--muted)")}
+          <input id="themeSearchInput" type="text" value="${state.themeFilter.replace(/"/g, "&quot;")}" placeholder="${tr("searchTheme")}" style="flex:1;border:0;background:transparent;outline:none;font-size:11px;color:var(--fg);">
+        </div>
+
+        <div class="theme-sec-lbl">${tr("themes")}</div>
+        <div class="theme-box">
+          <div class="theme-list-scroll">
+            ${filteredThemes.map(({ t, i }) => {
+              const isCur = state.themeIdx === i;
+              const dots = getThemeDots(t);
+              const dispName = t.isWallpaper ? tr("wallpaperTheme") : t.name;
+              return `
+                <button class="theme-row-btn ${isCur?"active":""}" data-ctheme="${i}">
+                  <span style="width:14px;display:inline-flex;justify-content:center;color:var(--accent)">${isCur ? nf(NF.check, 12) : ""}</span>
+                  <span style="flex:1;min-width:0;display:flex;align-items:center;gap:6px;overflow:hidden;">
+                    ${t.isWallpaper ? `<span style="color:${isCur?"var(--accent)":"var(--muted)"}">${nf(NF.wp, 13)}</span>` : ""}
+                    <span style="font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${dispName}</span>
+                  </span>
+                  <span class="theme-dots-row">
+                    ${dots.map(c => `<span class="theme-dot" style="background:${c}"></span>`).join("")}
+                  </span>
+                </button>`;
+            }).join("")}
+          </div>
+        </div>
+
+        <div class="theme-sec-lbl">${tr("iconTheme")}</div>
+        <div class="theme-box">
+          <div class="theme-mini-pills">
+            ${[["papirus","Papirus"],["whitesur","WhiteSur"],["slot","Slot"]].map(([id,lbl]) =>
+              `<button class="theme-mini-pill ${state.iconFamily===id?"active":""}" data-iconfam="${id}"><span>${nf(NF.apps, 13)} ${lbl}</span></button>`
+            ).join("")}
+          </div>
+        </div>
+
+        <div style="display:flex;align-items:center;justify-content:space-between;margin:8px 2px 5px;">
+          <span class="theme-sec-lbl" style="margin:0;">${tr("cursorTheme")}</span>
+          <span style="font-size:9px;color:var(--muted)">${tr("autoLightDark")}</span>
+        </div>
+        <div class="theme-box">
+          <div class="theme-mini-pills">
+            ${[["bibata-modern","Bibata Modern"],["macos","macOS"],["bibata-original","Bibata"]].map(([id,lbl]) =>
+              `<button class="theme-mini-pill ${state.cursorFamily===id?"active":""}" data-curfam="${id}">
+                <span style="display:inline-flex;align-items:center;gap:3px;">
+                  <span style="width:6px;height:6px;border-radius:3px;background:#fff;border:1px solid rgba(0,0,0,0.35)"></span>
+                  <span style="width:6px;height:6px;border-radius:3px;background:#181825;border:1px solid rgba(255,255,255,0.35)"></span>
+                </span>
+                <span style="font-size:9.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;">${lbl}</span>
+              </button>`
+            ).join("")}
           </div>
         </div>
       `;
@@ -3709,7 +4082,19 @@
     $("ccSubBack").onclick = () => { state.ccSubmenu = "main"; renderPanel(); };
     if ($("subThemeToggle")) $("subThemeToggle").onclick = () => toggleThemeMode();
     body.querySelectorAll("[data-ctheme]").forEach(b => b.onclick = () => selectColorTheme(Number(b.dataset.ctheme)));
-    body.querySelectorAll("[data-accent]").forEach(b => b.onclick = () => { state.accent = b.dataset.accent; applyThemeCss(); renderPanel(); });
+    body.querySelectorAll("[data-accentkey]").forEach(b => b.onclick = () => selectAccentKey(b.dataset.accentkey));
+    body.querySelectorAll("[data-iconfam]").forEach(b => b.onclick = () => { state.iconFamily = b.dataset.iconfam; renderPanel(); });
+    body.querySelectorAll("[data-curfam]").forEach(b => b.onclick = () => { state.cursorFamily = b.dataset.curfam; renderPanel(); });
+    const tsInp = $("themeSearchInput");
+    if (tsInp) {
+      tsInp.oninput = () => {
+        const pos = tsInp.selectionStart;
+        state.themeFilter = tsInp.value;
+        renderPanel();
+        const ni = $("themeSearchInput");
+        if (ni) { ni.focus(); ni.setSelectionRange(pos, pos); }
+      };
+    }
     if ($("subMirrorBtn")) $("subMirrorBtn").onclick = () => { state.monitors.mirror = !state.monitors.mirror; renderPanel(); };
     body.querySelectorAll("[data-dir]").forEach(b => b.onclick = () => { state.monitors.extPos = b.dataset.dir; renderPanel(); });
     body.querySelectorAll("[data-net]").forEach(b => b.onclick = () => { state.wifiNet = b.dataset.net; state.wifiOn = true; renderPanel(); });
