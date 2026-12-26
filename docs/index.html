@@ -33,9 +33,14 @@
     --fg: #f3f5fc;
     --muted: #b8c2df;
     --accent: #89b4fa;
+    --accent-ink: #11131c;
     --accent-surf: rgba(137, 180, 250, 0.18);
     --surface: rgba(30, 30, 46, 0.85);
     --surface-hover: rgba(243, 245, 252, 0.08);
+    --win-bg: rgba(16, 17, 26, 0.88);
+    --border-subtle: rgba(255, 255, 255, 0.13);
+    --spark-bg: rgba(0, 0, 0, 0.20);
+    --input-bg: rgba(0, 0, 0, 0.28);
     --color1: #f38ba8;
     --color2: #a6e3a1;
     --color3: #f9e2af;
@@ -98,6 +103,7 @@
     position: relative;
     overflow: hidden;
     background: #0d0e16;
+    color: var(--fg);
   }
   .desktop-stage.game-mode-active .desktop-widgets-layer {
     opacity: 0;
@@ -145,7 +151,15 @@
     -webkit-text-stroke: 1px rgba(255,255,255,0.44);
     filter: drop-shadow(0 6px 18px rgba(0,0,0,0.35));
   }
-  .depth-clock-date { font-weight: 700; margin-top: 6px; text-shadow: 0 2px 10px rgba(0,0,0,0.45); }
+  .desktop-stage.light-mode .depth-clock-time.glass-mode {
+    background: linear-gradient(180deg, rgba(20,22,36,0.84) 0%, rgba(20,22,36,0.34) 50%, rgba(20,22,36,0.74) 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-stroke: 1px rgba(255,255,255,0.68);
+    filter: drop-shadow(0 4px 14px rgba(17,20,35,0.16));
+  }
+  .depth-clock-date { font-weight: 700; margin-top: 6px; color: #f3f5fc; text-shadow: 0 2px 10px rgba(0,0,0,0.45); }
+  .desktop-stage.light-mode .depth-clock-date { color: var(--fg); text-shadow: 0 1px 10px rgba(255,255,255,0.78); }
 
   /* Liquid Glass & Solid Mode */
   .liquid-glass {
@@ -159,7 +173,7 @@
     background: var(--bg);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
-    border: 1px solid rgba(255,255,255,0.14);
+    border: 1px solid var(--border-subtle);
   }
   .notif-glass {
     background: var(--glass-notif);
@@ -384,7 +398,7 @@
     transition: background 0.15s ease, color 0.15s ease;
   }
   .qs-circle .nf { opacity: 0.35; transition: opacity 0.15s ease; }
-  .qs-tile.on .qs-circle { background: var(--accent); color: var(--bg); }
+  .qs-tile.on .qs-circle { background: var(--accent); color: var(--accent-ink); }
   .qs-tile.on .qs-circle .nf { opacity: 1.0; }
   .qs-text { flex: 1; min-width: 0; }
   .qs-title { font-size: 11px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--fg); }
@@ -511,30 +525,48 @@
     cursor: pointer; display: grid; place-items: center; font-size: 15px;
     transition: background 0.15s ease, color 0.15s ease, transform 0.15s var(--jelly);
   }
-  .cc-pwr-btn:hover { transform: scale(1.08); color: var(--bg); }
+  .cc-pwr-btn:hover { transform: scale(1.08); color: var(--accent-ink); }
   .cc-pwr-btn.off:hover { background: var(--power-off); }
   .cc-pwr-btn.reb:hover { background: var(--reboot); }
   .cc-pwr-btn.lck:hover { background: var(--lock); }
   .cc-pwr-btn.out:hover { background: var(--logout); }
 
-  /* Hyprland Windows Layer (29px whitesur hyprbars) */
+  /* Hyprland Windows Layer (29px whitesur hyprbars + dwindle tiling + snap drop preview) */
   .windows-layer {
     position: absolute;
     inset: 68px 20px 24px 20px;
     z-index: 8;
     pointer-events: none;
   }
+  .snap-preview-box {
+    position: absolute;
+    pointer-events: none;
+    border-radius: 14px;
+    border: 2px solid var(--accent);
+    background: rgba(var(--accent-rgb, 137, 180, 250), 0.22);
+    box-shadow: inset 0 0 24px rgba(var(--accent-rgb, 137, 180, 250), 0.16);
+    opacity: 0;
+    transform: scale(0.96);
+    transition: opacity 0.12s ease, transform 0.16s var(--smooth), left 0.1s ease, top 0.1s ease, width 0.1s ease, height 0.1s ease;
+    z-index: 4;
+  }
+  .snap-preview-box.visible { opacity: 1; transform: scale(1); }
   .hypr-window {
     position: absolute;
     pointer-events: auto;
     border-radius: 10px;
+    border: 1px solid var(--border-subtle);
     overflow: hidden;
     display: flex;
     flex-direction: column;
     box-shadow: var(--shadow-elev);
     transition: transform 0.26s var(--jelly), opacity 0.22s ease;
+    z-index: 5;
   }
-  .hypr-window.dragging { transition: none; }
+  .hypr-window.tiled {
+    transition: left 0.24s var(--smooth), top 0.24s var(--smooth), width 0.24s var(--smooth), height 0.24s var(--smooth), transform 0.26s var(--jelly), opacity 0.22s ease;
+  }
+  .hypr-window.dragging { transition: none !important; z-index: 12; }
   .hypr-window.hidden-ws { opacity: 0; pointer-events: none; transform: scale(0.84); }
   .hyprbar {
     height: 29px;
@@ -544,6 +576,7 @@
     justify-content: space-between;
     font-size: 10px;
     font-weight: 700;
+    color: var(--fg);
     cursor: grab;
     background: var(--glass-bg);
     backdrop-filter: blur(20px);
@@ -564,13 +597,13 @@
   .hb-max { background: #27c93f; color: #004d00; }
   .hypr-win-content {
     flex: 1;
-    background: rgba(16, 17, 26, 0.88);
+    background: var(--win-bg);
     padding: 12px 14px;
     font-size: 11px;
     line-height: 1.5;
     overflow: auto;
     white-space: pre-wrap;
-    color: #dfe4f8;
+    color: var(--fg);
   }
 
   /* Desktop Widgets Layer + AlignmentGuides + ResizeCorners (1:1 WidgetManager.qml) */
@@ -652,9 +685,9 @@
   .sysmon-name { font-size: 10.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sysmon-pct { font-size: 12.5px; font-weight: 800; flex-shrink: 0; }
   .sysmon-sub { font-size: 9.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .sysmon-spark-box { flex: 1; min-height: 16px; border-radius: 6px; background: rgba(0,0,0,0.20); margin: 3px 0 4px; overflow: hidden; position: relative; }
+  .sysmon-spark-box { flex: 1; min-height: 16px; border-radius: 6px; background: var(--spark-bg); margin: 3px 0 4px; overflow: hidden; position: relative; }
   .sysmon-spark-svg { width: 100%; height: 100%; display: block; }
-  .sysmon-bar { height: 4px; border-radius: 2px; background: rgba(255,255,255,0.11); overflow: hidden; flex-shrink: 0; }
+  .sysmon-bar { height: 4px; border-radius: 2px; background: var(--border-subtle); overflow: hidden; flex-shrink: 0; }
   .sysmon-fill { height: 100%; border-radius: 2px; transition: width 0.35s ease; }
 
   /* MediaWidget (Standard Player + Synced Lyrics Mode + Scrubber + 6 Controls) */
@@ -1000,32 +1033,32 @@
   .card-mini:hover { border-color: var(--accent); }
   .squircle-36 {
     width: 36px; height: 36px; border-radius: 10px;
-    background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.07);
+    background: var(--glass-card); border: 1px solid var(--border-subtle);
     display: grid; place-items: center; flex-shrink: 0; font-size: 16px;
   }
   .card-expand-body { max-height: 0; opacity: 0; overflow: hidden; transition: max-height 0.22s var(--smooth), opacity 0.18s ease, margin-top 0.18s ease; }
   .card-mini.is-expanded .card-expand-body { max-height: 220px; opacity: 1; margin-top: 8px; }
 
   /* Common UI Elements */
-  .slider-row { background: var(--glass-card); border: 1px solid rgba(255,255,255,0.09); border-radius: 14px; padding: 9px 12px; margin-top: 8px; }
+  .slider-row { background: var(--glass-card); border: 1px solid var(--border-subtle); border-radius: 14px; padding: 9px 12px; margin-top: 8px; color: var(--fg); }
   .swatch-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 7px; }
   .swatch { width: 24px; height: 24px; border-radius: 50%; cursor: pointer; border: 2px solid transparent; transition: transform 0.16s var(--jelly); }
   .swatch:hover { transform: scale(1.16); }
-  .swatch.active { border-color: #fff; transform: scale(1.16); }
+  .swatch.active { border-color: var(--fg); transform: scale(1.16); }
 
   .pill-btn {
-    border: 1px solid rgba(255,255,255,0.13); background: var(--glass-card);
+    border: 1px solid var(--border-subtle); background: var(--glass-card); color: var(--fg);
     border-radius: 10px; padding: 5px 10px; font-size: 11px; font-weight: 700;
     cursor: pointer; transition: all 0.15s ease; display: inline-flex; align-items: center; gap: 5px;
   }
   .pill-btn:hover:not(:disabled) { border-color: var(--accent); }
   .pill-btn:disabled { opacity: 0.4; cursor: default; }
-  .pill-btn.active { background: var(--accent); color: #11131c; border-color: var(--accent); }
+  .pill-btn.active { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 
   .overview-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 8px; }
-  .ws-card { background: var(--glass-card); border: 1px solid rgba(255,255,255,0.12); border-radius: 14px; padding: 9px; cursor: pointer; }
+  .ws-card { background: var(--glass-card); border: 1px solid var(--border-subtle); border-radius: 14px; padding: 9px; cursor: pointer; color: var(--fg); }
   .ws-card.active { border-color: var(--accent); }
-  .ws-mini-win { background: rgba(255,255,255,0.09); border-radius: 7px; padding: 5px 8px; margin-bottom: 5px; display: flex; align-items: center; justify-content: space-between; font-size: 10.5px; }
+  .ws-mini-win { background: var(--glass-card); border: 1px solid var(--border-subtle); border-radius: 7px; padding: 5px 8px; margin-bottom: 5px; display: flex; align-items: center; justify-content: space-between; font-size: 10.5px; color: var(--fg); }
   .close-circle { width: 14px; height: 14px; border-radius: 50%; background: #ff5f56; color: #4d0000; border: 0; font-size: 9px; cursor: pointer; display: grid; place-items: center; }
 
   /* Right Sidebar: Explanatory Tutorial Text Boxes (Isolated from desktop Light/Dark/Accent changes) */
@@ -1034,7 +1067,9 @@
     --fg: #f3f5fc;
     --muted: #b8c2df;
     --accent: #89b4fa;
+    --accent-ink: #11131c;
     --glass-card: rgba(255, 255, 255, 0.06);
+    --border-subtle: rgba(255, 255, 255, 0.14);
     background: #12131c;
     color: #f3f5fc;
     border-left: 1px solid rgba(255,255,255,0.10);
@@ -1088,6 +1123,12 @@
     50% { box-shadow: 0 0 0 7px rgba(137, 180, 250, 0.34), 0 0 30px rgba(137, 180, 250, 0.58); }
   }
   .tour-tooltip {
+    --bg: #141622;
+    --fg: #f3f5fc;
+    --muted: #b8c2df;
+    --glass-card: rgba(255, 255, 255, 0.08);
+    --border-subtle: rgba(255, 255, 255, 0.16);
+    --accent-ink: #11131c;
     position: absolute; width: 292px; max-width: calc(100% - 28px);
     background: #141622; color: #f3f5fc;
     border: 1.5px solid var(--accent); border-radius: 16px;
@@ -1577,6 +1618,39 @@
     }
   };
 
+  const COLOR_THEMES = [
+    {
+      name: "Catppuccin",
+      dark:  { bg: "#1e1e2e", fg: "#f3f5fc", muted: "#b8c2df", accent: "#89b4fa", sky: ["#16182c", "#26284a", "#483768"] },
+      light: { bg: "#eff1f5", fg: "#181a28", muted: "#4c4f69", accent: "#1e66f5", sky: ["#dbe6f7", "#e8eef9", "#f5e3ec"] }
+    },
+    {
+      name: "Tokyo Night",
+      dark:  { bg: "#1a1b26", fg: "#e9edfc", muted: "#a9b1d6", accent: "#7aa2f7", sky: ["#121320", "#1f2338", "#343b61"] },
+      light: { bg: "#e1e2e7", fg: "#191c2b", muted: "#4b526d", accent: "#2e7de9", sky: ["#d4dcf0", "#e2e6f3", "#ede1ef"] }
+    },
+    {
+      name: "Nord",
+      dark:  { bg: "#2e3440", fg: "#eceff4", muted: "#b6c2d6", accent: "#88c0d0", sky: ["#1f2530", "#2e3948", "#435568"] },
+      light: { bg: "#eceff4", fg: "#1f2430", muted: "#4c566a", accent: "#5e81ac", sky: ["#d8e2ec", "#e5ebf2", "#eef2f7"] }
+    },
+    {
+      name: "Rosé Pine",
+      dark:  { bg: "#191724", fg: "#f2effc", muted: "#b4aed0", accent: "#ebbcba", sky: ["#151320", "#262138", "#49324e"] },
+      light: { bg: "#faf4ed", fg: "#28233a", muted: "#575279", accent: "#d7827e", sky: ["#f3e5dc", "#f7ece4", "#f2dbe2"] }
+    },
+    {
+      name: "Gruvbox",
+      dark:  { bg: "#282828", fg: "#fbf1c7", muted: "#d5c4a1", accent: "#fabd2f", sky: ["#1d1b18", "#342a21", "#573f28"] },
+      light: { bg: "#fbf1c7", fg: "#28241d", muted: "#5a5247", accent: "#b57614", sky: ["#f3e5bc", "#f7ebd0", "#eedcc0"] }
+    },
+    {
+      name: "Dracula",
+      dark:  { bg: "#282a36", fg: "#f8f8f2", muted: "#bfc4dc", accent: "#bd93f9", sky: ["#191a26", "#2c2842", "#4b3868"] },
+      light: { bg: "#f4f3fa", fg: "#201e30", muted: "#524e6e", accent: "#7c3aed", sky: ["#e3ddf7", "#ece8fa", "#f5e3f2"] }
+    }
+  ];
+
   const ACCENTS = [
     { key: "color4", hex: "#89b4fa" },
     { key: "color6", hex: "#94e2d5" },
@@ -1634,7 +1708,9 @@
     widgetsEnabled: true,
     touchpadEnabled: true,
     powerProfile: 1,
+    themeIdx: 0,
     accent: "#89b4fa",
+    tilingSplit: "horiz",
     wallpaperIdx: 0,
     depthEnabled: true,
     clockModel: "glass",
@@ -1684,11 +1760,11 @@
     tourActive: false,
     tourIdx: 0,
     windows: [
-      { id: "w1", ws: "1", title: "Terminal — Workspace 1", icon: NF.term, x: 376, y: 12, w: 280, h: 186, minimized: false, body: "Welcome to hyprdebian desktop!\nDrag titlebar or click dots to minimize/maximize/close." },
-      { id: "w2", ws: "1", title: "Files — Home", icon: NF.folder, x: 376, y: 210, w: 280, h: 174, minimized: false, body: "Documents • Downloads • Pictures\nSynced automatically with Dark & Light themes." },
-      { id: "w3", ws: "2", title: "Browser — Reading", icon: NF.web, x: 295, y: 24, w: 360, h: 210, minimized: false, body: "Workspace 2 web window.\nSwitch workspaces anytime with Super + Number." },
-      { id: "w4", ws: "3", title: "Spotify — Playing", icon: NF.spotify, x: 310, y: 36, w: 330, h: 184, minimized: false, body: "Closing Spotify hides it cleanly to the system tray while music keeps playing." },
-      { id: "w5", ws: "M", title: "Scratchpad — Magic", icon: NF.magic, x: 300, y: 30, w: 340, h: 190, minimized: false, body: "Quick scratchpad overlay (Super+S)." }
+      { id: "w1", ws: "1", title: "Terminal — Workspace 1", icon: NF.term, x: 16, y: 10, w: 460, h: 360, tiled: true, minimized: false, body: "Welcome to hyprdebian!\nDrag titlebar toward left/right/top/bottom edges to see Snap Zones.\nDouble-click bar or click green dot to toggle Tile / Float." },
+      { id: "w2", ws: "1", title: "Files — Home", icon: NF.folder, x: 492, y: 10, w: 460, h: 360, tiled: true, minimized: false, body: "Dwindle Tiling active!\nUse Tile Split (H/V), Swap Sides, or drag windows to snap side-by-side or stacked.\nSyncs automatically with Light & Dark color themes." },
+      { id: "w3", ws: "2", title: "Browser — Reading", icon: NF.web, x: 295, y: 24, w: 360, h: 210, tiled: false, minimized: false, body: "Workspace 2 web window.\nSwitch workspaces anytime with Super + Number." },
+      { id: "w4", ws: "3", title: "Spotify — Playing", icon: NF.spotify, x: 310, y: 36, w: 330, h: 184, tiled: false, minimized: false, body: "Closing Spotify hides it cleanly to the system tray while music keeps playing." },
+      { id: "w5", ws: "M", title: "Scratchpad — Magic", icon: NF.magic, x: 300, y: 30, w: 340, h: 190, tiled: false, minimized: false, body: "Quick scratchpad overlay (Super+S)." }
     ],
     notifications: [
       { id: "n1", app: "Twingate", summary: "Authentication Required", body: "Your VPN session expired. Authenticate to reconnect.", critical: true, time: "now", action: "Authenticate", expanded: false, glyph: NF.warn },
@@ -1767,54 +1843,72 @@
   // ------------------------------------------------------------------
   const TUTORIAL_STEPS = [
     {
-      chip: { "en-US": "1. Appearance & Windows", "pt-BR": "1. Aparência & Janelas" },
-      title: { "en-US": "Desktop Colors, Theme & Windows", "pt-BR": "Cores do Desktop, Tema & Janelas" },
+      chip: { "en-US": "1. Windows, Tiling & Themes", "pt-BR": "1. Janelas, Tiling & Temas" },
+      title: { "en-US": "Tiling, Snap Zones & Color Themes", "pt-BR": "Tiling, Encaixe de Janelas & Temas" },
       what: {
-        "en-US": "Your desktop adapts automatically to your wallpaper colors in Dark or Light mode, with smooth translucent glass or solid panels.",
-        "pt-BR": "O desktop adapta todas as cores ao papel de parede nos modos Escuro ou Claro, com efeito vidro translúcido ou sólido."
+        "en-US": "Windows automatically tile side-by-side or stacked without overlapping, snap into halves/full screen when dragged near edges, and adapt instantly across Dark, Light, and curated color palettes.",
+        "pt-BR": "As janelas se organizam sozinhas lado a lado ou empilhadas sem sobreposição, encaixam ao arrastar perto das bordas e alternam em tempo real entre Claro, Escuro e paletas de cores."
       },
       how: {
         "en-US": [
-          "Move windows by dragging their top titlebar, or use the top-left red, yellow, and green dots to close, minimize, or maximize.",
-          "Switch freely between Dark/Light themes and Translucent/Solid mode anytime—your open windows stay uninterrupted.",
-          "Start the guided tour below to inspect each area step by step with arrows on screen."
+          "**Drag-to-Snap**: Drag any window titlebar near the left, right, top, or bottom edge to preview the translucent Snap Drop-Zone and tile it into place; release in the center to float.",
+          "**Tile, Split & Swap**: Double-click a titlebar or click the green dot to toggle Tile/Float, click **Tile Split H/V** to flip horizontal/vertical splits, or **Swap Sides** to trade places.",
+          "**Themes & Contrast**: Switch **Dark / Light**, cycle curated palettes via **Color Theme**, or toggle **Glass / Solid** anytime."
         ],
         "pt-BR": [
-          "Arraste qualquer janela pela barra superior e use as bolinhas vermelha, amarela e verde para fechar, minimizar ou maximizar.",
-          "Alterne entre modo Escuro/Claro e Vidro/Sólido a qualquer momento sem perder nada que estiver aberto.",
-          "Use o botão do tutorial guiado abaixo para ver cada item apontado por setas direto na tela."
+          "**Arrastar para Encaixar**: Arraste a barra superior de qualquer janela perto das bordas esquerda, direita, topo ou base para ver a área de encaixe e fixar na posição; solte no centro para deixar flutuante.",
+          "**Tiling, Split & Troca**: Dê duplo clique na barra (ou clique na bolinha verde) para alternar Tiling/Flutuante, use **Split H/V** para mudar a divisão ou **Trocar Lados** para inverter posições.",
+          "**Temas & Contraste**: Alterne **Claro / Escuro**, troque a paleta em **Tema de Cores** ou alterne **Vidro / Sólido** sem fechar nada."
         ]
       },
-      keys: "Super+R (Reload) • Theme Key (Dark/Light) • Ctrl + Theme Key (Glass/Solid)",
+      keys: "Super+Ctrl+J (Split H/V) • Super+Ctrl+V (Float) • Super+Ctrl+Shift+Arrows (Swap) • Theme Key",
       enterScene: () => {
         exitLockClean();
         state.activePanel = null;
         state.activeWs = "1";
         state.gameMode = false;
+        state.tilingSplit = "horiz";
         toggleQuickHub(false);
         $("dynamicPill").classList.remove("home-hover");
-        state.windows.forEach(w => { if (w.id === "w1" || w.id === "w2") w.minimized = false; });
+        state.windows.forEach(w => {
+          if (w.id === "w1" || w.id === "w2") {
+            w.minimized = false;
+            w.tiled = true;
+          }
+        });
       },
       actions: [
         { label: { "en-US": "Dark / Light", "pt-BR": "Claro / Escuro" }, cls: "", fn: () => toggleThemeMode() },
+        { label: { "en-US": "Color Theme", "pt-BR": "Tema de Cores" }, cls: "", fn: () => cycleColorTheme() },
         { label: { "en-US": "Glass / Solid", "pt-BR": "Vidro / Sólido" }, cls: "secondary", fn: () => toggleTranslucent() },
-        { label: { "en-US": "Volume +", "pt-BR": "Volume +" }, cls: "secondary", fn: () => { state.muted = false; state.volume = (state.volume + 10) % 105 || 15; showOsd("volume"); } }
+        { label: { "en-US": "Tile Split H/V", "pt-BR": "Split H/V" }, cls: "secondary", fn: () => toggleTilingSplit() },
+        { label: { "en-US": "Swap Sides", "pt-BR": "Trocar Lados" }, cls: "secondary", fn: () => swapTiledWindows() },
+        { label: { "en-US": "Float / Tile", "pt-BR": "Flutuante / Tiling" }, cls: "secondary", fn: () => toggleTileFloat() }
       ],
       tour: [
         {
-          target: ".hypr-window:not(.hidden-ws) .hyprbar",
-          title: { "en-US": "Move & Resize Windows", "pt-BR": "Mover e Organizar Janelas" },
-          text: { "en-US": "Drag any window by its top bar to reposition it across the workspace.", "pt-BR": "Arraste qualquer janela pela barra superior para movê-la pelo espaço de trabalho." }
+          target: "[data-winid='w1'] .hyprbar",
+          title: { "en-US": "Drag-to-Snap & Double-Click", "pt-BR": "Arrastar, Encaixar & Duplo Clique" },
+          text: { "en-US": "Drag this titlebar near any edge to preview the Snap Zone and tile halves cleanly, or double-click the bar to toggle between Tiling and Floating.", "pt-BR": "Arraste esta barra perto das bordas para ver a prévia de encaixe, ou dê duplo clique na barra para alternar entre Tiling e Flutuante." },
+          prepare: () => {
+            state.windows.forEach(w => { if (w.id === "w1" || w.id === "w2") { w.minimized = false; w.tiled = true; } });
+            renderWindows();
+          }
         },
         {
-          target: ".hypr-window:not(.hidden-ws) .hyprbar-dots",
+          target: "[data-winid='w1'] .hyprbar-dots",
           title: { "en-US": "Window Controls", "pt-BR": "Botões da Janela" },
-          text: { "en-US": "Red closes the window, yellow minimizes it into the top bar tray, and green maximizes it.", "pt-BR": "O botão vermelho fecha a janela, o amarelo minimiza para a barra superior e o verde maximiza." }
+          text: { "en-US": "Red closes/minimizes, yellow sends the window into the top bar tray, and green toggles Tile/Expand mode.", "pt-BR": "O botão vermelho fecha, o amarelo minimiza para a barra superior e o verde alterna o encaixe/expansão." }
+        },
+        {
+          target: "[data-winid='w2']",
+          title: { "en-US": "Dwindle Tiling, Split & Swap", "pt-BR": "Dwindle Tiling, Split & Troca" },
+          text: { "en-US": "Windows divide the workspace side-by-side or stacked without overlapping. Try Tile Split H/V or Swap Sides in the sidebar!", "pt-BR": "As janelas dividem o espaço lado a lado ou empilhadas sem sobrepor. Teste Split H/V e Trocar Lados na barra lateral!" }
         },
         {
           target: "#dynamicPill",
-          title: { "en-US": "Adaptive Color Theme", "pt-BR": "Tema Adaptativo" },
-          text: { "en-US": "All menus, highlights, and glass panels share the active wallpaper accent color automatically.", "pt-BR": "Todos os menus, destaques e vidros acompanham juntos a cor principal do papel de parede." }
+          title: { "en-US": "Dark, Light & Color Themes", "pt-BR": "Claro, Escuro & Paletas de Cores" },
+          text: { "en-US": "Switch between Light and Dark mode or cycle curated color palettes—text contrast, windows, bars, and glass update together automatically.", "pt-BR": "Alterne Claro/Escuro ou troque o Tema de Cores—textos, janelas, barra e vidro se adaptam juntos mantendo a leitura nítida." }
         }
       ]
     },
@@ -2335,28 +2429,48 @@
 
   function applyThemeCss() {
     const desktop = $("desktop");
-    desktop.style.setProperty("--bg", state.isDark ? "#1e1e2e" : "#eff1f5");
-    desktop.style.setProperty("--bg-rgb", state.isDark ? "30, 30, 46" : "239, 241, 245");
-    desktop.style.setProperty("--fg-rgb", state.isDark ? "243, 245, 252" : "24, 25, 36");
-    desktop.style.setProperty("--raw-fg", state.isDark ? "#cdd6f4" : "#4c4f69");
-    desktop.style.setProperty("--fg", state.isDark ? "#f3f5fc" : "#181924");
-    desktop.style.setProperty("--muted", state.isDark ? "#b8c2df" : "#565a73");
+    const themeObj = COLOR_THEMES[state.themeIdx % COLOR_THEMES.length];
+    const pal = state.isDark ? themeObj.dark : themeObj.light;
+    const bgRgb = hexToRgb(pal.bg);
+    const fgRgb = hexToRgb(pal.fg);
+    const acRgb = hexToRgb(state.accent);
+    const acLum = (acRgb[0] * 0.299 + acRgb[1] * 0.587 + acRgb[2] * 0.114) / 255;
+
+    desktop.style.setProperty("--bg", pal.bg);
+    desktop.style.setProperty("--bg-rgb", bgRgb.join(", "));
+    desktop.style.setProperty("--fg-rgb", fgRgb.join(", "));
+    desktop.style.setProperty("--raw-fg", pal.fg);
+    desktop.style.setProperty("--fg", pal.fg);
+    desktop.style.setProperty("--muted", pal.muted);
     desktop.style.setProperty("--accent", state.accent);
-    desktop.style.setProperty("--accent-rgb", hexToRgb(state.accent).join(", "));
-    desktop.style.setProperty("--accent-surf", state.accent + "2e");
-    desktop.style.setProperty("--surface", state.isDark ? "rgba(30, 30, 46, 0.85)" : "rgba(239, 241, 245, 0.88)");
-    desktop.style.setProperty("--surface-hover", state.isDark ? "rgba(243, 245, 252, 0.08)" : "rgba(24, 25, 36, 0.08)");
-    desktop.style.setProperty("--glass-bg", state.isDark ? "rgba(30, 30, 46, 0.34)" : "rgba(239, 241, 245, 0.45)");
-    desktop.style.setProperty("--glass-notif", state.isDark ? "rgba(30, 30, 46, 0.64)" : "rgba(239, 241, 245, 0.74)");
-    desktop.style.setProperty("--glass-card", state.isDark ? "rgba(243, 245, 252, 0.05)" : "rgba(255, 255, 255, 0.40)");
-    desktop.style.setProperty("--glass-rim", state.isDark ? "rgba(243, 245, 252, 0.18)" : "rgba(255, 255, 255, 0.66)");
-    desktop.style.setProperty("--glass-sheen", state.isDark ? "rgba(243, 245, 252, 0.22)" : "rgba(255, 255, 255, 0.82)");
+    desktop.style.setProperty("--accent-rgb", acRgb.join(", "));
+    desktop.style.setProperty("--accent-ink", acLum > 0.54 ? "#11131c" : "#ffffff");
+    desktop.style.setProperty("--accent-surf", `rgba(${acRgb.join(", ")}, ${state.isDark ? 0.18 : 0.16})`);
+    desktop.style.setProperty("--surface", `rgba(${bgRgb.join(", ")}, ${state.isDark ? 0.88 : 0.94})`);
+    desktop.style.setProperty("--surface-hover", state.isDark ? `rgba(${fgRgb.join(", ")}, 0.08)` : "rgba(17, 17, 27, 0.08)");
+    desktop.style.setProperty("--win-bg", state.isDark ? `rgba(${bgRgb.join(", ")}, 0.90)` : "rgba(248, 249, 253, 0.92)");
+    desktop.style.setProperty("--border-subtle", state.isDark ? "rgba(255, 255, 255, 0.14)" : "rgba(17, 17, 27, 0.14)");
+    desktop.style.setProperty("--spark-bg", state.isDark ? "rgba(0, 0, 0, 0.20)" : "rgba(17, 17, 27, 0.06)");
+    desktop.style.setProperty("--input-bg", state.isDark ? "rgba(0, 0, 0, 0.28)" : "rgba(17, 17, 27, 0.06)");
+    desktop.style.setProperty("--glass-bg", state.isDark ? `rgba(${bgRgb.join(", ")}, 0.38)` : "rgba(255, 255, 255, 0.68)");
+    desktop.style.setProperty("--glass-notif", state.isDark ? `rgba(${bgRgb.join(", ")}, 0.68)` : "rgba(252, 253, 255, 0.86)");
+    desktop.style.setProperty("--glass-card", state.isDark ? `rgba(${fgRgb.join(", ")}, 0.06)` : "rgba(17, 17, 27, 0.055)");
+    desktop.style.setProperty("--glass-rim", state.isDark ? `rgba(${fgRgb.join(", ")}, 0.18)` : "rgba(17, 17, 27, 0.15)");
+    desktop.style.setProperty("--glass-sheen", state.isDark ? `rgba(${fgRgb.join(", ")}, 0.22)` : "rgba(255, 255, 255, 0.85)");
+    desktop.style.setProperty("--shadow-elev", state.isDark
+      ? "0 18px 42px rgba(0, 0, 0, 0.46), 0 4px 12px rgba(0, 0, 0, 0.28)"
+      : "0 14px 32px rgba(17, 20, 35, 0.16), 0 3px 10px rgba(17, 20, 35, 0.09)");
+    desktop.style.setProperty("--power-off", state.isDark ? "#f38ba8" : "#d20f39");
+    desktop.style.setProperty("--reboot", state.isDark ? "#a6e3a1" : "#40a02b");
+    desktop.style.setProperty("--logout", state.isDark ? "#89b4fa" : "#1e66f5");
+    desktop.style.setProperty("--lock", state.isDark ? "#f9e2af" : "#df8e1d");
 
     const wp = WALLPAPERS[state.wallpaperIdx];
-    desktop.style.setProperty("--wp-sky-1", state.isDark ? wp.sky1 : "#b8cbe6");
-    desktop.style.setProperty("--wp-sky-2", state.isDark ? wp.sky2 : "#d5e0f2");
-    desktop.style.setProperty("--wp-sky-3", state.isDark ? wp.sky3 : "#f2dce4");
+    desktop.style.setProperty("--wp-sky-1", state.wallpaperIdx === 0 ? pal.sky[0] : (state.isDark ? wp.sky1 : pal.sky[0]));
+    desktop.style.setProperty("--wp-sky-2", state.wallpaperIdx === 0 ? pal.sky[1] : (state.isDark ? wp.sky2 : pal.sky[1]));
+    desktop.style.setProperty("--wp-sky-3", state.wallpaperIdx === 0 ? pal.sky[2] : (state.isDark ? wp.sky3 : pal.sky[2]));
 
+    desktop.classList.toggle("light-mode", !state.isDark);
     desktop.classList.toggle("solid-mode", !state.isTranslucent || state.powerProfile === 0);
     desktop.classList.toggle("game-mode-active", state.gameMode);
     desktop.classList.toggle("locked-active", state.isLocked);
@@ -2522,9 +2636,24 @@
 
   function toggleThemeMode() {
     state.isDark = !state.isDark;
+    const t = COLOR_THEMES[state.themeIdx % COLOR_THEMES.length];
+    state.accent = (state.isDark ? t.dark : t.light).accent;
     applyThemeCss();
-    showOsd("theme", state.isDark ? "Dark Mode" : "Light Mode");
+    showOsd("theme", `${t.name} (${state.isDark ? "Dark" : "Light"})`);
     if (state.activePanel === "control") renderPanel();
+  }
+
+  function selectColorTheme(idx) {
+    state.themeIdx = ((idx % COLOR_THEMES.length) + COLOR_THEMES.length) % COLOR_THEMES.length;
+    const t = COLOR_THEMES[state.themeIdx];
+    state.accent = (state.isDark ? t.dark : t.light).accent;
+    applyThemeCss();
+    showOsd("theme", `${t.name} · ${state.isDark ? "Dark" : "Light"}`);
+    if (state.activePanel === "control") renderPanel();
+  }
+
+  function cycleColorTheme() {
+    selectColorTheme(state.themeIdx + 1);
   }
 
   function toggleTranslucent() {
@@ -3015,9 +3144,84 @@
     renderWidgetsLayer();
   }
 
+  function layoutTiledWindowsForWs(ws, layerW, layerH) {
+    const tiled = state.windows.filter(w => w.ws === ws && !w.minimized && w.tiled);
+    if (tiled.length === 0) return;
+    const gap = 10;
+    const padX = 8, padY = 4;
+    const availW = Math.max(320, layerW - padX * 2);
+    const availH = Math.max(220, layerH - padY * 2);
+    if (tiled.length === 1) {
+      tiled[0].x = padX;
+      tiled[0].y = padY;
+      tiled[0].w = availW;
+      tiled[0].h = availH;
+      return;
+    }
+    const horiz = state.tilingSplit !== "vert";
+    if (horiz) {
+      const halfW = Math.floor((availW - gap) / 2);
+      tiled[0].x = padX;
+      tiled[0].y = padY;
+      tiled[0].w = halfW;
+      tiled[0].h = availH;
+      tiled[1].x = padX + halfW + gap;
+      tiled[1].y = padY;
+      tiled[1].w = availW - halfW - gap;
+      tiled[1].h = availH;
+    } else {
+      const halfH = Math.floor((availH - gap) / 2);
+      tiled[0].x = padX;
+      tiled[0].y = padY;
+      tiled[0].w = availW;
+      tiled[0].h = halfH;
+      tiled[1].x = padX;
+      tiled[1].y = padY + halfH + gap;
+      tiled[1].w = availW;
+      tiled[1].h = availH - halfH - gap;
+    }
+  }
+
+  function toggleTilingSplit() {
+    state.tilingSplit = state.tilingSplit === "horiz" ? "vert" : "horiz";
+    state.windows.forEach(w => { if (w.ws === state.activeWs && !w.minimized) w.tiled = true; });
+    renderWindows();
+    showOsd("theme", state.tilingSplit === "horiz" ? "Split: Horizontal" : "Split: Vertical");
+  }
+
+  function swapTiledWindows() {
+    const idxList = [];
+    state.windows.forEach((w, i) => { if (w.ws === state.activeWs && !w.minimized) { w.tiled = true; idxList.push(i); } });
+    if (idxList.length >= 2) {
+      const i0 = idxList[0], i1 = idxList[1];
+      const tmp = state.windows[i0];
+      state.windows[i0] = state.windows[i1];
+      state.windows[i1] = tmp;
+    }
+    renderWindows();
+    showOsd("theme", "Windows Swapped");
+  }
+
+  function toggleTileFloat(targetId) {
+    const vis = state.windows.filter(w => w.ws === state.activeWs && !w.minimized);
+    const w = targetId ? state.windows.find(x => x.id === targetId) : vis[0];
+    if (!w) return;
+    w.tiled = !w.tiled;
+    if (!w.tiled) {
+      w.x = 240; w.y = 48; w.w = 360; w.h = 240;
+    }
+    renderWindows();
+    showOsd("theme", w.tiled ? "Tiled" : "Floating");
+  }
+
   function renderWindows() {
     const layer = $("windowsLayer");
-    layer.innerHTML = "";
+    const layerW = Math.max(600, layer.clientWidth || 960);
+    const layerH = Math.max(360, layer.clientHeight || 680);
+    layoutTiledWindowsForWs(state.activeWs, layerW, layerH);
+
+    layer.innerHTML = `<div id="snapPreviewBox" class="snap-preview-box"></div>`;
+    const snapBox = $("snapPreviewBox");
     const minTray = $("minimizedTray");
     minTray.innerHTML = "";
     let minCount = 0;
@@ -3034,7 +3238,8 @@
         return;
       }
       const winEl = document.createElement("div");
-      winEl.className = "hypr-window" + (w.ws === state.activeWs ? "" : " hidden-ws");
+      winEl.className = "hypr-window" + (w.tiled ? " tiled" : "") + (w.ws === state.activeWs ? "" : " hidden-ws");
+      winEl.dataset.winid = w.id;
       winEl.style.left = w.x + "px";
       winEl.style.top = w.y + "px";
       winEl.style.width = w.w + "px";
@@ -3044,20 +3249,106 @@
           <div class="hyprbar-dots">
             <button class="hb-dot hb-close" title="${tr("closeHint")}">${nf(NF.close, 8)}</button>
             <button class="hb-dot hb-min" title="Minimize"><span class="nf" style="font-size:8px">-</span></button>
-            <button class="hb-dot hb-max" title="Maximize"><span class="nf" style="font-size:8px">+</span></button>
+            <button class="hb-dot hb-max" title="Tile / Float"><span class="nf" style="font-size:8px">+</span></button>
           </div>
           <span style="opacity:0.92;display:inline-flex;align-items:center;gap:6px;">${nf(w.icon, 11)} ${w.title}</span>
         </div>
         <pre class="hypr-win-content">${w.body}</pre>
       `;
+      const barEl = winEl.querySelector(".hyprbar");
       winEl.querySelector(".hb-close").onclick = e => { e.stopPropagation(); w.minimized = true; renderWindows(); };
       winEl.querySelector(".hb-min").onclick = e => { e.stopPropagation(); w.minimized = true; $("dynamicPill").classList.add("home-hover"); renderWindows(); };
-      winEl.querySelector(".hb-max").onclick = e => {
-        e.stopPropagation();
-        w.x = 278; w.y = 8; w.w = Math.max(340, layer.clientWidth - 556); w.h = Math.max(240, layer.clientHeight - 24);
-        renderWindows();
+      winEl.querySelector(".hb-max").onclick = e => { e.stopPropagation(); toggleTileFloat(w.id); };
+      barEl.ondblclick = e => { if (!e.target.closest("button")) toggleTileFloat(w.id); };
+
+      // Custom Snap-Aware Drag (1:1 patched hyprbars snap_preview_color drop zones)
+      barEl.onmousedown = e => {
+        if (e.button !== 0 || e.target.closest("button")) return;
+        e.preventDefault();
+        const lr = layer.getBoundingClientRect();
+        const sx = e.clientX, sy = e.clientY;
+        const startX = w.x, startY = w.y;
+        let moved = false, snapZone = null;
+        if (w.tiled) {
+          w.tiled = false;
+          w.w = Math.min(w.w, 420);
+          w.h = Math.min(w.h, 300);
+          winEl.classList.remove("tiled");
+          winEl.style.width = w.w + "px";
+          winEl.style.height = w.h + "px";
+        }
+        winEl.classList.add("dragging");
+
+        const calcZone = (cx, cy) => {
+          const rx = cx - lr.left, ry = cy - lr.top;
+          const lw = lr.width, lh = lr.height;
+          if (rx < 68) return { kind: "left", x: 8, y: 4, w: Math.floor((lw - 26) / 2), h: lh - 8 };
+          if (rx > lw - 68) return { kind: "right", x: Math.floor((lw - 26) / 2) + 18, y: 4, w: Math.floor((lw - 26) / 2), h: lh - 8 };
+          if (ry < 48) return { kind: "full", x: 8, y: 4, w: lw - 16, h: lh - 8 };
+          if (ry > lh - 48) return { kind: "bottom", x: 8, y: Math.floor((lh - 18) / 2) + 14, w: lw - 16, h: Math.floor((lh - 18) / 2) };
+          return null;
+        };
+
+        const onMove = me => {
+          const dx = me.clientX - sx, dy = me.clientY - sy;
+          if (!moved && Math.hypot(dx, dy) < 4) return;
+          moved = true;
+          w.x = Math.max(4, Math.min(lr.width - w.w - 4, startX + dx));
+          w.y = Math.max(4, Math.min(lr.height - w.h - 4, startY + dy));
+          winEl.style.left = w.x + "px";
+          winEl.style.top = w.y + "px";
+
+          snapZone = calcZone(me.clientX, me.clientY);
+          if (snapZone) {
+            snapBox.style.left = snapZone.x + "px";
+            snapBox.style.top = snapZone.y + "px";
+            snapBox.style.width = snapZone.w + "px";
+            snapBox.style.height = snapZone.h + "px";
+            snapBox.classList.add("visible");
+          } else {
+            snapBox.classList.remove("visible");
+          }
+        };
+        const onUp = () => {
+          window.removeEventListener("mousemove", onMove);
+          window.removeEventListener("mouseup", onUp);
+          winEl.classList.remove("dragging");
+          snapBox.classList.remove("visible");
+          if (moved && snapZone) {
+            w.tiled = true;
+            if (snapZone.kind === "left" || snapZone.kind === "right") {
+              state.tilingSplit = "horiz";
+              const wsWins = state.windows.filter(x => x.ws === state.activeWs && !x.minimized);
+              if (wsWins.length >= 2) {
+                const wantFirst = snapZone.kind === "left";
+                const curIdx = state.windows.indexOf(w);
+                const otherIdx = state.windows.indexOf(wsWins.find(x => x !== w));
+                if ((wantFirst && curIdx > otherIdx) || (!wantFirst && curIdx < otherIdx)) {
+                  const t = state.windows[curIdx];
+                  state.windows[curIdx] = state.windows[otherIdx];
+                  state.windows[otherIdx] = t;
+                }
+              }
+            } else if (snapZone.kind === "bottom") {
+              state.tilingSplit = "vert";
+              const wsWins = state.windows.filter(x => x.ws === state.activeWs && !x.minimized);
+              if (wsWins.length >= 2) {
+                const curIdx = state.windows.indexOf(w);
+                const otherIdx = state.windows.indexOf(wsWins.find(x => x !== w));
+                if (curIdx < otherIdx) {
+                  const t = state.windows[curIdx];
+                  state.windows[curIdx] = state.windows[otherIdx];
+                  state.windows[otherIdx] = t;
+                }
+              }
+            }
+            renderWindows();
+            showOsd("theme", "Snapped: " + snapZone.kind.toUpperCase());
+          }
+        };
+        window.addEventListener("mousemove", onMove);
+        window.addEventListener("mouseup", onUp);
       };
-      makeDraggable(winEl.querySelector(".hyprbar"), winEl, (nx, ny) => { w.x = nx; w.y = ny; });
       layer.appendChild(winEl);
     });
     minTray.style.display = minCount > 0 ? "flex" : "none";
@@ -3298,6 +3589,12 @@
           <span style="font-size:12px;font-weight:700;">${nf(state.isDark ? NF.moon : NF.sun, 14)} ${state.isDark ? tr("dark") : tr("light")}</span>
           <span style="font-size:11px;color:var(--accent)">Toggle</span>
         </div>
+        <div class="slider-row" style="margin-bottom:8px;">
+          <div style="font-size:11px;font-weight:700;margin-bottom:6px;">Color Themes</div>
+          <div style="display:flex;gap:5px;flex-wrap:wrap;">
+            ${COLOR_THEMES.map((t, i) => `<button class="pill-btn ${state.themeIdx===i?"active":""}" data-ctheme="${i}" style="font-size:10px;padding:4px 8px;">${t.name}</button>`).join("")}
+          </div>
+        </div>
         <div class="slider-row">
           <div style="font-size:11px;font-weight:700;">Pywal Accent (10%)</div>
           <div class="swatch-row">
@@ -3314,7 +3611,7 @@
         <div class="slider-row" style="text-align:center;">
           <div style="display:flex;gap:8px;justify-content:center;margin:4px 0 8px;">
             <div style="padding:8px 12px;border-radius:10px;border:1px solid var(--accent);font-size:10.5px;">eDP-1<br>1920x1080</div>
-            <div style="padding:8px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.22);font-size:10.5px;">HDMI-A-1<br>(${state.monitors.extPos})</div>
+            <div style="padding:8px 12px;border-radius:10px;border:1px solid var(--border-subtle);font-size:10.5px;">HDMI-A-1<br>(${state.monitors.extPos})</div>
           </div>
           <div style="display:flex;gap:5px;justify-content:center;">
             ${["top","bottom","left","right"].map(dir => `<button class="pill-btn ${state.monitors.extPos===dir?"active":""}" data-dir="${dir}">${dir}</button>`).join("")}
@@ -3411,6 +3708,7 @@
     body.innerHTML = html;
     $("ccSubBack").onclick = () => { state.ccSubmenu = "main"; renderPanel(); };
     if ($("subThemeToggle")) $("subThemeToggle").onclick = () => toggleThemeMode();
+    body.querySelectorAll("[data-ctheme]").forEach(b => b.onclick = () => selectColorTheme(Number(b.dataset.ctheme)));
     body.querySelectorAll("[data-accent]").forEach(b => b.onclick = () => { state.accent = b.dataset.accent; applyThemeCss(); renderPanel(); });
     if ($("subMirrorBtn")) $("subMirrorBtn").onclick = () => { state.monitors.mirror = !state.monitors.mirror; renderPanel(); };
     body.querySelectorAll("[data-dir]").forEach(b => b.onclick = () => { state.monitors.extPos = b.dataset.dir; renderPanel(); });
@@ -3445,7 +3743,7 @@
       html += `
         <div class="notif-glass card-mini" style="flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:20px 12px;text-align:center;">
           <span style="color:var(--muted)">${nf(NF.bell, 18)}</span>
-          <span style="font-size:11px;color:var(--muted)">${state.lang === "pt-BR" ? "Nenhuma notificação" : "No notifications"}</span>
+          <span style="font-size:11px;color:var(--muted)">${state.locale === "pt-BR" ? "Nenhuma notificação" : "No notifications"}</span>
         </div>
       `;
     }
@@ -3517,7 +3815,7 @@
 
   function renderSearchPanel(body) {
     body.innerHTML = `
-      <div style="display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:12px;border:1px solid var(--glass-rim);background:rgba(0,0,0,0.28);margin-bottom:8px;">
+      <div style="display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:12px;border:1px solid var(--glass-rim);background:var(--input-bg);margin-bottom:8px;">
         ${nf(NF.search, 14, "color:var(--accent)")}
         <input id="searchQ" type="text" placeholder="${tr("searchPlaceholder")}" style="flex:1;background:transparent;border:0;outline:none;font-size:12px;">
       </div>
