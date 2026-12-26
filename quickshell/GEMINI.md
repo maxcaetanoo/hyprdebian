@@ -201,6 +201,12 @@ O ecossistema é distribuído em três diretórios fundamentais e independentes:
 3. **Proibição de Tons Rosados ou Genéricos em Fechar/Excluir**:
    - É expressamente proibido utilizar `Theme.powerOff` (`#f38ba8`, tom rosado), `Theme.color1` ou cores arbitrárias do Pywal para representar estados ou botões de **fechar** e **excluir**. `Theme.powerOff` permanece isolado para alertas de sistema/energia.
 
+### Regra 12: Sincronismo Obrigatório com o Mini-Site de Tutorial (`docs/index.html`)
+1. **Paridade Contínua entre Sistema e Tutorial**:
+   - Sempre que qualquer funcionalidade, comportamento, atalho ou estética visual for adicionada, alterada ou removida no ecossistema (`@[quickshell]`, `@[hypr]` ou `@[bin]`), é obrigatório atualizar na mesma entrega o mini-site interativo de tutorial em `/home/suel/Projects/hyprdebian/docs/index.html`.
+2. **Fidelidade Visual e Funcional 1:1**:
+   - Tanto as simulações visuais e interativas (CSS/HTML/JS: cores, degradês, bordas, transparências, dimensões, animações e atalhos) quanto os textos explicativos em `en-US` e `pt-BR` do `docs/index.html` devem refletir exatamente o estado atual do sistema em produção, mantendo sistema e tutorial sempre idênticos.
+
 ---
 
 ## 💻 3. Especificações do Hardware e Otimização de Recursos
