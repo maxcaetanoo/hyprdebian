@@ -1918,25 +1918,25 @@
       ]
     },
     {
-      chip: { "en-US": "5. Notifications & Music", "pt-BR": "5. Notif. & Música" },
-      title: { "en-US": "Notification Center & Pinned Music", "pt-BR": "Central de Notificações & Música Fixada" },
+      chip: { "en-US": "5. Notifications", "pt-BR": "5. Notificações" },
+      title: { "en-US": "Notification Center & Popups", "pt-BR": "Central de Notificações & Popups" },
       what: {
-        "en-US": "See all alerts in one clean feed with your active music pinned on top. Important security prompts stay highlighted until you act on them.",
-        "pt-BR": "Veja todas as notificações em um só painel com sua música atual fixada no topo. Alertas urgentes ficam destacados até você responder."
+        "en-US": "Review all your alerts in one clean glass feed. Important login prompts stay highlighted until you respond, while the music card stays exclusive to the Lock Screen and Media Widget.",
+        "pt-BR": "Veja todos os seus alertas em um painel translúcido organizado. Avisos importantes ficam destacados até você responder, enquanto o card de música fica exclusivo da Tela de Bloqueio e do Widget de Mídia."
       },
       how: {
         "en-US": [
-          "Click the pinned Spotify card at the top of Notification Center to expand full playback controls, scrubber, and Next/Previous buttons.",
-          "Click any notification card to expand its full message and action buttons, or use the trash icon to clear it.",
-          "Popups in the top-right corner pause their timer automatically when you hover over them."
+          "Click any notification card to expand its full message and action buttons, or use the trash icon to remove it.",
+          "Important authentication prompts stay pinned in alert highlight until you interact with them.",
+          "Popups in the top-right corner pause their countdown automatically while you hover over them."
         ],
         "pt-BR": [
-          "Clique no card da música fixado no topo da Central para expandir todos os controles de reprodução e barra de progresso.",
-          "Clique em qualquer notificação para expandir o texto completo e botões de ação, ou clique na lixeira para descartar.",
+          "Clique em qualquer notificação para expandir o texto completo e os botões de ação, ou clique na lixeira para descartar.",
+          "Alertas importantes de autenticação permanecem destacados como urgentes até você interagir com eles.",
           "Popups no canto superior direito pausam a contagem automaticamente enquanto o cursor estiver sobre eles."
         ]
       },
-      keys: "Super+N (Open Notifications) • Super+Space (Play/Pause or Hold for Media)",
+      keys: "Super+N (Open Notifications) • Arrow Keys / Enter / Delete",
       enterScene: () => {
         exitLockClean();
         state.activeWs = "4";
@@ -1946,26 +1946,39 @@
       },
       actions: [
         { label: { "en-US": "Urgent Login Alert", "pt-BR": "Simular Alerta Urgente" }, cls: "danger", fn: () => spawnNotification("Twingate", "Authentication Required", "Click Authenticate to renew VPN.", true, "Authenticate") },
-        { label: { "en-US": "Test Popup Alert", "pt-BR": "Popup Comum (10s)" }, cls: "secondary", fn: () => spawnNotification("System", "Update Ready", "Everything is up to date.", false, "Open") },
-        { label: { "en-US": "Next Track", "pt-BR": "Próxima Música" }, cls: "secondary", fn: () => nextTrackSim() }
+        { label: { "en-US": "Test Popup Alert", "pt-BR": "Popup Comum (10s)" }, cls: "secondary", fn: () => spawnNotification("System", "Update Ready", "Everything is up to date.", false, "Open") }
       ],
       tour: [
-        {
-          target: "#nmMusicCard",
-          title: { "en-US": "Pinned Music Player", "pt-BR": "Player Fixado no Topo" },
-          text: { "en-US": "Your active track stays pinned above notifications. Click this card to expand play/pause, skip, and seek controls.", "pt-BR": "Sua música atual fica sempre visível acima das notificações. Clique neste card para abrir os controles completos." },
-          prepare: () => { state.activePanel = "notifications"; state.ccSubmenu = "main"; renderBarState(); renderPanel(); }
-        },
         {
           target: "[data-nid]",
           title: { "en-US": "Expandable Alerts", "pt-BR": "Alertas Expansíveis" },
           text: { "en-US": "Click any notification to read more details and run actions like Authenticate, or click the trash icon to remove it.", "pt-BR": "Clique em qualquer notificação para expandir detalhes e usar botões de ação, ou clique na lixeira para remover." },
-          prepare: () => { state.activePanel = "notifications"; renderBarState(); renderPanel(); }
+          prepare: () => {
+            if (state.notifications.length === 0) {
+              state.notifications.push({ id: "n_demo", app: "System", summary: "Update Ready", body: "Everything is up to date.", time: "now", glyph: NF.bell, critical: false, expanded: false, action: "Open" });
+            }
+            state.activePanel = "notifications";
+            renderBarState();
+            renderPanel();
+          }
         },
         {
           target: "#nmClear",
           title: { "en-US": "Clear All Notifications", "pt-BR": "Limpar Tudo" },
-          text: { "en-US": "Use Clear at the top right whenever you want to empty your notification feed at once.", "pt-BR": "Use o botão Limpar no canto superior direito para esvaziar todas as notificações de uma vez." },
+          text: { "en-US": "Use the clear button at the top right whenever you want to empty your notification feed at once.", "pt-BR": "Use o botão de limpar no canto superior direito para esvaziar todas as notificações de uma vez." },
+          prepare: () => {
+            if (state.notifications.length === 0) {
+              state.notifications.push({ id: "n_demo", app: "System", summary: "Update Ready", body: "Everything is up to date.", time: "now", glyph: NF.bell, critical: false, expanded: false, action: "Open" });
+            }
+            state.activePanel = "notifications";
+            renderBarState();
+            renderPanel();
+          }
+        },
+        {
+          target: "#dynamicPill",
+          title: { "en-US": "Popups & History Access", "pt-BR": "Popups e Acesso Rápido" },
+          text: { "en-US": "Open or close this panel anytime from the top bar bell icon, while live alerts briefly appear in the top-right corner and pause on hover.", "pt-BR": "Abra ou feche este painel pelo ícone do sino na barra superior; novos avisos surgem no canto superior direito e pausam ao passar o mouse." },
           prepare: () => { state.activePanel = "notifications"; renderBarState(); renderPanel(); }
         }
       ]
@@ -3237,25 +3250,20 @@
   }
 
   function renderNotificationsPanel(body) {
-    const trk = TRACKS[state.trackIdx];
-    const isMediaOpen = state.ccSubmenu === "nmMedia";
     let html = `
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
         <strong style="font-size:12.5px;">${nf(NF.bell, 13)} ${tr("notifications")} (${state.notifications.length})</strong>
         <button id="nmClear" class="pill-btn" style="color:var(--danger)">${nf(NF.trash, 11)} ${tr("clear")}</button>
       </div>
-      <div id="nmMusicCard" class="notif-glass card-mini" style="flex-direction:column;align-items:stretch;margin-bottom:8px;">
-        <div style="display:flex;align-items:center;gap:10px;">
-          <div class="squircle-36" style="color:${trk.color}">${nf(NF.spotify, 16)}</div>
-          <div style="flex:1;min-width:0;">
-            <div style="font-size:12px;font-weight:700;">${trk.title}</div>
-            <div style="font-size:10px;color:var(--muted);">${trk.artist}</div>
-          </div>
-          <span style="color:var(--accent)">${nf(NF.caretR, 11, isMediaOpen?"transform:rotate(90deg)":"")}</span>
-        </div>
-        <div id="nmMediaExpanded" style="display:${isMediaOpen?"block":"none"};margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.10);"></div>
-      </div>
     `;
+    if (state.notifications.length === 0) {
+      html += `
+        <div class="notif-glass card-mini" style="flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:20px 12px;text-align:center;">
+          <span style="color:var(--muted)">${nf(NF.bell, 18)}</span>
+          <span style="font-size:11px;color:var(--muted)">${state.lang === "pt-BR" ? "Nenhuma notificação" : "No notifications"}</span>
+        </div>
+      `;
+    }
     state.notifications.forEach(n => {
       html += `
         <div class="notif-glass card-mini ${n.expanded?"is-expanded":""}" data-nid="${n.id}" style="flex-direction:column;align-items:stretch;margin-bottom:8px;${n.critical?"border-color:var(--power-off);":""}">
@@ -3280,12 +3288,6 @@
     });
     body.innerHTML = html;
     $("nmClear").onclick = () => { state.notifications = []; renderPanel(); };
-    $("nmMusicCard").onclick = e => {
-      if (e.target.closest("#nmMediaExpanded")) return;
-      state.ccSubmenu = isMediaOpen ? "main" : "nmMedia";
-      renderPanel();
-    };
-    if (isMediaOpen) renderMediaPanel($("nmMediaExpanded"), true);
     body.querySelectorAll("[data-nid]").forEach(el => el.onclick = e => {
       if (e.target.closest("[data-ndel]")) {
         const delId = e.target.closest("[data-ndel]").dataset.ndel;
