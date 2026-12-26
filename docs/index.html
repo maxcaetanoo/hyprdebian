@@ -1370,7 +1370,14 @@
   .sim-cta.good { background: var(--bio-green); color: #052610; }
   .sim-cta.danger { background: var(--danger); color: var(--danger-ink); }
   .tut-footer { padding: 10px 14px; border-top: 1px solid rgba(255,255,255,0.08); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  .toggle-tut-fab { position: absolute; top: 10px; left: 12px; z-index: 80; border-radius: 10px; padding: 5px 10px; font-size: 11px; font-weight: 700; cursor: pointer; border: 1px solid rgba(255,255,255,0.20); background: rgba(18, 19, 28, 0.78); color: #f3f5fc; }
+  .top-left-fabs { position: absolute; top: 10px; left: 12px; z-index: 80; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .toggle-tut-fab { border-radius: 10px; padding: 5px 10px; font-size: 11px; font-weight: 700; cursor: pointer; border: 1px solid rgba(255,255,255,0.20); background: rgba(18, 19, 28, 0.78); color: #f3f5fc; display: inline-flex; align-items: center; gap: 6px; transition: border-color 0.16s ease, color 0.16s ease, background 0.16s ease, opacity 0.16s ease; }
+  .toggle-tut-fab:hover { border-color: var(--accent); }
+  .kb-cap-fab { opacity: 0.72; }
+  .kb-cap-fab.active { opacity: 1; border-color: rgba(137, 180, 250, 0.55); background: rgba(18, 19, 28, 0.88); }
+  .kb-cap-dot { width: 7px; height: 7px; border-radius: 50%; background: #7f849c; transition: background 0.16s ease, box-shadow 0.16s ease; }
+  .kb-cap-fab.active .kb-cap-dot { background: var(--bio-green); box-shadow: 0 0 8px rgba(48, 209, 88, 0.7); }
+  .kb-cap-combo { padding: 1px 6px; border-radius: 6px; background: rgba(137, 180, 250, 0.22); color: #89b4fa; font-size: 10px; font-weight: 800; }
 
   /* Interactive Step-by-Step Arrow Tour Overlay */
   .tour-overlay-layer { position: absolute; inset: 0; z-index: 92; pointer-events: none; display: none; }
@@ -1433,7 +1440,10 @@
 
 <div id="app" class="app-layout">
   <main id="desktop" class="desktop-stage">
-    <button class="toggle-tut-fab unlocked-only" id="toggleTutBtn">Guide</button>
+    <div class="top-left-fabs unlocked-only">
+      <button class="toggle-tut-fab" id="toggleTutBtn">Guide</button>
+      <button class="toggle-tut-fab kb-cap-fab" id="kbCaptureBtn"></button>
+    </div>
 
     <!-- Real System Wallpaper & AI Depth Mask Canvas -->
     <div id="wallpaperBg" class="wallpaper-layer">
@@ -1664,6 +1674,7 @@
     play:      C(0xf040a), // 󰐊
     pause:     C(0xf03e4), // 󰏤
     search:    C(0xf0349), // 󰍉
+    kbd:       C(0xf030c), // 󰌌
     nvim:      C(0xe7c5),  // 
     clip:      C(0xf014c), // 󰅌
     cal:       C(0xf00ed), // 󰃭
@@ -1812,7 +1823,11 @@
       openSpotify: "Open Spotify",
       lyricsOn: "Lyrics",
       overlayOn: "Overlay (Super+D)",
-      pinnedPeek: "Pinned Peek (Alt+Space)"
+      pinnedPeek: "Pinned Peek (Alt+Space)",
+      kbCapOn: "Keys: ON",
+      kbCapOff: "Keys: OFF",
+      kbCapLocked: "Keys: LOCKED",
+      kbCapTip: "Auto-captures binds while cursor is on page • Move cursor out of page/browser to stop • Click for Fullscreen Key Lock"
     },
     "pt-BR": {
       guideBtn: "Guia",
@@ -1910,7 +1925,11 @@
       openSpotify: "Abrir Spotify",
       lyricsOn: "Letras",
       overlayOn: "Overlay (Super+D)",
-      pinnedPeek: "Fixados (Alt+Space)"
+      pinnedPeek: "Fixados (Alt+Space)",
+      kbCapOn: "Teclado: ON",
+      kbCapOff: "Teclado: OFF",
+      kbCapLocked: "Teclado: TRAVADO",
+      kbCapTip: "Captura atalhos automaticamente com o cursor na página • Tire o cursor da página/navegador para parar • Clique para travar em Fullscreen"
     }
   };
 
@@ -2129,6 +2148,9 @@
       { id: "e2", day: 24, title: "Backup personal files", time: "09:00", color: "#a6e3a1", done: false }
     ],
     monitors: { mirror: false, primary: "eDP-1", extPos: "right" },
+    kbPointerInside: false,
+    kbKeyLockActive: false,
+    kbLastCombo: "",
     searchQuery: "",
     searchSelectedIdx: 0,
     searchOpenerFile: null,
@@ -3618,6 +3640,7 @@
     $("homeDateBtn").textContent = tr("dateShort");
     $("toggleTutBtn").textContent = tr("guideBtn");
     $("depthClockDate").textContent = tr("dateFull");
+    renderKbCaptureBadge();
   }
 
   function syncWidgetsText() {
@@ -6354,8 +6377,298 @@
     }
   });
 
+  function renderKbCaptureBadge() {
+    const btn = $("kbCaptureBtn");
+    if (!btn) return;
+    const active = isKbCaptureActive();
+    btn.classList.toggle("active", active);
+    btn.title = tr("kbCapTip");
+    const statusTxt = state.kbKeyLockActive
+      ? tr("kbCapLocked")
+      : (active ? tr("kbCapOn") : tr("kbCapOff"));
+    const comboHtml = state.kbLastCombo
+      ? `<span class="kb-cap-combo">${state.kbLastCombo}</span>`
+      : "";
+    btn.innerHTML = `<span class="kb-cap-dot"></span>${nf(NF.kbd, 13)}<span>${statusTxt}</span>${comboHtml}`;
+  }
+
+  function isKbCaptureActive() {
+    return state.kbPointerInside && !document.hidden;
+  }
+
+  let kbComboTimer = 0;
+  function flashKbCombo(comboStr) {
+    state.kbLastCombo = comboStr;
+    renderKbCaptureBadge();
+    clearTimeout(kbComboTimer);
+    kbComboTimer = setTimeout(() => {
+      state.kbLastCombo = "";
+      renderKbCaptureBadge();
+    }, 1500);
+  }
+
+  async function toggleFullscreenKeyLock() {
+    const appEl = $("app");
+    try {
+      if (document.fullscreenElement) {
+        if (navigator.keyboard && navigator.keyboard.unlock) navigator.keyboard.unlock();
+        await document.exitFullscreen();
+        state.kbKeyLockActive = false;
+      } else if (appEl && appEl.requestFullscreen) {
+        await appEl.requestFullscreen();
+        if (navigator.keyboard && navigator.keyboard.lock) {
+          await navigator.keyboard.lock([
+            "AltLeft", "AltRight", "MetaLeft", "MetaRight", "ControlLeft", "ControlRight",
+            "Tab", "Space", "Escape", "KeyA", "KeyB", "KeyC", "KeyD", "KeyG", "KeyL",
+            "KeyM", "KeyN", "KeyQ", "KeyS", "KeyT", "KeyV", "KeyW",
+            "Digit1", "Digit2", "Digit3", "Digit4"
+          ]);
+          state.kbKeyLockActive = true;
+        }
+      }
+    } catch (_) {
+      state.kbKeyLockActive = Boolean(document.fullscreenElement);
+    }
+    renderKbCaptureBadge();
+  }
+
+  $("kbCaptureBtn").onclick = () => toggleFullscreenKeyLock();
+
+  document.addEventListener("fullscreenchange", () => {
+    if (!document.fullscreenElement) {
+      if (navigator.keyboard && navigator.keyboard.unlock) {
+        try { navigator.keyboard.unlock(); } catch (_) {}
+      }
+      state.kbKeyLockActive = false;
+    }
+    renderKbCaptureBadge();
+  });
+
+  function setPointerInsideTutorial(inside) {
+    if (state.kbPointerInside === inside) return;
+    state.kbPointerInside = inside;
+    if (!inside && state.kbKeyLockActive && navigator.keyboard && navigator.keyboard.unlock) {
+      try { navigator.keyboard.unlock(); } catch (_) {}
+      state.kbKeyLockActive = false;
+    }
+    renderKbCaptureBadge();
+  }
+
+  document.addEventListener("mouseenter", () => setPointerInsideTutorial(true));
+  document.addEventListener("mousemove", () => {
+    if (!state.kbPointerInside) setPointerInsideTutorial(true);
+  }, { passive: true });
+  document.addEventListener("mouseleave", () => setPointerInsideTutorial(false));
+  document.documentElement.addEventListener("mouseleave", e => {
+    if (!e.relatedTarget) setPointerInsideTutorial(false);
+  });
+  window.addEventListener("blur", () => setPointerInsideTutorial(false));
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) setPointerInsideTutorial(false);
+  });
+  document.addEventListener("pointerdown", e => {
+    if (!e.target.closest("input, textarea, select") && document.activeElement && document.activeElement.tagName && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) {
+      document.activeElement.blur();
+    }
+  });
+
   let lastCtrlUp = 0;
+  function handleCapturedBind(e) {
+    if (!isKbCaptureActive()) return false;
+    const modPressed = (e.metaKey && !e.ctrlKey) || (e.altKey && !e.ctrlKey);
+    const code = e.code || "";
+    const keyLower = (e.key || "").length === 1 ? e.key.toLowerCase() : "";
+
+    // Alt + Space: Peek Pinned Widgets (direct match)
+    if (e.altKey && !e.ctrlKey && !e.metaKey && code === "Space") {
+      e.preventDefault();
+      state.widgetOverlay = false;
+      state.pinnedRevealed = !state.pinnedRevealed;
+      renderWidgetsLayer();
+      flashKbCombo("Alt+Space");
+      return true;
+    }
+
+    // Alt + Tab / Alt + Shift + Tab (works inside Fullscreen Key Lock)
+    if (e.altKey && !e.ctrlKey && !e.metaKey && code === "Tab") {
+      e.preventDefault();
+      const wsWins = state.windows.filter(w => w.ws === state.activeWs && !w.minimized);
+      if (wsWins.length > 1) {
+        const last = wsWins.pop();
+        const idx = state.windows.indexOf(last);
+        state.windows.splice(idx, 1);
+        state.windows.unshift(last);
+        renderWindows();
+      }
+      flashKbCombo("Alt+Tab");
+      return true;
+    }
+
+    // Alt + F4 / Super + BackSpace -> Power prompt
+    if ((e.altKey && code === "F4") || (modPressed && code === "Backspace")) {
+      e.preventDefault();
+      if (state.isLocked) {
+        state.lockViewMode = state.lockViewMode === "power" ? "password" : "power";
+        renderLockDots();
+      } else {
+        setLocked(true);
+        state.lockViewMode = "power";
+        renderLockDots();
+      }
+      flashKbCombo(e.metaKey ? "Super+BackSpace" : "Alt+F4");
+      return true;
+    }
+
+    // Hardware & simulation single-keys (Volume, Brightness, Media, Print) when not typing
+    const isTypingInput = Boolean(e.target && e.target.closest("input, textarea"));
+    if (!isTypingInput && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      if (code === "AudioVolumeUp" || e.key === "+" || e.key === "=") {
+        e.preventDefault();
+        state.muted = false;
+        state.volume = Math.min(100, state.volume + 5);
+        showOsd("volume");
+        flashKbCombo("Vol +");
+        return true;
+      }
+      if (code === "AudioVolumeDown" || e.key === "-") {
+        e.preventDefault();
+        state.muted = false;
+        state.volume = Math.max(0, state.volume - 5);
+        showOsd("volume");
+        flashKbCombo("Vol -");
+        return true;
+      }
+      if (code === "AudioVolumeMute") {
+        e.preventDefault();
+        state.muted = !state.muted;
+        showOsd("volume");
+        flashKbCombo("Mute");
+        return true;
+      }
+      if (code === "BrightnessUp" || e.key === "]") {
+        e.preventDefault();
+        state.brightness = Math.min(100, state.brightness + 5);
+        showOsd("brightness");
+        flashKbCombo("Bright +");
+        return true;
+      }
+      if (code === "BrightnessDown" || e.key === "[") {
+        e.preventDefault();
+        state.brightness = Math.max(5, state.brightness - 5);
+        showOsd("brightness");
+        flashKbCombo("Bright -");
+        return true;
+      }
+      if (code === "MediaTrackNext") {
+        e.preventDefault();
+        nextTrackSim();
+        flashKbCombo("Next Track");
+        return true;
+      }
+      if (code === "MediaTrackPrevious") {
+        e.preventDefault();
+        prevTrackSim();
+        flashKbCombo("Prev Track");
+        return true;
+      }
+      if (code === "MediaPlayPause" || code === "MediaPlay" || code === "MediaPause") {
+        e.preventDefault();
+        state.playing = !state.playing;
+        showOsd("media");
+        renderWidgetsLayer();
+        flashKbCombo("Play/Pause");
+        return true;
+      }
+      if (code === "PrintScreen") {
+        e.preventDefault();
+        spawnNotification("Capture", "Screenshot Saved", "~/Pictures/Screenshots/shot.png", false, "Open");
+        flashKbCombo("Print");
+        return true;
+      }
+    }
+
+    if (!modPressed) return false;
+    const prefix = e.metaKey ? "Super" : "Alt";
+
+    if (code === "Tab") {
+      e.preventDefault();
+      if (!state.isLocked) openPanel("overview");
+      flashKbCombo(prefix + "+Tab");
+      return true;
+    }
+    if (code === "Space") {
+      e.preventDefault();
+      if (!state.isLocked) openPanel("media");
+      flashKbCombo(prefix + "+Space");
+      return true;
+    }
+    if (keyLower === "l" || code === "KeyL") {
+      e.preventDefault();
+      setLocked(!state.isLocked);
+      flashKbCombo(prefix + "+L");
+      return true;
+    }
+    if (state.isLocked) return false;
+
+    const panelKeyMap = { a: "search", c: "control", n: "notifications", v: "clipboard", w: "wallpaper", t: "timer" };
+    if (panelKeyMap[keyLower]) {
+      e.preventDefault();
+      if (document.activeElement && document.activeElement.tagName === "INPUT") document.activeElement.blur();
+      openPanel(panelKeyMap[keyLower]);
+      flashKbCombo(prefix + "+" + keyLower.toUpperCase());
+      return true;
+    }
+    if (keyLower === "d") {
+      e.preventDefault();
+      state.widgetOverlay = !state.widgetOverlay;
+      state.pinnedRevealed = false;
+      applyThemeCss();
+      renderWidgetsLayer();
+      flashKbCombo(prefix + "+D");
+      return true;
+    }
+    if (keyLower === "g") {
+      e.preventDefault();
+      toggleGameMode();
+      flashKbCombo(prefix + "+G");
+      return true;
+    }
+    if (keyLower === "b") {
+      e.preventDefault();
+      state.isAutoHide = !state.isAutoHide;
+      renderBarState();
+      if (state.activePanel === "control") renderPanel();
+      flashKbCombo(prefix + "+B");
+      return true;
+    }
+    if (keyLower === "s" || keyLower === "m") {
+      e.preventDefault();
+      switchWorkspace(state.activeWs === "M" ? "1" : "M");
+      flashKbCombo(prefix + "+S");
+      return true;
+    }
+    if (keyLower === "q") {
+      e.preventDefault();
+      const topWin = state.windows.find(w => w.ws === state.activeWs && !w.minimized);
+      if (topWin) {
+        topWin.minimized = true;
+        renderWindows();
+        showOsd("theme", "Closed: " + topWin.title.split("—")[0].trim());
+      }
+      flashKbCombo(prefix + "+Q");
+      return true;
+    }
+    if (keyLower >= "1" && keyLower <= "4") {
+      e.preventDefault();
+      switchWorkspace(keyLower);
+      flashKbCombo(prefix + "+" + keyLower);
+      return true;
+    }
+    return false;
+  }
+
   window.addEventListener("keydown", e => {
+    if (handleCapturedBind(e)) return;
     if (state.isLocked && state.lockViewMode === "power" && e.key === "Escape") {
       state.lockViewMode = "password";
       renderLockDots();
@@ -6409,9 +6722,10 @@
     }
   });
   window.addEventListener("keyup", e => {
+    if (!isKbCaptureActive()) return;
     if (e.key === "Control") {
       const now = Date.now();
-      if (now - lastCtrlUp < 450) { toggleQuickHub(); lastCtrlUp = 0; }
+      if (now - lastCtrlUp < 450) { toggleQuickHub(); flashKbCombo("Ctrl x2"); lastCtrlUp = 0; }
       else lastCtrlUp = now;
     }
   });
