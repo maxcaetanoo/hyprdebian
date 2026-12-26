@@ -136,7 +136,7 @@ Item {
                     ctx.clearRect(0, 0, cw, ch);
 
                     let peak = (shadowHost.cTrans
-                        ? (shadowHost.cDark ? 0.13 : 0.09)
+                        ? (shadowHost.cDark ? 0.055 : 0.045)
                         : (shadowHost.cDark ? 0.52 : 0.42)) * shadowHost.cInt;
                     if (peak <= 0.005) {
                         shadowHost.hasPaintedOnce = true;

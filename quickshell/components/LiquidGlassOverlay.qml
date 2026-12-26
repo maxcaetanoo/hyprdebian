@@ -10,6 +10,7 @@ Item {
     property bool active: Theme.isBarTranslucent
     property real radius: 18
     property bool showRim: true
+    property bool showGradient: false
 
     anchors.fill: parent
     enabled: false
@@ -32,18 +33,101 @@ Item {
             readonly property real insetH: Math.max(0, height - Theme.barGlassRimWidth)
             readonly property real rimRadius: Math.max(0, Math.min(root.radius - rimHalf, insetW * 0.5, insetH * 0.5))
             readonly property real arcRadius: Math.max(1, Math.min(root.radius - rimHalf, insetW * 0.495, insetH * 0.495))
+            readonly property real safeH: Math.max(1.0, height)
+            readonly property real stopTopSheen: Math.min(0.11, 3.0 / safeH)
+            readonly property real stopUpper: Math.min(0.28, Math.max(stopTopSheen + 0.04, 12.0 / safeH))
+            readonly property real topEdgeAlpha: Theme.isDark ? 0.24 : 0.38
+            readonly property real sheenFadeAlpha: Theme.isDark ? 0.19 : 0.24
+            readonly property real upperBodyAlpha: Theme.isDark ? 0.14 : 0.15
+            readonly property real midBodyAlpha: Theme.isDark ? 0.10 : 0.08
+            readonly property real bottomEdgeAlpha: Theme.isDark ? 0.07 : 0.06
+            readonly property color pureWhite: Qt.rgba(1.0, 1.0, 1.0, 1.0)
 
-            // 1. Véu fosco uniforme (0 linhas/banding e iguala a luminância especular da hyprbar)
+            function mixWithAlpha(baseCol, tintCol, weight, alphaVal) {
+                let w = Math.max(0.0, Math.min(1.0, weight));
+                return Qt.rgba(
+                    baseCol.r + (tintCol.r - baseCol.r) * w,
+                    baseCol.g + (tintCol.g - baseCol.g) * w,
+                    baseCol.b + (tintCol.b - baseCol.b) * w,
+                    alphaVal
+                );
+            }
+
+            // 1. Véu fosco uniforme (somente quando o degradê não está ativo, evitando somar opacidade extra)
             Shape {
                 anchors.fill: parent
                 preferredRendererType: Shape.CurveRenderer
                 antialiasing: true
                 enabled: false
+                visible: !root.showGradient
 
                 ShapePath {
                     strokeColor: "transparent"
                     strokeWidth: 0
                     fillColor: Theme.barGlassFrost
+
+                    PathRectangle {
+                        width: glassHost.width
+                        height: glassHost.height
+                        radius: glassHost.safeRadius
+                    }
+                }
+            }
+
+            // 1b. Degradê vertical translúcido estilo hyprbar: faixa esbranquiçada especular no topo suavizando para maior transparência na base
+            Shape {
+                anchors.fill: parent
+                preferredRendererType: Shape.CurveRenderer
+                antialiasing: true
+                enabled: false
+                visible: root.showGradient && glassHost.width > 4 && glassHost.height > 4
+
+                ShapePath {
+                    strokeColor: "transparent"
+                    strokeWidth: 0
+
+                    fillGradient: LinearGradient {
+                        x1: 0
+                        y1: 0
+                        x2: 0
+                        y2: glassHost.height
+
+                        GradientStop {
+                            position: 0.00
+                            color: glassHost.mixWithAlpha(
+                                Theme.bg,
+                                glassHost.pureWhite,
+                                Theme.isDark ? 0.55 : 1.0,
+                                glassHost.topEdgeAlpha
+                            )
+                        }
+                        GradientStop {
+                            position: glassHost.stopTopSheen
+                            color: glassHost.mixWithAlpha(
+                                Theme.bg,
+                                glassHost.pureWhite,
+                                Theme.isDark ? 0.28 : 0.65,
+                                glassHost.sheenFadeAlpha
+                            )
+                        }
+                        GradientStop {
+                            position: glassHost.stopUpper
+                            color: glassHost.mixWithAlpha(
+                                Theme.bg,
+                                glassHost.pureWhite,
+                                Theme.isDark ? 0.06 : 0.20,
+                                glassHost.upperBodyAlpha
+                            )
+                        }
+                        GradientStop {
+                            position: 0.60
+                            color: Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, glassHost.midBodyAlpha)
+                        }
+                        GradientStop {
+                            position: 1.00
+                            color: Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, glassHost.bottomEdgeAlpha)
+                        }
+                    }
 
                     PathRectangle {
                         width: glassHost.width
