@@ -56,6 +56,7 @@
     --logout: #89b4fa;
     --bio-green: #30d158;
     --glass-bg: rgba(30, 30, 46, 0.34);
+    --hyprbar-frame-bg: linear-gradient(180deg, rgba(205, 214, 244, 0.20) 0%, rgba(205, 214, 244, 0.08) 3px, rgba(205, 214, 244, 0.02) 14px, rgba(0, 0, 0, 0) 29px, rgba(0, 0, 0, 0) calc(100% - 14px), rgba(137, 180, 250, 0.06) 100%), rgba(30, 30, 46, 0.34);
     --glass-gradient: linear-gradient(180deg, rgba(154, 154, 161, 0.24) 0%, rgba(93, 93, 105, 0.19) 3px, rgba(44, 44, 59, 0.14) 12px, rgba(30, 30, 46, 0.10) 60%, rgba(30, 30, 46, 0.07) 100%);
     --glass-notif: rgba(30, 30, 46, 0.64);
     --glass-card: rgba(243, 245, 252, 0.05);
@@ -663,14 +664,24 @@
   .hypr-window {
     position: absolute;
     pointer-events: auto;
-    border-radius: 10px;
-    border: 1px solid var(--border-subtle);
+    padding: 0 5px 5px 5px;
+    border-radius: 14px;
+    border: 1px solid var(--glass-rim);
+    background: var(--hyprbar-frame-bg);
+    backdrop-filter: blur(20px) saturate(1.25);
+    -webkit-backdrop-filter: blur(20px) saturate(1.25);
     overflow: hidden;
     display: flex;
     flex-direction: column;
     box-shadow: var(--shadow-elev);
     transition: transform 0.26s var(--jelly), opacity 0.22s ease;
     z-index: 5;
+  }
+  .solid-mode .hypr-window {
+    background: var(--bg);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    border-color: var(--border-subtle);
   }
   .hypr-window.tiled {
     transition: left 0.24s var(--smooth), top 0.24s var(--smooth), width 0.24s var(--smooth), height 0.24s var(--smooth), transform 0.26s var(--jelly), opacity 0.22s ease;
@@ -679,7 +690,7 @@
   .hypr-window.hidden-ws { opacity: 0; pointer-events: none; transform: scale(0.84); }
   .hyprbar {
     height: 29px;
-    padding: 0 10px;
+    padding: 0 6px;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -687,15 +698,8 @@
     font-weight: 700;
     color: var(--fg);
     cursor: grab;
-    background: var(--glass-bg);
-    backdrop-filter: blur(20px);
-    border-bottom: 1px solid var(--glass-rim);
-  }
-  .solid-mode .hyprbar {
-    background: var(--bg);
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-    border-bottom-color: var(--border-subtle);
+    background: transparent;
+    border-bottom: 0;
   }
   .hyprbar:active { cursor: grabbing; }
   .hyprbar-dots { display: flex; align-items: center; gap: 8px; }
@@ -712,7 +716,9 @@
   .hb-max { background: #27c93f; color: #004d00; }
   .hypr-win-content {
     flex: 1;
+    min-height: 0;
     background: var(--win-bg);
+    border-radius: 10px;
     padding: 12px 14px;
     font-size: 11px;
     line-height: 1.5;
@@ -3147,7 +3153,12 @@
       ? `linear-gradient(180deg, ${mixWhiteAlpha(0.55, 0.24)} 0%, ${mixWhiteAlpha(0.28, 0.19)} 3px, ${mixWhiteAlpha(0.06, 0.14)} 12px, rgba(${bgRgb.join(", ")}, 0.10) 60%, rgba(${bgRgb.join(", ")}, 0.07) 100%)`
       : `linear-gradient(180deg, rgba(255, 255, 255, 0.38) 0%, ${mixWhiteAlpha(0.65, 0.24)} 3px, ${mixWhiteAlpha(0.20, 0.15)} 12px, rgba(${bgRgb.join(", ")}, 0.08) 60%, rgba(${bgRgb.join(", ")}, 0.06) 100%)`;
 
+    const hyprbarFrameBg = state.isDark
+      ? `linear-gradient(180deg, rgba(${fgRgb.join(", ")}, 0.20) 0%, rgba(${fgRgb.join(", ")}, 0.08) 3px, rgba(${fgRgb.join(", ")}, 0.02) 14px, rgba(0, 0, 0, 0) 29px, rgba(0, 0, 0, 0) calc(100% - 14px), rgba(${acRgb.join(", ")}, 0.06) 100%), rgba(${bgRgb.join(", ")}, 0.34)`
+      : `linear-gradient(180deg, rgba(255, 255, 255, 0.52) 0%, rgba(255, 255, 255, 0.24) 3px, rgba(255, 255, 255, 0.06) 14px, rgba(0, 0, 0, 0) 29px, rgba(0, 0, 0, 0) calc(100% - 14px), rgba(255, 255, 255, 0.14) 100%), rgba(${bgRgb.join(", ")}, 0.26)`;
+
     desktop.style.setProperty("--glass-bg", state.isDark ? `rgba(${bgRgb.join(", ")}, 0.34)` : `rgba(${bgRgb.join(", ")}, 0.26)`);
+    desktop.style.setProperty("--hyprbar-frame-bg", hyprbarFrameBg);
     desktop.style.setProperty("--glass-gradient", glassGrad);
     desktop.style.setProperty("--glass-notif", state.isDark ? `rgba(${bgRgb.join(", ")}, 0.68)` : "rgba(252, 253, 255, 0.86)");
     desktop.style.setProperty("--glass-card", state.isDark ? `rgba(${fgRgb.join(", ")}, 0.06)` : "rgba(17, 17, 27, 0.055)");
