@@ -56,11 +56,13 @@
     --logout: #89b4fa;
     --bio-green: #30d158;
     --glass-bg: rgba(30, 30, 46, 0.34);
+    --glass-gradient: linear-gradient(180deg, rgba(154, 154, 161, 0.24) 0%, rgba(93, 93, 105, 0.19) 3px, rgba(44, 44, 59, 0.14) 12px, rgba(30, 30, 46, 0.10) 60%, rgba(30, 30, 46, 0.07) 100%);
     --glass-notif: rgba(30, 30, 46, 0.64);
     --glass-card: rgba(243, 245, 252, 0.05);
     --glass-rim: rgba(243, 245, 252, 0.18);
     --glass-sheen: rgba(243, 245, 252, 0.22);
     --shadow-elev: 0 18px 42px rgba(0, 0, 0, 0.46), 0 4px 12px rgba(0, 0, 0, 0.28);
+    --shadow-glass: 0 12px 28px rgba(0, 0, 0, 0.24), 0 3px 8px rgba(0, 0, 0, 0.14);
     --jelly: cubic-bezier(0.175, 0.885, 0.32, 1.25);
     --smooth: cubic-bezier(0.22, 1, 0.36, 1);
     --font: "JetBrainsMono Nerd Font", "JetBrains Mono", ui-monospace, monospace;
@@ -165,11 +167,31 @@
     border: 1px solid var(--glass-rim);
     box-shadow: inset 0 1px 0 var(--glass-sheen), var(--shadow-elev);
   }
+  .glass-gradient {
+    background: var(--glass-gradient);
+    backdrop-filter: blur(22px) saturate(1.25);
+    -webkit-backdrop-filter: blur(22px) saturate(1.25);
+    border: 0;
+    box-shadow: var(--shadow-glass);
+  }
+  .desktop-widget.glass-gradient {
+    border: 1.5px solid transparent;
+  }
   .solid-mode .liquid-glass {
     background: var(--bg);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
     border: 1px solid var(--border-subtle);
+  }
+  .solid-mode .glass-gradient {
+    background: var(--bg);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    border: 0;
+    box-shadow: var(--shadow-elev);
+  }
+  .solid-mode .desktop-widget.glass-gradient {
+    border: 1.5px solid transparent;
   }
   .notif-glass {
     background: var(--glass-notif);
@@ -957,14 +979,14 @@
   .notif-popup-card {
     pointer-events: auto; border-radius: 18px; padding: 12px 14px;
     position: relative; overflow: hidden; cursor: pointer;
-    background: var(--glass-bg);
+    background: var(--glass-gradient);
     backdrop-filter: blur(22px) saturate(1.25);
     -webkit-backdrop-filter: blur(22px) saturate(1.25);
     border: 0;
-    box-shadow: var(--shadow-elev);
+    box-shadow: var(--shadow-glass);
     animation: popupEnter 0.26s var(--jelly);
   }
-  .solid-mode .notif-popup-card { background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .solid-mode .notif-popup-card { background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: var(--shadow-elev); }
   .notif-popup-card.critical { border: 1.5px solid var(--power-off); }
   @keyframes popupEnter { from { opacity: 0; transform: translateX(52px); } to { opacity: 1; transform: translateX(0); } }
   .notif-drain { position: absolute; bottom: 0; left: 0; height: 3px; background: var(--accent); transition: width 0.1s linear; }
@@ -1618,7 +1640,7 @@
 
     <!-- DynamicBar Top Island (1:1 HomeScreen.qml) -->
     <div id="dynamicBarWrap" class="dynamic-bar-wrap unlocked-only">
-      <div id="dynamicPill" class="dynamic-pill liquid-glass">
+      <div id="dynamicPill" class="dynamic-pill glass-gradient">
         <div class="home-container">
           <div class="bar-compact-row">
             <div id="barClockZone" class="bar-clock-zone" title="Scroll: Clock / Task Timer">
@@ -1655,8 +1677,8 @@
     <!-- Desktop Widgets Layer (AlignmentGuides + SystemMonitor + Media + StickyNotes + Detached) -->
     <div id="widgetsLayer" class="desktop-widgets-layer unlocked-only">
       <svg id="widgetsGuideSvg" class="widgets-guide-svg"></svg>
-      <div id="widgetSysmon" class="desktop-widget liquid-glass" data-wid="sysmon"></div>
-      <div id="widgetMedia" class="desktop-widget liquid-glass" data-wid="media"></div>
+      <div id="widgetSysmon" class="desktop-widget glass-gradient" data-wid="sysmon"></div>
+      <div id="widgetMedia" class="desktop-widget glass-gradient" data-wid="media"></div>
       <div id="widgetNotes" class="desktop-widget sn-card" data-wid="notes"></div>
       <div id="widgetsDetachedLayer"></div>
       <div id="snTearGhost" class="sn-tear-ghost" style="display:none;"></div>
@@ -1673,7 +1695,7 @@
     </div>
 
     <!-- Bottom OSD Capsule (1:1 OsdWindow.qml: borderless 256x56 / 296x56) -->
-    <div id="osdCapsule" class="osd-capsule liquid-glass">
+    <div id="osdCapsule" class="osd-capsule glass-gradient">
       <div id="osdCircle" class="osd-circle"></div>
       <div id="osdLevelRow" class="osd-level-row">
         <div id="osdBarTrack" class="osd-bar-track"><div id="osdBarFill" class="osd-bar-fill" style="width:70%"></div></div>
@@ -3109,7 +3131,18 @@
     desktop.style.setProperty("--border-subtle", state.isDark ? "rgba(255, 255, 255, 0.14)" : "rgba(17, 17, 27, 0.14)");
     desktop.style.setProperty("--spark-bg", state.isDark ? "rgba(0, 0, 0, 0.20)" : "rgba(17, 17, 27, 0.06)");
     desktop.style.setProperty("--input-bg", state.isDark ? "rgba(0, 0, 0, 0.28)" : "rgba(17, 17, 27, 0.06)");
-    desktop.style.setProperty("--glass-bg", state.isDark ? `rgba(${bgRgb.join(", ")}, 0.38)` : "rgba(255, 255, 255, 0.68)");
+    const mixWhiteAlpha = (w, a) => {
+      const r = Math.round(bgRgb[0] + (255 - bgRgb[0]) * w);
+      const g = Math.round(bgRgb[1] + (255 - bgRgb[1]) * w);
+      const b = Math.round(bgRgb[2] + (255 - bgRgb[2]) * w);
+      return `rgba(${r}, ${g}, ${b}, ${a})`;
+    };
+    const glassGrad = state.isDark
+      ? `linear-gradient(180deg, ${mixWhiteAlpha(0.55, 0.24)} 0%, ${mixWhiteAlpha(0.28, 0.19)} 3px, ${mixWhiteAlpha(0.06, 0.14)} 12px, rgba(${bgRgb.join(", ")}, 0.10) 60%, rgba(${bgRgb.join(", ")}, 0.07) 100%)`
+      : `linear-gradient(180deg, rgba(255, 255, 255, 0.38) 0%, ${mixWhiteAlpha(0.65, 0.24)} 3px, ${mixWhiteAlpha(0.20, 0.15)} 12px, rgba(${bgRgb.join(", ")}, 0.08) 60%, rgba(${bgRgb.join(", ")}, 0.06) 100%)`;
+
+    desktop.style.setProperty("--glass-bg", state.isDark ? `rgba(${bgRgb.join(", ")}, 0.34)` : `rgba(${bgRgb.join(", ")}, 0.26)`);
+    desktop.style.setProperty("--glass-gradient", glassGrad);
     desktop.style.setProperty("--glass-notif", state.isDark ? `rgba(${bgRgb.join(", ")}, 0.68)` : "rgba(252, 253, 255, 0.86)");
     desktop.style.setProperty("--glass-card", state.isDark ? `rgba(${fgRgb.join(", ")}, 0.06)` : "rgba(17, 17, 27, 0.055)");
     desktop.style.setProperty("--glass-rim", state.isDark ? `rgba(${fgRgb.join(", ")}, 0.18)` : "rgba(17, 17, 27, 0.15)");
@@ -3117,6 +3150,9 @@
     desktop.style.setProperty("--shadow-elev", state.isDark
       ? "0 18px 42px rgba(0, 0, 0, 0.46), 0 4px 12px rgba(0, 0, 0, 0.28)"
       : "0 14px 32px rgba(17, 20, 35, 0.16), 0 3px 10px rgba(17, 20, 35, 0.09)");
+    desktop.style.setProperty("--shadow-glass", state.isDark
+      ? "0 12px 28px rgba(0, 0, 0, 0.24), 0 3px 8px rgba(0, 0, 0, 0.14)"
+      : "0 10px 24px rgba(17, 20, 35, 0.12), 0 2px 8px rgba(17, 20, 35, 0.06)");
     desktop.style.setProperty("--power-off", state.isDark ? "#f38ba8" : "#d20f39");
     desktop.style.setProperty("--reboot", state.isDark ? "#a6e3a1" : "#40a02b");
     desktop.style.setProperty("--logout", state.isDark ? "#89b4fa" : "#1e66f5");
@@ -6108,7 +6144,7 @@
 
   function renderSystemMonitorWidget() {
     const el = $("widgetSysmon"), w = state.widgets.sysmon, md = state.sysmonData;
-    el.className = `desktop-widget liquid-glass ${w.editMode?"edit-mode":""} ${w.pinned?"is-pinned":""} ${(!state.widgetsEnabled || !w.enabled)?"hidden-widget":""}`;
+    el.className = `desktop-widget glass-gradient ${w.editMode?"edit-mode":""} ${w.pinned?"is-pinned":""} ${(!state.widgetsEnabled || !w.enabled)?"hidden-widget":""}`;
     el.style.left = w.x + "px"; el.style.top = w.y + "px";
     el.style.width = w.w + "px"; el.style.height = w.h + "px";
 
@@ -6178,7 +6214,7 @@
 
   function renderMediaWidget() {
     const el = $("widgetMedia"), w = state.widgets.media, trk = TRACKS[state.trackIdx];
-    el.className = `desktop-widget liquid-glass ${w.editMode?"edit-mode":""} ${w.pinned?"is-pinned":""} ${(!state.widgetsEnabled || !w.enabled)?"hidden-widget":""}`;
+    el.className = `desktop-widget glass-gradient ${w.editMode?"edit-mode":""} ${w.pinned?"is-pinned":""} ${(!state.widgetsEnabled || !w.enabled)?"hidden-widget":""}`;
     el.style.left = w.x + "px"; el.style.top = w.y + "px";
     el.style.width = w.w + "px"; el.style.height = w.h + "px";
 
