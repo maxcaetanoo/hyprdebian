@@ -329,7 +329,9 @@
     pointer-events: auto;
     overflow-y: auto;
   }
-  .dynamic-pill.search-mode .bar-panel-body { padding: 6px 12px 12px 12px; }
+  .dynamic-pill.search-mode .bar-panel-body,
+  .dynamic-pill.clip-mode .bar-panel-body { padding: 6px 12px 12px 12px; }
+  .dynamic-pill.overview-mode .bar-panel-body { padding: 10px; overflow: visible; }
   .search-header-row {
     height: 38px;
     display: flex;
@@ -1320,11 +1322,158 @@
   .pill-btn:disabled { opacity: 0.4; cursor: default; }
   .pill-btn.active { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 
-  .overview-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 8px; }
-  .ws-card { background: var(--glass-card); border: 1px solid var(--border-subtle); border-radius: 14px; padding: 9px; cursor: pointer; color: var(--fg); }
-  .ws-card.active { border-color: var(--accent); }
-  .ws-mini-win { background: var(--glass-card); border: 1px solid var(--border-subtle); border-radius: 7px; padding: 5px 8px; margin-bottom: 5px; display: flex; align-items: center; justify-content: space-between; font-size: 10.5px; color: var(--fg); }
-  .close-circle { width: 14px; height: 14px; border-radius: 50%; background: #ff5f56; color: #4d0000; border: 0; font-size: 9px; cursor: pointer; display: grid; place-items: center; }
+  /* 1:1 OverviewWorkspacesScreen.qml & TrayContextMenu.qml */
+  .ov-root { position: relative; display: flex; flex-direction: column; gap: 8px; }
+  .ov-sec-hdr { display: flex; align-items: center; justify-content: space-between; height: 16px; padding: 0 2px; }
+  .ov-sec-title { font-size: 10px; font-weight: 700; color: var(--fg); }
+  .ov-tray-label { font-size: 9px; color: var(--accent); max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ov-tray-strip {
+    border-radius: 14px; padding: 7px 8px; background: var(--glass-card);
+    display: flex; align-items: center; flex-wrap: wrap; gap: 5px;
+  }
+  .ov-tray-tile {
+    position: relative; width: 28px; height: 28px; border-radius: 9px; border: 0;
+    background: transparent; color: var(--fg); cursor: pointer;
+    display: grid; place-items: center; transition: background 0.14s ease, color 0.14s ease;
+  }
+  .ov-tray-tile:hover { background: var(--surface-hover); }
+  .ov-tray-tile.active { background: var(--accent-surf); color: var(--accent); }
+  .ov-tray-dot { position: absolute; top: 3px; right: 3px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+  .ov-tray-menu, .ov-move-menu {
+    position: absolute; z-index: 60; min-width: 168px; border-radius: 12px; padding: 6px;
+    background: var(--surface); border: 1px solid var(--border-subtle); box-shadow: var(--shadow-elev);
+    backdrop-filter: blur(18px); display: flex; flex-direction: column; gap: 2px;
+  }
+  .ov-menu-btn {
+    border: 0; border-radius: 8px; padding: 6px 9px; background: transparent; color: var(--fg);
+    font-size: 10px; font-weight: 600; text-align: left; cursor: pointer;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .ov-menu-btn:hover { background: var(--surface-hover); color: var(--accent); }
+  .ov-menu-btn.danger:hover { background: rgba(255,95,86,0.18); color: var(--danger); }
+
+  .overview-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .ws-card {
+    background: var(--glass-card); border: 0; border-radius: 14px; padding: 6px;
+    cursor: pointer; color: var(--fg); transition: background 0.14s ease;
+  }
+  .ws-card.ws-active-bg { background: rgba(var(--accent-rgb), 0.12); }
+  .ws-card.selected, .ws-card:hover { background: var(--accent-surf); }
+  .ws-preview-canvas {
+    position: relative; width: 100%; height: 108px; border-radius: 10px; overflow: hidden;
+    background: rgba(0, 0, 0, 0.24);
+  }
+  .desktop-stage.light-mode .ws-preview-canvas { background: rgba(0, 0, 0, 0.06); }
+  .ws-mini-box {
+    position: absolute; border-radius: 6px; overflow: hidden; cursor: pointer;
+    background: rgba(var(--bg-rgb), 0.50); transition: background 0.12s ease;
+  }
+  .ws-mini-box.active { background: rgba(var(--accent-rgb), 0.22); }
+  .ws-mini-box:hover { background: var(--accent-surf); z-index: 30 !important; }
+  .ws-mini-title {
+    position: absolute; top: 3px; left: 5px; right: 17px;
+    font-size: 7.5px; font-weight: 700; color: var(--fg);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ws-mini-box:hover .ws-mini-title { color: var(--accent); }
+  .ws-mini-ico {
+    position: absolute; left: 50%; top: 54%; transform: translate(-50%, -50%);
+    color: var(--fg); pointer-events: none;
+  }
+  .ws-mini-box:hover .ws-mini-ico { color: var(--accent); }
+  .close-circle {
+    position: absolute; top: 2px; right: 2px; width: 12px; height: 12px; border-radius: 50%;
+    background: #ff5f56; color: #4d0000; border: 0; font-size: 8px; cursor: pointer;
+    display: grid; place-items: center; transition: transform 0.12s ease;
+  }
+  .close-circle .nf { opacity: 0; transition: opacity 0.12s ease; }
+  .close-circle:hover { transform: scale(1.12); }
+  .close-circle:hover .nf { opacity: 1; }
+  .ws-num-badge {
+    position: absolute; right: 6px; bottom: 6px; min-width: 18px; height: 18px; padding: 0 5px;
+    border-radius: 6px; display: grid; place-items: center; font-size: 9px; font-weight: 700;
+    background: rgba(var(--bg-rgb), 0.56); color: var(--fg); opacity: 0.48;
+    transition: background 0.14s ease, color 0.14s ease, opacity 0.14s ease;
+  }
+  .ws-card.ws-active-bg .ws-num-badge { color: var(--accent); opacity: 0.85; }
+  .ws-card.selected .ws-num-badge, .ws-card:hover .ws-num-badge { background: var(--accent); color: var(--bg); opacity: 1; }
+
+  /* 1:1 ClipboardScreen.qml */
+  .clip-hdr-wrap { position: relative; height: 38px; display: flex; align-items: center; gap: 8px; }
+  .clip-mode-btn {
+    width: 20px; height: 28px; border: 0; background: transparent; padding: 0;
+    display: grid; place-items: center; cursor: pointer; color: var(--muted); transition: color 0.14s ease;
+  }
+  .clip-mode-btn.active, .clip-mode-btn:hover { color: var(--accent); }
+  .clip-right-btn {
+    width: 28px; height: 28px; border-radius: 7px; border: 1px solid var(--border-subtle);
+    background: var(--surface); color: var(--muted); cursor: pointer;
+    display: grid; place-items: center; opacity: 0; transition: opacity 0.13s ease, color 0.12s ease, background 0.12s ease;
+  }
+  .clip-hdr-wrap:hover .clip-right-btn, .clip-right-btn:hover { opacity: 1; }
+  .clip-right-btn:hover { background: var(--surface-hover); color: var(--accent); }
+  .clip-right-btn.danger:hover { color: var(--danger); }
+  .clip-tabs-overlay {
+    position: absolute; inset: 3px 0; border-radius: 9px; padding: 3px; z-index: 8;
+    background: var(--surface); border: 1px solid var(--border-subtle);
+    display: flex; align-items: center; gap: 4px;
+    opacity: 0; pointer-events: none; transition: opacity 0.15s ease;
+  }
+  .clip-tabs-overlay.visible { opacity: 1; pointer-events: auto; }
+  .clip-tab-pill {
+    flex: 1; height: 100%; border: 0; border-radius: 7px; background: transparent;
+    color: var(--fg); font-size: 10.5px; font-weight: 700; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; gap: 5px;
+    transition: background 0.14s ease, color 0.14s ease;
+  }
+  .clip-tab-pill:hover { background: var(--surface-hover); }
+  .clip-tab-pill.active { background: var(--accent); color: var(--bg); }
+  .clip-tab-cnt {
+    min-width: 16px; height: 15px; padding: 0 4px; border-radius: 5px;
+    background: var(--surface-hover); color: var(--muted); font-size: 9px; font-weight: 700;
+    display: grid; place-items: center;
+  }
+  .clip-tab-pill.active .clip-tab-cnt { background: rgba(var(--bg-rgb), 0.22); color: var(--bg); }
+  .clip-row {
+    position: relative; width: 100%; border-radius: 8px; padding: 6px 8px 6px 10px;
+    display: flex; flex-direction: column; gap: 6px; cursor: pointer;
+    background: transparent; transition: background 0.12s ease;
+  }
+  .clip-row:hover { background: rgba(var(--fg-rgb), 0.06); }
+  .clip-row.selected { background: rgba(var(--fg-rgb), 0.12); }
+  .clip-row-main { display: flex; align-items: flex-start; gap: 10px; }
+  .clip-thumb-sm {
+    width: 72px; height: 44px; border-radius: 6px; flex-shrink: 0;
+    background: rgba(var(--bg-rgb), 0.55); border: 1px solid var(--border-subtle); overflow: hidden;
+  }
+  .clip-thumb-sm img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .clip-thumb-lg {
+    width: 100%; height: 142px; border-radius: 8px;
+    background: rgba(var(--bg-rgb), 0.55); border: 1px solid var(--border-subtle); overflow: hidden;
+  }
+  .clip-thumb-lg img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .clip-preview-txt {
+    font-size: 12px; line-height: 16px; color: var(--fg); word-break: break-word;
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  }
+  .clip-row.selected .clip-preview-txt { font-weight: 700; }
+  .clip-row.expanded .clip-preview-txt { -webkit-line-clamp: 5; }
+  .clip-meta-row { display: flex; align-items: center; gap: 6px; height: 14px; font-size: 10px; color: var(--muted); }
+  .clip-row.selected .clip-meta-label { color: var(--accent); }
+  .clip-actions-pill {
+    position: absolute; right: 6px; top: 6px; height: 26px; padding: 0 3px; border-radius: 7px; z-index: 6;
+    background: var(--surface); border: 1px solid var(--border-subtle);
+    display: flex; align-items: center; gap: 2px;
+    opacity: 0; pointer-events: none; transition: opacity 0.13s ease;
+  }
+  .clip-row:hover .clip-actions-pill, .clip-actions-pill:hover { opacity: 1; pointer-events: auto; }
+  .clip-act-btn {
+    width: 22px; height: 22px; border: 0; border-radius: 5px; background: transparent;
+    color: var(--muted); cursor: pointer; display: grid; place-items: center; transition: background 0.12s ease, color 0.12s ease;
+  }
+  .clip-act-btn:hover { background: var(--surface-hover); color: var(--accent); }
+  .clip-act-btn.caret { width: 20px; background: transparent !important; }
+  .clip-act-btn.del:hover { background: rgba(255,95,86,0.18); color: var(--danger); }
 
   /* Right Sidebar: Explanatory Tutorial Text Boxes (Isolated from desktop Light/Dark/Accent changes) */
   .tutorial-sidebar {
@@ -1676,6 +1825,11 @@
     search:    C(0xf0349), // 󰍉
     kbd:       C(0xf030c), // 󰌌
     nvim:      C(0xe7c5),  // 
+    clipText:  C(0xf09a8), // 󰦨
+    backDel:   C(0xf007e), // 󰁮
+    broom:     C(0xf00e2), // 󰃢
+    caretD:    C(0xf0d7),  // 
+    caretU:    C(0xf0d8),  // 
     clip:      C(0xf014c), // 󰅌
     cal:       C(0xf00ed), // 󰃭
     timer:     C(0xf051b), // 󰔛
@@ -1788,6 +1942,15 @@
       disabled: "Disabled",
       notifications: "Notifications",
       searchPlaceholder: "Search apps or files...",
+      clipboardSearch: "Search clipboard...",
+      clipAll: "All",
+      clipFav: "Fav",
+      clipText: "Text",
+      clipImg: "Img",
+      trayTitle: "Tray",
+      workspacesTitle: "Workspaces",
+      moveToWs: "Move to:",
+      closeWindowLbl: "Close Window",
       programs: "Programs",
       files: "Files",
       openWith: "Open with...",
@@ -1890,6 +2053,15 @@
       disabled: "Desativado",
       notifications: "Notificações",
       searchPlaceholder: "Buscar apps ou arquivos...",
+      clipboardSearch: "Buscar na área de transferência...",
+      clipAll: "Tudo",
+      clipFav: "Fav",
+      clipText: "Texto",
+      clipImg: "Img",
+      trayTitle: "Tray",
+      workspacesTitle: "Workspaces",
+      moveToWs: "Mover para:",
+      closeWindowLbl: "Fechar Janela",
       programs: "Programas",
       files: "Arquivos",
       openWith: "Abrir com...",
@@ -2095,6 +2267,16 @@
     ccQuickExpanded: false,
     ccEditMode: false,
     clipboardTab: "all",
+    clipboardQuery: "",
+    clipTabsVisible: false,
+    clipSelectedIdx: 0,
+    clipExpanded: {},
+    ovFocusSection: "workspaces",
+    ovSelectedWsIdx: 0,
+    ovSelectedTrayIdx: 0,
+    ovHoveredTrayLabel: "",
+    ovTrayMenuId: "",
+    ovMoveMenuWinId: "",
     recording: false,
     recordingPaused: false,
     quickHubOpen: false,
@@ -2138,9 +2320,16 @@
       { id: "n3", app: "Bluetooth", summary: "Device Connected", body: "WH-1000XM4 • Battery 85%", critical: false, time: "8m", action: null, expanded: false, glyph: NF.bt }
     ],
     clipboard: [
-      { id: "c1", kind: "text", fav: true, text: "Meeting notes: Friday 10:00 AM" },
-      { id: "c2", kind: "text", fav: false, text: "https://github.com/maxcaetanoo/hyprdebian" },
-      { id: "c3", kind: "image", fav: true, text: "[Screenshot] Desktop capture preview" }
+      { id: "c1", kind: "text", fav: true, label: "Note", time: "now", text: "Meeting notes: Friday 10:00 AM\nReview workspace passthrough & UI polish\nConfirm GitHub Pages deployment" },
+      { id: "c2", kind: "image", fav: true, label: "Screenshot", time: "2m", width: 1920, height: 1080, img: "./wallpapers/mountain-pink-field-thumb.jpg", text: "Image • 1920×1080" },
+      { id: "c3", kind: "text", fav: false, label: "URL", time: "8m", text: "https://github.com/maxcaetanoo/hyprdebian" },
+      { id: "c4", kind: "text", fav: false, label: "Config", time: "14m", text: "hl.define_submap(\"tutorial\", catchall)" }
+    ],
+    trayItems: [
+      { id: "spotify", name: "Spotify", icon: NF.spotify, attention: false, menu: ["Show / Hide Spotify", "Play / Pause", "Next Track", "Quit"] },
+      { id: "twingate", name: "Twingate", icon: NF.warn, attention: true, menu: ["Authenticate Session", "Network Status", "Settings", "Disconnect"] },
+      { id: "network", name: "NetworkManager", icon: NF.wifi, attention: false, menu: ["Home-5GHz (Connected)", "Reconnect Wi-Fi", "Connection Info"] },
+      { id: "bluetooth", name: "Bluetooth", icon: NF.bt, attention: false, menu: ["WH-1000XM4 (85%)", "Open Settings", "Disable Adapter"] }
     ],
     timers: { taskName: "System Study", remaining: 1480, alertsDone: 2, alertsTotal: 4, running: true, phase: "work" },
     events: [
@@ -2707,38 +2896,40 @@
       },
       how: {
         "en-US": [
-          "**Overview (`Super+Tab`)**: See all workspaces side by side; use arrow keys or click a card to jump, or click a red circle button to close any window.",
+          "**Overview (`Super+Tab`)**: Bold **Tray** & **Workspaces** headers above borderless strips. Press `Tab` to focus Tray icons (click/Enter opens their menu, e.g. Spotify/Twingate) or use arrows + `Enter` on workspace previews—each window shows a hover red close circle, right-click move menu, and `Magic` shows a wand icon with bottom-right numbers.",
           "**Search (`Super+A`)**: Borderless search bar split into **Programs** and **Files**. Use `Up`/`Down` to highlight (the icon tilts playfully), `Tab` to jump between Programs and Files, or click any File to choose **Open with...** (`Neovim`, `System Default`, `Dolphin`, shortcuts `1`–`3`).",
-          "**Clipboard (`Super+V`)**, **Timer (`Super+T`)** & **Calendar**: Pin clipboard snippets with the star, control focus intervals, and check daily events. Press `Esc` anytime to step back or close."
+          "**Clipboard (`Super+V`)**, **Timer (`Super+T`)** & **Calendar**: Press `Tab` or click the left filter icon in Clipboard to reveal count-badged tabs (`All`/`Fav`/`Text`/`Img`), hover rows on the right for Star / Caret Expand / Trash (`+`/`-`, `Ctrl+F`, `Del`), and manage timers & agenda events. Press `Esc` anytime to step back or close."
         ],
         "pt-BR": [
-          "**Overview (`Super+Tab`)**: Veja todos os espaços lado a lado, use as setas ou clique para alternar, ou feche janelas pelo círculo vermelho.",
+          "**Overview (`Super+Tab`)**: Títulos **Tray** e **Workspaces** sem bordas nem contadores. Aperte `Tab` para alternar entre ícones da bandeja (clique/`Enter` abre o menu do app, ex.: Spotify/Twingate) e miniaturas proporcionais dos espaços—com círculo vermelho no hover, clique direito para mover janelas, varinha mágica no `Magic` e números no canto inferior direito.",
           "**Busca (`Super+A`)**: Campo limpo sem bordas dividido em **Programas** e **Arquivos**. Use `Cima`/`Baixo` para destacar (o ícone gira suavemente), `Tab` para alternar entre Programas e Arquivos, ou clique em um Arquivo para abrir a tela **Abrir com...** (`Neovim`, `Padrão do Sistema`, `Dolphin`, teclas `1`–`3`).",
-          "**Clipboard (`Super+V`)**, **Timer (`Super+T`)** & **Agenda**: Fixe cópias favoritas com a estrela, controle ciclos de foco e acompanhe compromissos. Aperte `Esc` para voltar ou fechar."
+          "**Clipboard (`Super+V`)**, **Timer (`Super+T`)** & **Agenda**: Aperte `Tab` ou clique no ícone à esquerda na busca do Clipboard para abrir as abas com contadores (`Tudo`/`Fav`/`Texto`/`Img`), passe o mouse à direita dos cards para Favoritar / Expandir seta / Excluir (`+`/`-`, `Ctrl+F`, `Del`), e controle timers e eventos."
         ]
       },
-      keys: "Super+Tab (Overview) • Super+A (Search) • Tab (Programs/Files) • 1-3 (Open With) • Super+V (Clipboard) • Super+T (Timer)",
+      keys: "Super+Tab (Overview) • Tab (Tray/Workspaces or Clipboard Tabs) • Super+A (Search) • Super+V (Clipboard) • Super+T (Timer)",
       enterScene: () => {
         exitLockClean();
         state.activeWs = "1";
         state.windows.forEach(w => { if (w.id === "w1" || w.id === "w2") w.minimized = false; });
         toggleQuickHub(false);
+        state.ovTrayMenuId = "";
+        state.ovMoveMenuWinId = "";
         state.activePanel = "overview";
       },
       actions: [
-        { label: { "en-US": "Overview", "pt-BR": "Overview" }, cls: "", fn: () => openPanel("overview") },
+        { label: { "en-US": "Overview", "pt-BR": "Overview" }, cls: "", fn: () => { state.ovTrayMenuId = ""; state.ovMoveMenuWinId = ""; openPanel("overview"); } },
         { label: { "en-US": "Search", "pt-BR": "Busca" }, cls: "secondary", fn: () => { state.searchOpenerFile = null; openPanel("search"); } },
         { label: { "en-US": "Search: Open With...", "pt-BR": "Busca: Abrir com..." }, cls: "secondary", fn: () => { state.activePanel = "search"; state.searchOpenerFile = state.searchItems.find(x => x.cat === "File"); state.searchOpenerIdx = 0; renderBarState(); renderPanel(); } },
-        { label: { "en-US": "Clipboard", "pt-BR": "Clipboard" }, cls: "secondary", fn: () => openPanel("clipboard") },
+        { label: { "en-US": "Clipboard", "pt-BR": "Clipboard" }, cls: "secondary", fn: () => { state.clipTabsVisible = false; openPanel("clipboard"); } },
         { label: { "en-US": "Timer", "pt-BR": "Timer" }, cls: "secondary", fn: () => openPanel("timer") },
         { label: { "en-US": "Calendar", "pt-BR": "Agenda" }, cls: "secondary", fn: () => openPanel("calendar") }
       ],
       tour: [
         {
-          target: ".overview-grid",
-          title: { "en-US": "Workspace Overview", "pt-BR": "Visão Geral dos Espaços" },
-          text: { "en-US": "Click any workspace card to switch immediately, or click a red circle button next to an open app to close it.", "pt-BR": "Clique em qualquer cartão para ir para aquele espaço de trabalho, ou clique no círculo vermelho para fechar uma janela." },
-          prepare: () => { state.activePanel = "overview"; renderBarState(); renderPanel(); }
+          target: "#ovOverviewRoot",
+          title: { "en-US": "Overview & System Tray", "pt-BR": "Overview & Bandeja do Sistema" },
+          text: { "en-US": "Click or press Tab to interact with Tray icons (Spotify, Twingate, Network, Bluetooth) and their menus, switch workspaces, right-click a window to move it, or close via its red circle.", "pt-BR": "Clique ou use Tab para abrir menus dos ícones da Tray (Spotify, Twingate, Rede, Bluetooth), trocar de espaço, mover janelas com o botão direito ou fechar no círculo vermelho." },
+          prepare: () => { state.ovTrayMenuId = ""; state.ovMoveMenuWinId = ""; state.activePanel = "overview"; renderBarState(); renderPanel(); }
         },
         {
           target: "#searchQ",
@@ -2754,9 +2945,9 @@
         },
         {
           target: "#clipTabsBar",
-          title: { "en-US": "Clipboard History", "pt-BR": "Histórico de Transferência" },
-          text: { "en-US": "Use these category tabs to switch between All, Favorites, Text, or Images—star important snippets or delete unwanted ones.", "pt-BR": "Use estas abas para filtrar por Tudo, Favoritos, Texto ou Imagens; marque itens importantes com a estrela ou exclua o que não precisar." },
-          prepare: () => { state.activePanel = "clipboard"; renderBarState(); renderPanel(); }
+          title: { "en-US": "Clipboard Search, Tabs & Previews", "pt-BR": "Busca, Abas & Prévias do Clipboard" },
+          text: { "en-US": "Press Tab or click the left filter icon to show All/Fav/Text/Img counts over the borderless search input. Hover a card's right edge to Star, Expand multiline/image previews, or Delete.", "pt-BR": "Aperte Tab ou clique no ícone à esquerda da busca para exibir as abas com contadores. Passe no canto direito de qualquer item para Favoritar, Expandir ou Excluir." },
+          prepare: () => { state.activePanel = "clipboard"; state.clipTabsVisible = true; renderBarState(); renderPanel(); }
         },
         {
           target: "#timerCard",
@@ -3188,6 +3379,14 @@
         state.searchSelectedIdx = 0;
         state.searchOpenerFile = null;
         state.searchOpenerIdx = 0;
+      } else if (name === "clipboard") {
+        state.clipboardQuery = "";
+        state.clipTabsVisible = false;
+        state.clipSelectedIdx = 0;
+      } else if (name === "overview") {
+        state.ovTrayMenuId = "";
+        state.ovMoveMenuWinId = "";
+        state.ovFocusSection = "workspaces";
       }
       if (sub) state.ccSubmenu = sub;
     }
@@ -3622,11 +3821,13 @@
     pill.classList.toggle("expanded", hasPanel);
     pill.classList.toggle("wp-mode", state.activePanel === "wallpaper");
     pill.classList.toggle("search-mode", state.activePanel === "search");
+    pill.classList.toggle("clip-mode", state.activePanel === "clipboard");
+    pill.classList.toggle("overview-mode", state.activePanel === "overview");
 
     const panelWidths = {
       control: "360px", notifications: "360px", media: "410px",
       timer: "420px", search: "460px", clipboard: "460px",
-      calendar: "500px", overview: "480px", wallpaper: "min(880px, calc(100vw - 450px))"
+      calendar: "500px", overview: "min(776px, calc(100vw - 440px))", wallpaper: "min(880px, calc(100vw - 450px))"
     };
     if (hasPanel) {
       pill.style.width = panelWidths[state.activePanel] || "360px";
@@ -4810,28 +5011,184 @@
   }
 
   function renderClipboardPanel(body) {
-    const filtered = state.clipboard.filter(c => state.clipboardTab==="all" || (state.clipboardTab==="fav"&&c.fav) || c.kind===state.clipboardTab);
+    const q = (state.clipboardQuery || "").trim().toLowerCase();
+    const matched = state.clipboard.filter(c => !q || (c.text || "").toLowerCase().includes(q) || (c.label || "").toLowerCase().includes(q));
+    const tabCounts = {
+      all: matched.length,
+      fav: matched.filter(c => c.fav).length,
+      text: matched.filter(c => c.kind === "text").length,
+      image: matched.filter(c => c.kind === "image").length
+    };
+    const tabIcons = { all: NF.clip, fav: NF.star, text: NF.clipText, image: NF.wpAll };
+    const tabLabels = { all: tr("clipAll"), fav: tr("clipFav"), text: tr("clipText"), image: tr("clipImg") };
+    const filtered = matched.filter(c =>
+      state.clipboardTab === "all" || (state.clipboardTab === "fav" && c.fav) || c.kind === state.clipboardTab
+    );
+    if (state.clipSelectedIdx >= filtered.length) state.clipSelectedIdx = Math.max(0, filtered.length - 1);
+
     body.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-        <div id="clipTabsBar" style="display:flex;gap:5px;">
-          ${[["all","All"],["fav","Fav"],["text","Text"],["image","Img"]].map(([k,l]) => `<button class="pill-btn ${state.clipboardTab===k?"active":""}" data-ctab="${k}">${l}</button>`).join("")}
+      <div id="clipHeaderArea" class="clip-hdr-wrap">
+        <button id="clipModeBtn" class="clip-mode-btn ${state.clipboardTab!=="all"?"active":""}" title="Tabs (Tab)">
+          ${nf(state.clipboardTab === "all" ? NF.search : tabIcons[state.clipboardTab], 14)}
+        </button>
+        <input id="clipSearchInput" class="search-header-input" type="text" value="${(state.clipboardQuery || "").replace(/"/g, "&quot;")}" placeholder="${tr("clipboardSearch")}">
+        ${(q.length > 0 || state.clipboard.length > 0) ? `
+          <button id="clipRightActionBtn" class="clip-right-btn ${q.length===0?"danger":""}" title="${q.length>0?"Clear Search":tr("clear")}">
+            ${nf(q.length > 0 ? NF.backDel : NF.broom, 13)}
+          </button>
+        ` : ""}
+        <div id="clipTabsBar" class="clip-tabs-overlay ${state.clipTabsVisible?"visible":""}">
+          ${["all", "fav", "text", "image"].map(k => `
+            <button class="clip-tab-pill ${state.clipboardTab===k?"active":""}" data-ctab="${k}">
+              ${nf(tabIcons[k], 12)}
+              <span>${tabLabels[k]}</span>
+              <span class="clip-tab-cnt">${tabCounts[k]}</span>
+            </button>
+          `).join("")}
         </div>
-        <button id="clipAddBtn" class="pill-btn">${nf(NF.clip, 11)} +</button>
       </div>
-      <div style="display:flex;flex-direction:column;gap:6px;">
-        ${filtered.map(c => `
-          <div class="card-mini cc-box" style="min-height:46px;">
-            <div style="flex:1;min-width:0;font-size:11px;">${c.text}</div>
-            <button class="cc-icon-btn" data-cfav="${c.id}" style="color:${c.fav?"var(--lock)":"var(--muted)"}">${nf(c.fav?NF.star:NF.starOff, 14)}</button>
-            <button class="cc-icon-btn" data-cdel="${c.id}" style="color:var(--danger)">${nf(NF.trash, 13)}</button>
+      <div class="search-divider"></div>
+      <div id="clipListWrap" style="display:flex;flex-direction:column;gap:2px;max-height:360px;overflow-y:auto;">
+        ${filtered.map((c, idx) => {
+          const isImg = c.kind === "image";
+          const isExp = Boolean(state.clipExpanded[c.id]);
+          const isSel = idx === state.clipSelectedIdx;
+          const canExp = isImg || (c.text || "").includes("\n") || (c.text || "").length > 52;
+          return `
+            <div class="clip-row ${isSel?"selected":""} ${isExp?"expanded":""}" data-cidx="${idx}" data-cid="${c.id}">
+              <div class="clip-row-main">
+                ${(isImg && !isExp) ? `
+                  <div class="clip-thumb-sm"><img src="${c.img}" alt="clip"></div>
+                ` : `
+                  <div style="width:20px;height:20px;display:grid;place-items:center;flex-shrink:0;margin-top:${isImg?0:2}px;color:${isSel?"var(--accent)":"var(--muted)"};">
+                    ${nf(isImg ? NF.wpAll : NF.clipText, 15)}
+                  </div>
+                `}
+                <div style="flex:1;min-width:0;">
+                  <div class="clip-preview-txt">${(c.text || "").replace(/\n/g, "<br>")}</div>
+                  <div class="clip-meta-row">
+                    ${c.fav ? `<span style="color:var(--accent)">${nf(NF.star, 11)}</span>` : ""}
+                    <span class="clip-meta-label" style="flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${c.label || (isImg ? "Image" : "Text")}</span>
+                    <span>${c.time || "now"}</span>
+                  </div>
+                </div>
+              </div>
+              ${(isImg && isExp) ? `<div class="clip-thumb-lg"><img src="${c.img}" alt="clip"></div>` : ""}
+              <div class="clip-actions-pill">
+                <button class="clip-act-btn" data-cfav="${c.id}" style="color:${c.fav?"var(--accent)":"var(--muted)"}">${nf(c.fav?NF.star:NF.starOff, 13)}</button>
+                ${canExp ? `<button class="clip-act-btn caret" data-cexp="${c.id}">${nf(isExp?NF.caretU:NF.caretD, 14)}</button>` : ""}
+                <button class="clip-act-btn del" data-cdel="${c.id}">${nf(NF.trash, 12)}</button>
+              </div>
+            </div>
+          `;
+        }).join("") || `
+          <div style="height:48px;display:flex;align-items:center;justify-content:center;gap:8px;color:var(--muted);font-size:13px;">
+            ${nf(state.clipboard.length===0?NF.clip:NF.search, 15)} <span>${tr("emptyList")}</span>
           </div>
-        `).join("") || `<div style="font-size:11px;color:var(--muted);text-align:center;padding:16px;">${tr("emptyList")}</div>`}
+        `}
       </div>
     `;
-    body.querySelectorAll("[data-ctab]").forEach(b => b.onclick = () => { state.clipboardTab = b.dataset.ctab; renderPanel(); });
-    $("clipAddBtn").onclick = () => { state.clipboard.unshift({ id: "c_" + Date.now(), kind: "text", fav: false, text: "Copied at " + new Date().toLocaleTimeString() }); renderPanel(); };
-    body.querySelectorAll("[data-cfav]").forEach(b => b.onclick = () => { const it = state.clipboard.find(x => x.id === b.dataset.cfav); if (it) it.fav = !it.fav; renderPanel(); });
-    body.querySelectorAll("[data-cdel]").forEach(b => b.onclick = () => { state.clipboard = state.clipboard.filter(x => x.id !== b.dataset.cdel); renderPanel(); });
+
+    $("clipModeBtn").onclick = e => {
+      e.stopPropagation();
+      state.clipTabsVisible = !state.clipTabsVisible;
+      renderClipboardPanel(body);
+    };
+    const inp = $("clipSearchInput");
+    inp.oninput = () => {
+      state.clipboardQuery = inp.value;
+      state.clipSelectedIdx = 0;
+      state.clipTabsVisible = false;
+      const pos = inp.selectionStart;
+      renderClipboardPanel(body);
+      const ni = $("clipSearchInput");
+      if (ni) { ni.focus(); ni.setSelectionRange(pos, pos); }
+    };
+    inp.onkeydown = e => {
+      if (e.key === "Tab") {
+        e.preventDefault();
+        const tabs = ["all", "fav", "text", "image"];
+        const idx = (tabs.indexOf(state.clipboardTab) + (e.shiftKey ? -1 : 1) + tabs.length) % tabs.length;
+        state.clipboardTab = tabs[idx];
+        state.clipTabsVisible = true;
+        state.clipSelectedIdx = 0;
+        renderClipboardPanel(body);
+      } else if (e.key === "ArrowDown" && filtered.length) {
+        e.preventDefault();
+        state.clipTabsVisible = false;
+        state.clipSelectedIdx = Math.min(filtered.length - 1, state.clipSelectedIdx + 1);
+        renderClipboardPanel(body);
+      } else if (e.key === "ArrowUp" && filtered.length) {
+        e.preventDefault();
+        state.clipTabsVisible = false;
+        state.clipSelectedIdx = Math.max(0, state.clipSelectedIdx - 1);
+        renderClipboardPanel(body);
+      } else if ((e.key === "+" || e.key === "-") && filtered[state.clipSelectedIdx]) {
+        e.preventDefault();
+        const it = filtered[state.clipSelectedIdx];
+        state.clipExpanded[it.id] = (e.key === "+") ? !state.clipExpanded[it.id] : false;
+        renderClipboardPanel(body);
+      } else if (e.ctrlKey && e.key.toLowerCase() === "f" && filtered[state.clipSelectedIdx]) {
+        e.preventDefault();
+        filtered[state.clipSelectedIdx].fav = !filtered[state.clipSelectedIdx].fav;
+        renderClipboardPanel(body);
+      } else if (e.key === "Delete" && filtered[state.clipSelectedIdx] && !inp.value) {
+        e.preventDefault();
+        state.clipboard = state.clipboard.filter(x => x.id !== filtered[state.clipSelectedIdx].id);
+        renderClipboardPanel(body);
+      } else if (e.key === "Enter" && filtered[state.clipSelectedIdx]) {
+        e.preventDefault();
+        const it = filtered[state.clipSelectedIdx];
+        state.activePanel = null;
+        renderBarState();
+        showOsd("theme", "Copied: " + (it.label || "Item"));
+      }
+    };
+    if ($("clipRightActionBtn")) {
+      $("clipRightActionBtn").onclick = () => {
+        if (state.clipboardQuery.length > 0) state.clipboardQuery = "";
+        else { state.clipboard = []; state.clipExpanded = {}; }
+        renderClipboardPanel(body);
+      };
+    }
+    body.querySelectorAll("[data-ctab]").forEach(b => b.onclick = e => {
+      e.stopPropagation();
+      state.clipboardTab = b.dataset.ctab;
+      state.clipSelectedIdx = 0;
+      renderClipboardPanel(body);
+    });
+    body.querySelectorAll("[data-cidx]").forEach(row => {
+      row.onmouseenter = () => {
+        const idx = Number(row.dataset.cidx);
+        if (state.clipSelectedIdx !== idx) {
+          state.clipSelectedIdx = idx;
+          body.querySelectorAll("[data-cidx]").forEach(r => r.classList.toggle("selected", Number(r.dataset.cidx) === idx));
+        }
+      };
+      row.onclick = () => {
+        const it = filtered[Number(row.dataset.cidx)];
+        if (!it) return;
+        state.activePanel = null;
+        renderBarState();
+        showOsd("theme", "Copied: " + (it.label || "Item"));
+      };
+    });
+    body.querySelectorAll("[data-cfav]").forEach(b => b.onclick = e => {
+      e.stopPropagation();
+      const it = state.clipboard.find(x => x.id === b.dataset.cfav);
+      if (it) it.fav = !it.fav;
+      renderClipboardPanel(body);
+    });
+    body.querySelectorAll("[data-cexp]").forEach(b => b.onclick = e => {
+      e.stopPropagation();
+      state.clipExpanded[b.dataset.cexp] = !state.clipExpanded[b.dataset.cexp];
+      renderClipboardPanel(body);
+    });
+    body.querySelectorAll("[data-cdel]").forEach(b => b.onclick = e => {
+      e.stopPropagation();
+      state.clipboard = state.clipboard.filter(x => x.id !== b.dataset.cdel);
+      renderClipboardPanel(body);
+    });
   }
 
   function renderTimerPanel(body) {
@@ -4896,32 +5253,169 @@
 
   function renderOverviewPanel(body) {
     const spaces = ["1", "2", "3", "M"];
+    const desk = $("desktop");
+    const refW = Math.max(820, desk ? desk.clientWidth : 980);
+    const refH = Math.max(520, desk ? desk.clientHeight : 620);
+    const activeTrayItem = state.trayItems.find(t => t.id === state.ovTrayMenuId) || null;
+    const focusedTrayItem = (state.ovFocusSection === "tray" && state.trayItems[state.ovSelectedTrayIdx])
+      ? state.trayItems[state.ovSelectedTrayIdx].name : "";
+    const rightTrayLbl = state.ovHoveredTrayLabel || focusedTrayItem;
+    const moveWin = state.windows.find(w => w.id === state.ovMoveMenuWinId) || null;
+
     body.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-        <strong style="font-size:12.5px;">${nf(NF.overview, 14)} ${tr("overviewTitle")}</strong>
-        <div style="display:flex;gap:8px;color:var(--muted);">${nf(NF.headphone,13)}${nf(NF.wifi,13)}${nf(NF.bell,13)}</div>
-      </div>
-      <div class="overview-grid">
-        ${spaces.map(ws => {
-          const wins = state.windows.filter(w => w.ws === ws && !w.minimized);
-          return `<div class="ws-card ${state.activeWs===ws?"active":""}" data-ows="${ws}">
-            <div style="font-size:10px;color:var(--accent);margin-bottom:5px;font-weight:700;">${ws==="M"?nf(NF.magic, 11):"WS "+ws}</div>
-            ${wins.map(w => `<div class="ws-mini-win"><span style="display:inline-flex;align-items:center;gap:5px;">${nf(w.icon, 11)} ${w.title.split("—")[0]}</span><button class="close-circle" data-owclose="${w.id}">${nf(NF.close, 8)}</button></div>`).join("") || `<div style="font-size:10px;color:var(--muted);padding:10px 0;text-align:center;">${tr("emptyList")}</div>`}
-          </div>`;
-        }).join("")}
+      <div id="ovOverviewRoot" class="ov-root">
+        <div class="ov-sec-hdr">
+          <span class="ov-sec-title">${tr("trayTitle")}</span>
+          <span class="ov-tray-label">${rightTrayLbl}</span>
+        </div>
+
+        <div id="ovTrayStrip" class="ov-tray-strip">
+          ${state.trayItems.map((t, idx) => {
+            const isSel = (state.ovFocusSection === "tray" && state.ovSelectedTrayIdx === idx) || state.ovTrayMenuId === t.id;
+            return `
+              <button class="ov-tray-tile ${isSel?"active":""}" data-otray="${t.id}" data-otidx="${idx}" title="${t.name}">
+                ${nf(t.icon, 15, `color:${isSel?"var(--accent)":"var(--fg)"}`)}
+                ${t.attention ? `<span class="ov-tray-dot"></span>` : ""}
+              </button>
+            `;
+          }).join("")}
+        </div>
+
+        <div class="ov-sec-hdr">
+          <span class="ov-sec-title">${tr("workspacesTitle")}</span>
+        </div>
+
+        <div class="overview-grid">
+          ${spaces.map((ws, wsIdx) => {
+            const wins = state.windows.filter(w => w.ws === ws && !w.minimized);
+            const isActiveWs = state.activeWs === ws;
+            const isKbSel = state.ovFocusSection === "workspaces" && state.ovSelectedWsIdx === wsIdx;
+            const miniBoxes = wins.map((w, wi) => {
+              const rx = Math.max(0.02, Math.min(0.68, (w.x || 16) / refW));
+              const ry = Math.max(0.03, Math.min(0.58, (w.y || 12) / refH));
+              const rw = Math.max(0.28, Math.min(0.94 - rx, (w.w || 340) / refW));
+              const rh = Math.max(0.32, Math.min(0.92 - ry, (w.h || 200) / refH));
+              return `
+                <div class="ws-mini-box ${wi===0?"active":""}" data-omwin="${w.id}"
+                  style="left:${(rx*100).toFixed(1)}%;top:${(ry*100).toFixed(1)}%;width:${(rw*100).toFixed(1)}%;height:${(rh*100).toFixed(1)}%;z-index:${wi+2};">
+                  <div class="ws-mini-title">${w.title.split("—")[0].trim()}</div>
+                  <div class="ws-mini-ico">${nf(w.icon, 14)}</div>
+                  <button class="close-circle" data-owclose="${w.id}">${nf(NF.close, 8)}</button>
+                </div>
+              `;
+            }).join("");
+            return `
+              <div class="ws-card ${isActiveWs?"ws-active-bg":""} ${isKbSel?"selected":""}" data-ows="${ws}" data-owidx="${wsIdx}">
+                <div class="ws-preview-canvas">
+                  ${miniBoxes}
+                  <div class="ws-num-badge">${ws === "M" ? nf(NF.magic, 10) : ws}</div>
+                </div>
+              </div>
+            `;
+          }).join("")}
+        </div>
+
+        ${activeTrayItem ? `
+          <div id="ovTrayMenu" class="ov-tray-menu" style="left:${Math.min(480, 12 + state.trayItems.indexOf(activeTrayItem) * 34)}px;top:52px;">
+            ${activeTrayItem.menu.map(opt => `
+              <button class="ov-menu-btn ${/Quit|Disconnect/i.test(opt)?"danger":""}" data-otmopt="${opt}">
+                <span>${opt}</span>
+              </button>
+            `).join("")}
+          </div>
+        ` : ""}
+
+        ${moveWin ? `
+          <div id="ovMoveMenu" class="ov-move-menu" style="right:12px;bottom:10px;">
+            <div style="font-size:9px;font-weight:700;color:var(--muted);padding:2px 6px;">${tr("moveToWs")} ${moveWin.title.split("—")[0].trim()}</div>
+            <div style="display:flex;gap:4px;padding:2px 4px;">
+              ${spaces.map(s => `
+                <button class="pill-btn ${moveWin.ws===s?"active":""}" style="padding:3px 7px;font-size:9.5px;" data-omdest="${s}">${s==="M"?"Magic":s}</button>
+              `).join("")}
+            </div>
+            <button class="ov-menu-btn danger" data-owclose="${moveWin.id}">${nf(NF.trash, 11)}<span>${tr("closeWindowLbl")}</span></button>
+          </div>
+        ` : ""}
       </div>
     `;
+
+    body.querySelectorAll("[data-otray]").forEach(btn => {
+      const id = btn.dataset.otray;
+      const idx = Number(btn.dataset.otidx);
+      const tItem = state.trayItems.find(x => x.id === id);
+      btn.onmouseenter = () => {
+        state.ovHoveredTrayLabel = tItem ? tItem.name : "";
+        const lbl = body.querySelector(".ov-tray-label");
+        if (lbl) lbl.textContent = state.ovHoveredTrayLabel;
+      };
+      btn.onmouseleave = () => {
+        state.ovHoveredTrayLabel = "";
+        const lbl = body.querySelector(".ov-tray-label");
+        if (lbl) lbl.textContent = state.ovFocusSection === "tray" ? (tItem ? tItem.name : "") : "";
+      };
+      btn.onclick = e => {
+        e.stopPropagation();
+        state.ovMoveMenuWinId = "";
+        state.ovFocusSection = "tray";
+        state.ovSelectedTrayIdx = idx;
+        state.ovTrayMenuId = (state.ovTrayMenuId === id) ? "" : id;
+        renderOverviewPanel(body);
+      };
+      btn.oncontextmenu = e => {
+        e.preventDefault();
+        e.stopPropagation();
+        state.ovMoveMenuWinId = "";
+        state.ovFocusSection = "tray";
+        state.ovSelectedTrayIdx = idx;
+        state.ovTrayMenuId = (state.ovTrayMenuId === id) ? "" : id;
+        renderOverviewPanel(body);
+      };
+    });
+    body.querySelectorAll("[data-otmopt]").forEach(b => b.onclick = e => {
+      e.stopPropagation();
+      const opt = b.dataset.otmopt;
+      state.ovTrayMenuId = "";
+      renderOverviewPanel(body);
+      if (/Play|Pause/i.test(opt)) { state.playing = !state.playing; showOsd("media"); renderWidgetsLayer(); }
+      else if (/Next/i.test(opt)) nextTrackSim();
+      else showOsd("theme", opt);
+    });
+    body.querySelectorAll("[data-omwin]").forEach(box => {
+      box.oncontextmenu = e => {
+        e.preventDefault();
+        e.stopPropagation();
+        state.ovTrayMenuId = "";
+        state.ovMoveMenuWinId = box.dataset.omwin;
+        renderOverviewPanel(body);
+      };
+    });
+    body.querySelectorAll("[data-omdest]").forEach(b => b.onclick = e => {
+      e.stopPropagation();
+      if (moveWin) moveWin.ws = b.dataset.omdest;
+      state.ovMoveMenuWinId = "";
+      renderOverviewPanel(body);
+      renderWindows();
+    });
     body.querySelectorAll("[data-owclose]").forEach(b => b.onclick = e => {
       e.stopPropagation();
       const w = state.windows.find(x => x.id === b.dataset.owclose);
       if (w) w.minimized = true;
+      state.ovMoveMenuWinId = "";
       renderOverviewPanel(body);
       renderWindows();
     });
-    body.querySelectorAll("[data-ows]").forEach(c => c.onclick = () => {
-      switchWorkspace(c.dataset.ows);
-      state.activePanel = null;
-      renderBarState();
+    body.querySelectorAll("[data-ows]").forEach(c => {
+      c.onmouseenter = () => {
+        state.ovFocusSection = "workspaces";
+        state.ovSelectedWsIdx = Number(c.dataset.owidx);
+      };
+      c.onclick = () => {
+        state.ovTrayMenuId = "";
+        state.ovMoveMenuWinId = "";
+        switchWorkspace(c.dataset.ows);
+        state.activePanel = null;
+        renderBarState();
+      };
     });
   }
 
@@ -6703,7 +7197,11 @@
         return;
       }
       if (state.activePanel) {
-        if (state.activePanel === "search" && state.searchOpenerFile) {
+        if (state.activePanel === "overview" && (state.ovTrayMenuId || state.ovMoveMenuWinId)) {
+          state.ovTrayMenuId = "";
+          state.ovMoveMenuWinId = "";
+          renderPanel();
+        } else if (state.activePanel === "search" && state.searchOpenerFile) {
           state.searchOpenerFile = null;
           renderPanel();
         } else if (state.activePanel === "control" && state.ccSubmenu !== "main") {
@@ -6716,6 +7214,42 @@
       } else if (["sysmon","media","notes"].some(id => state.widgets[id].editMode)) {
         ["sysmon","media","notes"].forEach(id => { state.widgets[id].editMode = false; });
         renderWidgetsLayer();
+      }
+    } else if (state.activePanel === "overview" && !state.tourActive && !e.target.closest("input, textarea")) {
+      const spaces = ["1", "2", "3", "M"];
+      if (e.key === "Tab") {
+        e.preventDefault();
+        state.ovTrayMenuId = "";
+        state.ovMoveMenuWinId = "";
+        state.ovFocusSection = state.ovFocusSection === "workspaces" ? "tray" : "workspaces";
+        renderPanel();
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        if (state.ovFocusSection === "tray") state.ovSelectedTrayIdx = (state.ovSelectedTrayIdx + 1) % state.trayItems.length;
+        else state.ovSelectedWsIdx = (state.ovSelectedWsIdx + 1) % spaces.length;
+        renderPanel();
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        if (state.ovFocusSection === "tray") state.ovSelectedTrayIdx = (state.ovSelectedTrayIdx - 1 + state.trayItems.length) % state.trayItems.length;
+        else state.ovSelectedWsIdx = (state.ovSelectedWsIdx - 1 + spaces.length) % spaces.length;
+        renderPanel();
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        if (state.ovFocusSection === "tray") {
+          const t = state.trayItems[state.ovSelectedTrayIdx];
+          if (t) state.ovTrayMenuId = state.ovTrayMenuId === t.id ? "" : t.id;
+          renderPanel();
+        } else {
+          switchWorkspace(spaces[state.ovSelectedWsIdx]);
+          state.activePanel = null;
+          renderBarState();
+        }
+      } else if (e.key === "Delete" && state.ovFocusSection === "workspaces") {
+        e.preventDefault();
+        const wsName = spaces[state.ovSelectedWsIdx];
+        state.windows.forEach(w => { if (w.ws === wsName) w.minimized = true; });
+        renderPanel();
+        renderWindows();
       }
     } else if (state.tourActive && e.key === "ArrowRight") {
       stepTour(1);
