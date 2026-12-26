@@ -160,7 +160,7 @@
   .autohide-hotzone { position: absolute; top: 0; left: 15%; right: 15%; height: 12px; z-index: 39; }
   .dynamic-bar-wrap {
     position: absolute;
-    top: 8px;
+    top: 5px;
     left: 50%;
     transform: translateX(-50%);
     z-index: 40;
@@ -176,11 +176,11 @@
 
   .dynamic-pill {
     border-radius: 22px;
-    width: 244px;
+    width: 218px;
     transition: width 0.24s var(--jelly), border-radius 0.18s ease, background 0.18s ease;
     overflow: hidden;
   }
-  .dynamic-pill.home-hover { width: 274px; border-radius: 20px; }
+  .dynamic-pill.home-hover:not(.expanded) { width: 260px; border-radius: 20px; }
   .dynamic-pill.expanded { border-radius: 20px; }
   .dynamic-pill.jelly-bounce { animation: jellyShake 0.44s var(--jelly); }
   @keyframes jellyShake {
@@ -191,8 +191,22 @@
     100% { transform: scale(1, 1) translateX(0); }
   }
 
-  /* HomeScreen 1:1 Layout */
-  .home-container { width: 100%; }
+  /* HomeScreen 1:1 Layout (exits completely with opacity 0 + scale 0.90 whenever a menu opens) */
+  .home-container {
+    width: 100%;
+    max-height: 130px;
+    opacity: 1;
+    transform: scale(1);
+    transform-origin: top center;
+    transition: opacity 0.14s var(--smooth), transform 0.24s var(--smooth), max-height 0.18s var(--smooth);
+  }
+  .dynamic-pill.expanded .home-container {
+    max-height: 0;
+    opacity: 0;
+    transform: scale(0.90);
+    overflow: hidden;
+    pointer-events: none;
+  }
   .bar-compact-row {
     height: 44px;
     padding: 0 18px;
@@ -277,13 +291,18 @@
   .bar-panel-body {
     max-height: 0;
     opacity: 0;
+    transform: scale(0.95);
+    transform-origin: top center;
     overflow: hidden;
-    transition: max-height 0.28s var(--jelly), opacity 0.2s ease, padding 0.2s ease;
+    pointer-events: none;
+    transition: max-height 0.24s var(--jelly), opacity 0.16s var(--smooth), transform 0.22s var(--jelly), padding 0.18s ease;
   }
   .dynamic-pill.expanded .bar-panel-body {
     padding: 14px;
-    max-height: calc(100vh - 82px);
+    max-height: calc(100vh - 36px);
     opacity: 1;
+    transform: scale(1);
+    pointer-events: auto;
     overflow-y: auto;
   }
   .bar-panel-body::-webkit-scrollbar { width: 4px; }
@@ -1924,9 +1943,16 @@
     minTray.style.display = minCount > 0 ? "flex" : "none";
   }
 
+  let panelClearTimer = null;
   function renderPanel() {
+    clearTimeout(panelClearTimer);
     const body = $("barPanelBody");
-    if (!state.activePanel) { body.innerHTML = ""; return; }
+    if (!state.activePanel) {
+      panelClearTimer = setTimeout(() => {
+        if (!state.activePanel) body.innerHTML = "";
+      }, 200);
+      return;
+    }
     if (state.activePanel === "control") renderControlCenter(body);
     else if (state.activePanel === "notifications") renderNotificationsPanel(body);
     else if (state.activePanel === "media") renderMediaPanel(body, false);
@@ -2696,6 +2722,13 @@
   const pill = $("dynamicPill");
   pill.addEventListener("mouseenter", () => { if (!state.activePanel) pill.classList.add("home-hover"); });
   pill.addEventListener("mouseleave", () => pill.classList.remove("home-hover"));
+  $("desktop").addEventListener("mousedown", e => {
+    if (!state.isLocked && state.activePanel && !e.target.closest("#dynamicBarWrap") && !e.target.closest("#quickHubWrap")) {
+      state.activePanel = null;
+      renderBarState();
+      renderPanel();
+    }
+  });
   $("barClockZone").addEventListener("wheel", e => { e.preventDefault(); toggleBarTimerMode(); });
   $("homeDateBtn").onclick = () => openPanel("calendar");
   $("homeMenuBtn").onclick = () => openPanel("control", "main");
