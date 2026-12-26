@@ -458,7 +458,7 @@ PanelWindow {
             SmoothRect {
                 anchors.fill: parent
                 radius: cardContainer.radius
-                color: Theme.isBarTranslucent ? Theme.barGlassBg : ((cardContainer.isPointerOverWidget || root.isEditMode) ? Theme.surfaceSolid : Theme.surface)
+                color: Theme.isBarTranslucent ? "transparent" : ((cardContainer.isPointerOverWidget || root.isEditMode) ? Theme.surfaceSolid : Theme.surface)
                 borderWidth: root.isEditMode ? 1.5 : 0
                 borderColor: (root.isEditMode || root.isDragging || root.isResizing) ? Theme.accent : "transparent"
                 z: -2
@@ -469,7 +469,8 @@ PanelWindow {
             LiquidGlassOverlay {
                 active: Theme.isBarTranslucent
                 radius: cardContainer.radius
-                showRim: !root.isEditMode
+                showRim: false
+                showGradient: true
                 z: -1
             }
 
