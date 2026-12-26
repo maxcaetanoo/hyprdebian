@@ -824,31 +824,69 @@
   @keyframes popupEnter { from { opacity: 0; transform: translateX(52px); } to { opacity: 1; transform: translateX(0); } }
   .notif-drain { position: absolute; bottom: 0; left: 0; height: 3px; background: var(--accent); transition: width 0.1s linear; }
 
-  /* Quick Access Radial Hub (44px DynamicCircleButton, 60px ring, 800ms clockwise spawn) */
-  .quick-hub-wrap { position: absolute; left: 26px; bottom: 26px; z-index: 50; width: 44px; height: 44px; }
+  /* Quick Access Hub (1:1 DynamicCircleButton.qml & WidgetGameBar.qml: borderless radial gradient, AssistiveTouch rings, draggable compact & expanded) */
+  .quick-hub-scene { position: absolute; inset: 0; z-index: 50; pointer-events: none; transition: opacity 0.18s ease; }
+  .quick-hub-scene.idle-discreet { opacity: 0.22; }
+  .quick-hub-scene.idle-discreet:hover,
+  .quick-hub-scene.open,
+  .quick-hub-scene.dragging { opacity: 1; }
   .quick-hub-btn {
-    position: relative; z-index: 2;
-    width: 44px; height: 44px; border-radius: 22px;
-    border: 1px solid var(--glass-rim); background: var(--glass-bg);
-    backdrop-filter: blur(18px); color: var(--fg); cursor: pointer;
-    display: grid; place-items: center; opacity: 0.34;
-    transition: opacity 0.18s ease, transform 0.22s var(--jelly), background 0.15s;
-    box-shadow: var(--shadow-elev); font-size: 18px;
+    position: absolute; z-index: 20;
+    width: 44px; height: 44px; border-radius: 50%; border: 0; padding: 0;
+    pointer-events: auto; cursor: grab;
+    background: radial-gradient(circle, rgba(var(--bg-rgb), 1.0) 0%, rgba(var(--bg-rgb), 0.94) 48%, rgba(var(--bg-rgb), 0.74) 78%, rgba(var(--bg-rgb), 0.55) 100%);
+    display: grid; place-items: center; color: var(--fg);
+    transition: transform 0.16s var(--jelly), background 0.15s ease;
   }
-  .quick-hub-btn:hover, .quick-hub-wrap.open .quick-hub-btn { opacity: 1; transform: scale(1.06); background: var(--accent); color: #11131c; }
-  .radial-sat {
-    position: absolute; left: 0; top: 0;
-    width: 44px; height: 44px; border-radius: 22px;
-    border: 1px solid var(--glass-rim);
-    background: radial-gradient(circle, var(--bg) 0%, var(--glass-notif) 100%);
-    backdrop-filter: blur(18px); color: var(--fg); cursor: pointer;
-    display: grid; place-items: center; font-size: 17px;
-    opacity: 0; transform: translate(0, 0) scale(0.35); pointer-events: none;
-    transition: transform 0.42s var(--jelly), opacity 0.24s ease, background 0.15s ease;
-    box-shadow: var(--shadow-elev);
+  .quick-hub-scene.open .quick-hub-btn {
+    background: radial-gradient(circle, rgba(var(--bg-rgb), 1.0) 0%, rgba(var(--bg-rgb), 0.96) 55%, rgba(var(--bg-rgb), 0.92) 100%);
   }
-  .quick-hub-wrap.open .radial-sat { opacity: 1; pointer-events: auto; }
-  .radial-sat:hover { background: var(--accent); color: #11131c; }
+  .quick-hub-btn:hover { transform: scale(1.06); }
+  .quick-hub-btn:active, .quick-hub-scene.dragging .quick-hub-btn { cursor: grabbing; transform: scale(0.94); }
+  .quick-hub-scene.no-anim .quick-hub-btn,
+  .quick-hub-scene.no-anim .dcircle-sat,
+  .quick-hub-scene.no-anim .quick-hub-tooltip { transition: none !important; }
+
+  .hub-rings-wrap { position: relative; width: 28px; height: 28px; display: grid; place-items: center; pointer-events: none; }
+  .hub-ring-outer { position: absolute; width: 26px; height: 26px; border-radius: 50%; background: rgba(var(--fg-rgb), 0.14); transition: width 0.2s var(--jelly), height 0.2s var(--jelly), background 0.15s ease; }
+  .hub-ring-mid { position: absolute; width: 18px; height: 18px; border-radius: 50%; background: rgba(var(--fg-rgb), 0.28); transition: width 0.2s var(--jelly), height 0.2s var(--jelly), background 0.15s ease; }
+  .hub-dot-inner { position: relative; width: 10px; height: 10px; border-radius: 50%; background: var(--fg); opacity: 0.90; transition: width 0.2s var(--jelly), height 0.2s var(--jelly), background 0.15s ease, opacity 0.15s ease; }
+  .quick-hub-btn:hover .hub-dot-inner,
+  .quick-hub-scene.open .hub-dot-inner { background: var(--accent); opacity: 1; }
+  .quick-hub-scene.open .hub-ring-outer { width: 28px; height: 28px; background: var(--accent-surf); }
+  .quick-hub-scene.open .hub-ring-mid { width: 20px; height: 20px; background: rgba(var(--accent-rgb), 0.36); }
+  .quick-hub-scene.open .hub-dot-inner { width: 11px; height: 11px; }
+
+  .dcircle-sat {
+    position: absolute; width: 44px; height: 44px; border-radius: 50%; border: 0; padding: 0;
+    background: radial-gradient(circle, rgba(var(--bg-rgb), 1.0) 0%, rgba(var(--bg-rgb), 0.94) 48%, rgba(var(--bg-rgb), 0.74) 78%, rgba(var(--bg-rgb), 0.48) 100%);
+    color: var(--fg); cursor: pointer; display: grid; place-items: center;
+    pointer-events: auto;
+    transition: transform 0.14s var(--jelly), color 0.14s ease;
+  }
+  .dcircle-sat .dcircle-glow {
+    position: absolute; inset: 0; border-radius: 50%; pointer-events: none; opacity: 0;
+    background: radial-gradient(circle, rgba(var(--accent-rgb), 0.28) 0%, rgba(var(--accent-rgb), 0.16) 65%, rgba(var(--accent-rgb), 0.04) 100%);
+    transition: opacity 0.14s ease;
+  }
+  .dcircle-sat.selected .dcircle-glow { opacity: 1; }
+  .dcircle-sat.selected { transform: scale(1.12); }
+  .dcircle-sat:hover { transform: scale(1.06); }
+  .dcircle-sat.pulse .nf { animation: pulseSoft 1.0s infinite ease-in-out; }
+  .quick-hub-tooltip {
+    position: absolute; height: 28px; padding: 0 12px; border-radius: 14px;
+    background: rgb(var(--bg-rgb)); color: var(--fg);
+    font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center;
+    white-space: nowrap; pointer-events: none; z-index: 16;
+    opacity: 0; transform: translateX(-50%) scale(0.9);
+    transition: opacity 0.14s ease, transform 0.17s var(--jelly);
+  }
+  .quick-hub-tooltip.visible { opacity: 1; transform: translateX(-50%) scale(1); }
+  .quick-apps-picker {
+    position: absolute; width: 260px; border-radius: 16px; padding: 10px 12px;
+    background: rgb(var(--bg-rgb)); box-shadow: var(--shadow-elev);
+    z-index: 30; pointer-events: auto;
+  }
 
   /* Fullscreen Lock Screen Overlay */
   .lock-overlay {
@@ -1110,15 +1148,12 @@
 
     <div id="notifPopupsStack" class="notif-popups-stack unlocked-only"></div>
 
-    <!-- AssistiveTouch Quick Access Radial Hub (Pure Nerd Font Icons) -->
-    <div id="quickHubWrap" class="quick-hub-wrap unlocked-only">
-      <button id="radialSat0" class="radial-sat" title="Screenshot"></button>
-      <button id="radialSat1" class="radial-sat" title="Record"></button>
-      <button id="radialSat2" class="radial-sat" title="Game Mode"></button>
-      <button id="radialSat3" class="radial-sat" title="Power"></button>
-      <button id="radialSat4" class="radial-sat" title="Quick Apps"></button>
-      <button id="radialSat5" class="radial-sat" title="Lock"></button>
-      <button id="quickHubBtn" class="quick-hub-btn" title="Quick Access (Ctrl+Ctrl)"></button>
+    <!-- AssistiveTouch Quick Access Hub (1:1 DynamicCircleButton.qml & WidgetGameBar.qml) -->
+    <div id="quickHubWrap" class="quick-hub-scene idle-discreet unlocked-only">
+      <div id="quickHubRingLayer"></div>
+      <div id="quickHubTooltip" class="quick-hub-tooltip"></div>
+      <div id="quickAppsPicker" class="quick-apps-picker" style="display:none;"></div>
+      <button id="quickHubBtn" class="quick-hub-btn" title="Quick Access (Ctrl+Ctrl • Drag to Move)"></button>
     </div>
 
     <!-- Bottom OSD Capsule (256x56 / 296x56) -->
@@ -1553,6 +1588,20 @@
     recording: false,
     recordingPaused: false,
     quickHubOpen: false,
+    hubNx: 0.96,
+    hubNy: 0.84,
+    radialMenuMode: "main",
+    hubHoveredIdx: -1,
+    hubSelectedIdx: -1,
+    hubDelaySec: 0,
+    hubRecAudio: true,
+    hubAppPickerOpen: false,
+    hubDragging: false,
+    quickApps: [
+      { id: "q_term", name: "Terminal", icon: NF.term },
+      { id: "q_files", name: "Files", icon: NF.folder },
+      { id: "q_web", name: "Firefox", icon: NF.web }
+    ],
     barTimerMode: false,
     isLocked: false,
     lockNotifsUnlocked: false,
@@ -2043,16 +2092,16 @@
           "**Move & Resize**: Hold on any widget briefly (or hover its top-right corner and click the pencil `󰏫`) to enter Edit Mode. Drag smoothly with alignment guides (dragging into another widget pushes it aside without overlap) or pull any of the 4 curved corners to resize.",
           "**System Monitor**: Resizes automatically between 2x2, 4x1, and 1x4 grids; click any tile (CPU/GPU/RAM/SSD) to flip it over for details.",
           "**Spotify Media**: Drag or click the progress bar, toggle Shuffle/Repeat, or click the microphone (`󰍬`) to switch to Synced Lyrics.",
-          "**Sticky Notes & Radial Menu**: Click circle tabs to switch pages, right-click a tab to delete, click `[ ]` checkboxes, hover the bottom edge for paper colors, or pull the curled bottom-right corner to detach a note! Press `Ctrl` twice quickly for the radial hub."
+          "**Sticky Notes & Radial Hub**: Click circle tabs to switch pages, right-click a tab to delete, click `[ ]` checkboxes, hover the bottom edge for paper colors, or pull the curled bottom-right corner to detach! Drag the translucent floating circle button anywhere (compact or open) or press `Ctrl` twice to fan out options clockwise with Screenshot, Record, Power & Quick Apps submenus."
         ],
         "pt-BR": [
           "**Mover & Redimensionar**: Segure sobre qualquer widget por meio segundo (ou clique no lápis `󰏫` no canto superior direito) para entrar no Modo Edição. Arraste com guias de alinhamento (empurrando outros widgets sem sobrepor) ou puxe os 4 cantos arredondados para aumentar/diminuir.",
           "**Monitor do Sistema**: Ajusta a grade automaticamente entre 2x2, 4x1 e 1x4; clique em qualquer bloco para virar e ver detalhes.",
           "**Spotify Media**: Controle a barra de tempo, Aleatório/Repetir ou clique no microfone (`󰍬`) para ver Letras sincronizadas.",
-          "**Notas Adesivas & Hub Radial**: Troque páginas pelas bolinhas no topo (botão direito exclui), marque caixinhas `[ ]`, passe no rodapé para trocar cores ou puxe a orelha inferior direita para destacar uma folha! Aperte `Ctrl` duas vezes para abrir o hub circular."
+          "**Notas Adesivas & Hub Circular**: Troque páginas pelas bolinhas no topo (botão direito exclui), passe no rodapé para trocar cores ou puxe a orelha inferior direita para destacar! Arraste o círculo flutuante para qualquer posição (aberto ou fechado) ou aperte `Ctrl` duas vezes para abrir em sentido horário com submenus de Captura, Gravação, Energia e Apps Rápidos."
         ]
       },
-      keys: "Ctrl x2 (Radial Hub) • Super+D (Overlay + Pin) • Alt+Space (Peek Pinned) • Super+G (Game Mode)",
+      keys: "Ctrl x2 (Radial Hub) • Arrow Keys + Enter (Navigate) • Super+D (Overlay + Pin) • Alt+Space (Peek Pinned)",
       enterScene: () => {
         exitLockClean();
         state.activeWs = "4";
@@ -2061,6 +2110,7 @@
         state.widgetOverlay = false;
         state.pinnedRevealed = false;
         state.widgetsEnabled = true;
+        state.radialMenuMode = "main";
         toggleQuickHub(true);
       },
       actions: [
@@ -2068,7 +2118,7 @@
         { label: { "en-US": "Overlay + Pin (Super+D)", "pt-BR": "Overlay + Fixar (Super+D)" }, cls: "secondary", fn: () => { state.widgetOverlay = !state.widgetOverlay; state.pinnedRevealed = false; applyThemeCss(); renderWidgetsLayer(); } },
         { label: { "en-US": "Peek Pinned (Alt+Space)", "pt-BR": "Espiar Fixados (Alt+Space)" }, cls: "secondary", fn: () => { state.pinnedRevealed = !state.pinnedRevealed; state.widgetOverlay = false; renderWidgetsLayer(); } },
         { label: { "en-US": "Reset Widgets", "pt-BR": "Resetar Widgets" }, cls: "secondary", fn: () => resetAllWidgets() },
-        { label: { "en-US": "Replay Radial Menu", "pt-BR": "Animar Menu Radial" }, cls: "secondary", fn: () => { toggleQuickHub(false); setTimeout(() => toggleQuickHub(true), 120); } },
+        { label: { "en-US": "Replay 800ms Ring", "pt-BR": "Animar 800ms" }, cls: "secondary", fn: () => { toggleQuickHub(false); setTimeout(() => { state.radialMenuMode = "main"; toggleQuickHub(true); }, 120); } },
         { label: { "en-US": "Toggle Game Mode", "pt-BR": "Alternar Modo Jogo" }, cls: "secondary", fn: () => toggleGameMode() }
       ],
       tour: [
@@ -2098,9 +2148,9 @@
         },
         {
           target: "#quickHubBtn",
-          title: { "en-US": "Floating Quick Access (Double Ctrl)", "pt-BR": "Hub Circular Rápido (Ctrl x2)" },
-          text: { "en-US": "Press Ctrl twice quickly—or click this floating button—to fan out quick actions: Screenshot, Record, Game Mode, Power, App Search & Lock Screen.", "pt-BR": "Aperte Ctrl duas vezes rápido — ou clique neste botão — para abrir em círculo os atalhos de Print, Gravação, Modo Jogo, Energia, Busca e Bloqueio." },
-          prepare: () => { ["sysmon","media","notes"].forEach(id => { state.widgets[id].editMode = false; }); renderWidgetsLayer(); toggleQuickHub(true); }
+          title: { "en-US": "Draggable Quick Access Circle", "pt-BR": "Círculo Rápido Arrastável" },
+          text: { "en-US": "Drag this AssistiveTouch button anywhere on screen (both closed and expanded—it stays clear of the top bar). Click it or press Ctrl twice to open clockwise actions & submenus, then navigate by mouse or arrows!", "pt-BR": "Arraste este botão circular para qualquer lugar da tela (fechado ou aberto—ele nunca fica sobre a barra superior). Clique ou aperte Ctrl duas vezes para abrir em sentido horário e navegar por mouse ou setas!" },
+          prepare: () => { ["sysmon","media","notes"].forEach(id => { state.widgets[id].editMode = false; }); renderWidgetsLayer(); state.radialMenuMode = "main"; toggleQuickHub(true); }
         }
       ]
     }
@@ -2111,6 +2161,15 @@
   // ------------------------------------------------------------------
   const $ = id => document.getElementById(id);
 
+  const QUICK_PICKER_CATALOG = [
+    { id: "q_term", name: "Terminal", icon: NF.term },
+    { id: "q_files", name: "Files", icon: NF.folder },
+    { id: "q_web", name: "Firefox", icon: NF.web },
+    { id: "q_music", name: "Spotify", icon: NF.spotify },
+    { id: "q_game", name: "Games", icon: NF.game },
+    { id: "q_clock", name: "Timer", icon: NF.timer }
+  ];
+
   function initStaticGlyphs() {
     $("barClockGlyph").textContent = NF.clock;
     $("barBatGlyph").textContent = NF.bat3;
@@ -2118,22 +2177,19 @@
     $("lockUserGlyph").textContent = NF.user;
     $("lockFingerPulse").textContent = NF.fprint;
     $("bioRingIcon").textContent = NF.fprint;
-    $("quickHubBtn").innerHTML = nf(NF.apps, 18);
-    $("radialSat0").innerHTML = nf(NF.capture, 16);
-    $("radialSat1").innerHTML = nf(NF.rec, 16);
-    $("radialSat2").innerHTML = nf(NF.game, 16);
-    $("radialSat3").innerHTML = nf(NF.off, 16);
-    $("radialSat4").innerHTML = nf(NF.search, 16);
-    $("radialSat5").innerHTML = nf(NF.lock, 16);
+    renderQuickHub();
   }
 
   function applyThemeCss() {
     const desktop = $("desktop");
     desktop.style.setProperty("--bg", state.isDark ? "#1e1e2e" : "#eff1f5");
+    desktop.style.setProperty("--bg-rgb", state.isDark ? "30, 30, 46" : "239, 241, 245");
+    desktop.style.setProperty("--fg-rgb", state.isDark ? "243, 245, 252" : "24, 25, 36");
     desktop.style.setProperty("--raw-fg", state.isDark ? "#cdd6f4" : "#4c4f69");
     desktop.style.setProperty("--fg", state.isDark ? "#f3f5fc" : "#181924");
     desktop.style.setProperty("--muted", state.isDark ? "#b8c2df" : "#565a73");
     desktop.style.setProperty("--accent", state.accent);
+    desktop.style.setProperty("--accent-rgb", hexToRgb(state.accent).join(", "));
     desktop.style.setProperty("--accent-surf", state.accent + "2e");
     desktop.style.setProperty("--surface", state.isDark ? "rgba(30, 30, 46, 0.85)" : "rgba(239, 241, 245, 0.88)");
     desktop.style.setProperty("--surface-hover", state.isDark ? "rgba(243, 245, 252, 0.08)" : "rgba(24, 25, 36, 0.08)");
@@ -2429,19 +2485,301 @@
     renderLockNotifications();
   }
 
-  function toggleQuickHub(forceState) {
-    state.quickHubOpen = forceState !== undefined ? forceState : !state.quickHubOpen;
-    const wrap = $("quickHubWrap");
-    wrap.classList.toggle("open", state.quickHubOpen);
-    const radius = 64;
-    for (let i = 0; i < 6; i++) {
-      const sat = $("radialSat" + i);
-      const angle = (-90 + i * 60) * Math.PI / 180;
-      const tx = Math.round(Math.cos(angle) * radius);
-      const ty = Math.round(Math.sin(angle) * radius);
-      sat.style.transitionDelay = state.quickHubOpen ? (i * 95) + "ms" : "0ms";
-      sat.style.transform = state.quickHubOpen ? `translate(${tx}px, ${ty}px) scale(1)` : "translate(0px, 0px) scale(0.35)";
+  // ------------------------------------------------------------------
+  // 5b. 1:1 DynamicCircleButton & WidgetGameBar Radial Hub Controller
+  // ------------------------------------------------------------------
+  const HUB_SIZE = 44, HUB_RADIUS = 60, HUB_EXPAND_PAD = HUB_RADIUS + (HUB_SIZE / 2) + 16, HUB_BOT_RES = 38;
+  let hubAnimRaf = 0, hubAnimProgress = 0;
+
+  function getHubItems() {
+    const lang = state.locale;
+    const isPt = lang === "pt-BR";
+    if (state.radialMenuMode === "screenshot") {
+      return [
+        { kind: "screenshot", id: "shot_full", icon: NF.mon, label: isPt ? "Tela Cheia" : "Full Screen", activeColor: "var(--accent)" },
+        { kind: "screenshot", id: "shot_area", icon: NF.capture, label: isPt ? "Área" : "Area", activeColor: "var(--accent)" },
+        { kind: "screenshot", id: "shot_window", icon: NF.overview, label: isPt ? "Janela" : "Window", activeColor: "var(--accent)" },
+        { kind: "screenshot", id: "shot_delay", icon: NF.timer, label: (isPt ? "Atraso: " : "Delay: ") + state.hubDelaySec + "s", activeColor: "var(--accent)", isToggle: true, isOn: state.hubDelaySec > 0 },
+        { kind: "screenshot", id: "shot_more", icon: NF.menu, label: isPt ? "Mais" : "More", activeColor: "var(--accent)" }
+      ];
     }
+    if (state.radialMenuMode === "record") {
+      if (state.recording) {
+        return [
+          { kind: "record", id: "rec_stop", icon: NF.rec, label: isPt ? "Parar Gravação" : "Stop Record", activeColor: "var(--power-off)", isAlert: true },
+          { kind: "record", id: "rec_pause", icon: state.recordingPaused ? NF.play : NF.pause, label: state.recordingPaused ? (isPt ? "Retomar" : "Resume") : (isPt ? "Pausar" : "Pause"), activeColor: "var(--accent)" },
+          { kind: "record", id: "rec_more", icon: NF.menu, label: isPt ? "Mais" : "More", activeColor: "var(--accent)" }
+        ];
+      }
+      return [
+        { kind: "record", id: "rec_full", icon: NF.rec, label: isPt ? "Gravar Tela" : "Record Screen", activeColor: "var(--accent)" },
+        { kind: "record", id: "rec_area", icon: NF.capture, label: isPt ? "Gravar Área" : "Record Area", activeColor: "var(--accent)" },
+        { kind: "record", id: "rec_window", icon: NF.overview, label: isPt ? "Gravar Janela" : "Record Window", activeColor: "var(--accent)" },
+        { kind: "record", id: "rec_audio", icon: NF.mic, label: state.hubRecAudio ? (isPt ? "Áudio ON" : "Audio ON") : (isPt ? "Áudio OFF" : "Audio OFF"), activeColor: "var(--accent)", isToggle: true, isOn: state.hubRecAudio },
+        { kind: "record", id: "rec_more", icon: NF.menu, label: isPt ? "Mais" : "More", activeColor: "var(--accent)" }
+      ];
+    }
+    if (state.radialMenuMode === "power") {
+      return [
+        { kind: "power", id: "shutdown", icon: NF.off, label: isPt ? "Desligar" : "Shutdown", activeColor: "var(--power-off)" },
+        { kind: "power", id: "reboot", icon: NF.reb, label: isPt ? "Reiniciar" : "Reboot", activeColor: "var(--reboot)" },
+        { kind: "power", id: "lock", icon: NF.lock, label: isPt ? "Bloquear" : "Lock", activeColor: "var(--lock)" },
+        { kind: "power", id: "suspend", icon: NF.moon, label: isPt ? "Suspender" : "Suspend", activeColor: "var(--accent)" },
+        { kind: "power", id: "logout", icon: NF.out, label: isPt ? "Sair" : "Logout", activeColor: "var(--logout)" }
+      ];
+    }
+    if (state.radialMenuMode === "apps") {
+      const items = state.quickApps.slice(0, 6).map((a, i) => ({
+        kind: "app", appIdx: i, id: a.id, icon: a.icon, label: a.name, activeColor: "var(--accent)"
+      }));
+      if (items.length < 6) {
+        items.push({ kind: "addApp", id: "addApp", icon: NF.plus, label: isPt ? "Adicionar" : "Add App", activeColor: "var(--accent)" });
+      }
+      return items;
+    }
+    return [
+      { kind: "main", id: "screenshot", icon: NF.capture, label: isPt ? "Captura" : "Screenshot", activeColor: "var(--accent)" },
+      { kind: "main", id: "record", icon: NF.rec, label: isPt ? "Gravar Tela" : "Record", activeColor: "var(--power-off)" },
+      { kind: "main", id: "gamemode", icon: NF.game, label: tr("gameMode"), activeColor: "var(--accent)", isToggle: true, isOn: state.gameMode },
+      { kind: "main", id: "power", icon: NF.off, label: isPt ? "Energia" : "Power Menu", activeColor: "var(--power-off)" },
+      { kind: "main", id: "apps", icon: NF.apps, label: isPt ? "Acesso Rápido" : "Quick Apps", activeColor: "var(--accent)" },
+      { kind: "main", id: "lock", icon: NF.lock, label: isPt ? "Bloquear" : "Lock Screen", activeColor: "var(--lock)" }
+    ];
+  }
+
+  function resolveHubBarClearance(cx, cy, minX, maxX, minY, maxY, winW, padRadius) {
+    let x = Math.max(minX, Math.min(maxX, cx));
+    let y = Math.max(minY, Math.min(maxY, cy));
+    const pill = $("dynamicPill");
+    const barW = (pill && pill.offsetWidth > 60) ? pill.offsetWidth : 218;
+    const barH = (pill && pill.offsetHeight > 30) ? pill.offsetHeight : 44;
+    const gap = 9, halfForb = (barW * 0.5) + gap + padRadius;
+    const barCx = winW * 0.5, barL = barCx - halfForb, barR = barCx + halfForb, barBot = 5 + barH + gap + padRadius;
+    if (x > barL && x < barR && y < barBot) {
+      let best = Infinity, bx = x, by = y;
+      if (barBot <= maxY && (barBot - y) < best) { best = barBot - y; bx = x; by = barBot; }
+      if (barL >= minX && (x - barL) < best) { best = x - barL; bx = barL; by = y; }
+      if (barR <= maxX && (barR - x) < best) { best = barR - x; bx = barR; by = y; }
+      x = bx; y = by;
+    }
+    return { x, y };
+  }
+
+  function getHubCenters() {
+    const d = $("desktop");
+    const w = Math.max(640, d ? d.clientWidth : 980);
+    const h = Math.max(460, d ? d.clientHeight : 680);
+    const half = HUB_SIZE / 2;
+    const minX = half, maxX = Math.max(minX, w - half);
+    const minY = half, maxY = Math.max(minY, h - half);
+    const rawCx = minX + (maxX - minX) * state.hubNx;
+    const rawCy = minY + (maxY - minY) * state.hubNy;
+    return {
+      w, h, minX, maxX, minY, maxY,
+      collapsed: resolveHubBarClearance(rawCx, rawCy, minX, maxX, minY, maxY, w, half),
+      expanded: resolveHubBarClearance(rawCx, rawCy, HUB_EXPAND_PAD, Math.max(HUB_EXPAND_PAD, w - HUB_EXPAND_PAD), HUB_EXPAND_PAD, Math.max(HUB_EXPAND_PAD, h - (HUB_EXPAND_PAD + HUB_BOT_RES)), w, HUB_EXPAND_PAD)
+    };
+  }
+
+  function computeCirclePose(idx, total, progress, radius) {
+    const n = Math.max(1, total), p = Math.max(0, Math.min(1, progress)), top = -Math.PI / 2;
+    if (n === 1) {
+      const e = 1 - Math.pow(1 - p, 3);
+      return { x: 0, y: -radius * e, scale: 0.35 + 0.65 * e, opacity: Math.min(1, p / 0.25) };
+    }
+    const t0 = 0.16, span = (1 - t0) / (n - 1), step = (Math.PI * 2) / n;
+    if (idx === 0) {
+      const loc = Math.max(0, Math.min(1, p / t0)), e = 1 - Math.pow(1 - loc, 3);
+      return { x: 0, y: -radius * e, scale: 0.35 + 0.65 * e, opacity: Math.min(1, loc / 0.35) };
+    }
+    const startT = t0 + ((idx - 1) * span);
+    if (p <= startT) return { x: 0, y: -radius, scale: 0.35, opacity: 0 };
+    const loc = Math.max(0, Math.min(1, (p - startT) / span)), e = 1 - Math.pow(1 - loc, 3);
+    const ang = top + (idx * step * e), pop = Math.min(1, loc / 0.30);
+    return { x: Math.cos(ang) * radius, y: Math.sin(ang) * radius, scale: 0.45 + 0.55 * pop, opacity: Math.min(1, loc / 0.18) };
+  }
+
+  function positionHubElements() {
+    const btn = $("quickHubBtn"), layer = $("quickHubRingLayer"), tip = $("quickHubTooltip"), picker = $("quickAppsPicker");
+    if (!btn || !layer) return;
+    const ctrs = getHubCenters();
+    const ctr = state.quickHubOpen ? ctrs.expanded : ctrs.collapsed;
+    btn.style.left = Math.round(ctr.x - HUB_SIZE / 2) + "px";
+    btn.style.top = Math.round(ctr.y - HUB_SIZE / 2) + "px";
+
+    const items = getHubItems();
+    layer.querySelectorAll(".dcircle-sat").forEach((sat, idx) => {
+      const pose = computeCirclePose(idx, items.length, hubAnimProgress, HUB_RADIUS);
+      sat.style.left = Math.round(ctr.x + pose.x - HUB_SIZE / 2) + "px";
+      sat.style.top = Math.round(ctr.y + pose.y - HUB_SIZE / 2) + "px";
+      sat.style.opacity = state.quickHubOpen ? String(pose.opacity) : "0";
+      sat.style.pointerEvents = state.quickHubOpen && pose.opacity > 0.2 ? "auto" : "none";
+      const baseScale = state.hubSelectedIdx === idx ? 1.12 : (state.hubHoveredIdx === idx ? 1.06 : 1);
+      sat.style.transform = `scale(${(pose.scale * baseScale).toFixed(3)})`;
+    });
+
+    const tipIdx = state.hubHoveredIdx >= 0 ? state.hubHoveredIdx : state.hubSelectedIdx;
+    const tipText = (state.quickHubOpen && !state.hubAppPickerOpen && tipIdx >= 0 && items[tipIdx]) ? items[tipIdx].label : "";
+    tip.textContent = tipText;
+    tip.style.left = Math.round(ctr.x) + "px";
+    tip.style.top = Math.round(ctr.y + HUB_RADIUS + HUB_SIZE / 2 + 12) + "px";
+    tip.classList.toggle("visible", tipText.length > 0);
+
+    if (state.hubAppPickerOpen && state.quickHubOpen) {
+      picker.style.display = "block";
+      picker.style.left = Math.round(Math.max(16, Math.min(ctrs.w - 276, ctr.x - 130))) + "px";
+      picker.style.top = Math.round(Math.max(60, Math.min(ctrs.h - 210, ctr.y - 100))) + "px";
+    } else {
+      picker.style.display = "none";
+    }
+  }
+
+  function renderQuickHub() {
+    const wrap = $("quickHubWrap"), btn = $("quickHubBtn"), layer = $("quickHubRingLayer"), picker = $("quickAppsPicker");
+    if (!wrap || !btn || !layer) return;
+    const isSub = state.radialMenuMode !== "main";
+    wrap.classList.toggle("open", state.quickHubOpen);
+    wrap.classList.toggle("idle-discreet", !state.quickHubOpen && !state.hubDragging);
+    wrap.classList.toggle("dragging", state.hubDragging);
+
+    btn.innerHTML = isSub
+      ? nf(NF.caretL, 18, `color:${state.hubHoveredIdx===-2?"var(--accent)":"var(--muted)"}`)
+      : `<div class="hub-rings-wrap"><span class="hub-ring-outer"></span><span class="hub-ring-mid"></span><span class="hub-dot-inner"></span></div>`;
+
+    const items = getHubItems();
+    layer.innerHTML = items.map((it, i) => {
+      const isAct = (it.isToggle && it.isOn) || (it.kind === "main" && it.id === "record" && state.recording) || Boolean(it.isAlert);
+      const isSel = state.hubSelectedIdx === i, isHi = isSel || state.hubHoveredIdx === i;
+      let col = "var(--fg)";
+      if ((it.kind === "main" && it.id === "record" && state.recording) || it.isAlert) col = "var(--power-off)";
+      else if (it.kind === "power") col = isHi ? it.activeColor : "var(--fg)";
+      else if (isAct || isHi) col = it.activeColor;
+      const op = it.isToggle ? (it.isOn ? 1 : (isHi ? 0.85 : 0.40)) : 1;
+      const pulse = (it.kind === "main" && it.id === "record" && state.recording) ? "pulse" : "";
+      return `<button class="dcircle-sat ${isSel?"selected":""} ${pulse}" data-hsat="${i}" title="${it.label}" style="color:${col};">${`<span class="dcircle-glow"></span>`}${nf(it.icon, it.kind==="addApp"?18:17, `opacity:${op};`)}</button>`;
+    }).join("");
+
+    layer.querySelectorAll("[data-hsat]").forEach(b => {
+      const idx = Number(b.dataset.hsat);
+      b.onmouseenter = () => { state.hubHoveredIdx = idx; positionHubElements(); b.style.color = items[idx].activeColor; };
+      b.onmouseleave = () => { if (state.hubHoveredIdx === idx) state.hubHoveredIdx = -1; renderQuickHub(); positionHubElements(); };
+      b.onclick = e => { e.stopPropagation(); triggerHubItem(items[idx]); };
+      b.oncontextmenu = e => {
+        if (items[idx] && items[idx].id === "shot_delay") { e.preventDefault(); state.hubDelaySec = Math.max(0, state.hubDelaySec - 1); renderQuickHub(); }
+      };
+      b.onwheel = e => {
+        if (items[idx] && items[idx].id === "shot_delay") { e.preventDefault(); state.hubDelaySec = Math.max(0, Math.min(30, state.hubDelaySec + (e.deltaY < 0 ? 1 : -1))); renderQuickHub(); }
+      };
+    });
+
+    if (state.hubAppPickerOpen) {
+      const added = new Set(state.quickApps.map(a => a.id));
+      picker.innerHTML = `<div style="font-size:11px;font-weight:700;margin-bottom:8px;">Add Quick App (${state.quickApps.length}/6)</div>`
+        + QUICK_PICKER_CATALOG.map(a => `<div class="card-mini cc-box" style="min-height:36px;padding:6px 10px;margin-bottom:5px;opacity:${added.has(a.id)?0.45:1};" data-qpick="${a.id}">${nf(a.icon, 14, "color:var(--accent)")}<span style="flex:1;font-size:11px;font-weight:700;">${a.name}</span><span style="font-size:10px;color:var(--accent);">${added.has(a.id)?"Added":"+"}</span></div>`).join("");
+      picker.querySelectorAll("[data-qpick]").forEach(row => row.onclick = () => {
+        const app = QUICK_PICKER_CATALOG.find(x => x.id === row.dataset.qpick);
+        if (app && !added.has(app.id) && state.quickApps.length < 6) {
+          state.quickApps.push({ ...app });
+          state.hubAppPickerOpen = false;
+          renderQuickHub(); positionHubElements();
+        }
+      });
+    }
+    positionHubElements();
+  }
+
+  function startClockwiseSpawn() {
+    cancelAnimationFrame(hubAnimRaf);
+    hubAnimProgress = 0;
+    const tStart = performance.now();
+    const tick = now => {
+      hubAnimProgress = Math.min(1, (now - tStart) / 800);
+      positionHubElements();
+      if (hubAnimProgress < 1 && state.quickHubOpen) hubAnimRaf = requestAnimationFrame(tick);
+    };
+    hubAnimRaf = requestAnimationFrame(tick);
+  }
+
+  function switchHubSubmenu(nextMode) {
+    state.radialMenuMode = nextMode;
+    state.hubHoveredIdx = -1;
+    state.hubSelectedIdx = -1;
+    state.hubAppPickerOpen = false;
+    renderQuickHub();
+    startClockwiseSpawn();
+  }
+
+  function triggerHubItem(item) {
+    if (!item) return;
+    if (item.kind === "main") {
+      if (item.id === "screenshot") switchHubSubmenu("screenshot");
+      else if (item.id === "record") switchHubSubmenu("record");
+      else if (item.id === "gamemode") { toggleGameMode(); renderQuickHub(); }
+      else if (item.id === "power") switchHubSubmenu("power");
+      else if (item.id === "apps") switchHubSubmenu("apps");
+      else if (item.id === "lock") { toggleQuickHub(false); setLocked(true); }
+      return;
+    }
+    if (item.kind === "screenshot") {
+      if (item.id === "shot_delay") { state.hubDelaySec = (state.hubDelaySec + 3) % 12; renderQuickHub(); }
+      else if (item.id === "shot_more") { toggleQuickHub(false); openPanel("control", "capture"); }
+      else { toggleQuickHub(false); spawnNotification("Capture", "Screenshot Saved", item.label + (state.hubDelaySec > 0 ? ` (${state.hubDelaySec}s delay)` : ""), false, "Open"); }
+      return;
+    }
+    if (item.kind === "record") {
+      if (item.id === "rec_audio") { state.hubRecAudio = !state.hubRecAudio; renderQuickHub(); }
+      else if (item.id === "rec_more") { toggleQuickHub(false); openPanel("control", "capture"); }
+      else if (item.id === "rec_stop") { state.recording = false; state.recordingPaused = false; state.radialMenuMode = "main"; renderBarState(); renderQuickHub(); }
+      else if (item.id === "rec_pause") { state.recordingPaused = !state.recordingPaused; renderBarState(); renderQuickHub(); }
+      else { state.recording = true; state.recordingPaused = false; toggleQuickHub(false); renderBarState(); }
+      return;
+    }
+    if (item.kind === "power") {
+      toggleQuickHub(false);
+      if (item.id === "lock") setLocked(true);
+      else showOsd("theme", item.label);
+      return;
+    }
+    if (item.kind === "addApp") {
+      state.hubAppPickerOpen = !state.hubAppPickerOpen;
+      renderQuickHub();
+      return;
+    }
+    if (item.kind === "app") {
+      toggleQuickHub(false);
+      showOsd("theme", "Launch: " + item.label);
+    }
+  }
+
+  function selectHubDirection(dirX, dirY) {
+    const items = getHubItems(), count = items.length;
+    if (count === 0) return;
+    const top = -Math.PI / 2, step = (Math.PI * 2) / count;
+    const entries = items.map((_, i) => {
+      const a = top + i * step, ux = Math.cos(a), uy = Math.sin(a);
+      return { idx: i, ux, uy, proj: ux * dirX + uy * dirY };
+    });
+    let best = entries[0];
+    if (state.hubSelectedIdx >= 0 && Math.abs(dirY) > 0 && Math.abs(entries[state.hubSelectedIdx].ux) > 0.15) {
+      const cur = entries[state.hubSelectedIdx], sign = cur.ux > 0 ? 1 : -1;
+      const sameSide = entries.filter(e => e.idx !== cur.idx && e.ux * sign > 0.15 && (e.uy - cur.uy) * dirY > 0.05)
+        .sort((a, b) => Math.abs(a.uy - cur.uy) - Math.abs(b.uy - cur.uy));
+      if (sameSide.length) { state.hubSelectedIdx = sameSide[0].idx; renderQuickHub(); return; }
+    }
+    entries.forEach(e => { if (e.proj > best.proj) best = e; });
+    state.hubSelectedIdx = best.idx;
+    renderQuickHub();
+  }
+
+  function toggleQuickHub(forceState) {
+    const next = forceState !== undefined ? Boolean(forceState) : !state.quickHubOpen;
+    state.quickHubOpen = next;
+    state.hubHoveredIdx = -1;
+    state.hubSelectedIdx = -1;
+    state.hubAppPickerOpen = false;
+    if (!next) { state.radialMenuMode = "main"; cancelAnimationFrame(hubAnimRaf); hubAnimProgress = 0; }
+    renderQuickHub();
+    if (next) startClockwiseSpawn();
   }
 
   // ------------------------------------------------------------------
@@ -4403,7 +4741,7 @@
   $("tourTipClose").onclick = () => endTour();
   $("tourTipPrev").onclick = () => stepTour(-1);
   $("tourTipNext").onclick = () => stepTour(1);
-  window.addEventListener("resize", () => { renderWidgetsLayer(); renderTourOverlay(); });
+  window.addEventListener("resize", () => { renderWidgetsLayer(); positionHubElements(); renderTourOverlay(); });
 
   const pill = $("dynamicPill");
   pill.addEventListener("mouseenter", () => { if (!state.activePanel) pill.classList.add("home-hover"); });
@@ -4413,19 +4751,64 @@
       state.activePanel = null;
       renderBarState();
       renderPanel();
+    } else if (!state.isLocked && state.quickHubOpen && !state.tourActive && !e.target.closest("#quickHubWrap") && !e.target.closest("#tourOverlayLayer")) {
+      toggleQuickHub(false);
     }
   });
   $("barClockZone").addEventListener("wheel", e => { e.preventDefault(); toggleBarTimerMode(); });
   $("homeDateBtn").onclick = () => openPanel("calendar");
   $("homeMenuBtn").onclick = () => openPanel("control", "main");
 
-  $("quickHubBtn").onclick = () => toggleQuickHub();
-  $("radialSat0").onclick = () => { toggleQuickHub(false); spawnNotification("Capture", "Screenshot Saved", "~/Pictures/Screenshots/shot.png", false, "Open"); };
-  $("radialSat1").onclick = () => { state.recording = !state.recording; toggleQuickHub(false); renderBarState(); };
-  $("radialSat2").onclick = () => { toggleQuickHub(false); toggleGameMode(); };
-  $("radialSat3").onclick = () => { toggleQuickHub(false); showOsd("theme", "Power Menu"); };
-  $("radialSat4").onclick = () => { toggleQuickHub(false); openPanel("search"); };
-  $("radialSat5").onclick = () => { toggleQuickHub(false); selectTutorialStep(5); };
+  // 1:1 DynamicCircleButton Drag (both compact & open) + click to toggle/back
+  (function wireQuickHubDrag() {
+    const btn = $("quickHubBtn"), wrap = $("quickHubWrap");
+    let sx = 0, sy = 0, startCx = 0, startCy = 0, moved = false;
+    btn.onmousedown = e => {
+      if (e.button !== 0) return;
+      e.preventDefault(); e.stopPropagation();
+      const ctrs = getHubCenters();
+      const ctr = state.quickHubOpen ? ctrs.expanded : ctrs.collapsed;
+      sx = e.clientX; sy = e.clientY;
+      startCx = ctr.x; startCy = ctr.y;
+      moved = false;
+
+      const onMove = me => {
+        const dx = me.clientX - sx, dy = me.clientY - sy;
+        if (!moved && Math.hypot(dx, dy) >= 6) {
+          moved = true;
+          state.hubDragging = true;
+          wrap.classList.add("dragging", "no-anim");
+          wrap.classList.remove("idle-discreet");
+        }
+        if (!moved) return;
+        const b = getHubCenters();
+        const spanX = Math.max(1, b.maxX - b.minX), spanY = Math.max(1, b.maxY - b.minY);
+        const exp = state.quickHubOpen;
+        const cMinX = exp ? HUB_EXPAND_PAD : b.minX, cMaxX = exp ? Math.max(cMinX, b.w - HUB_EXPAND_PAD) : b.maxX;
+        const cMinY = exp ? HUB_EXPAND_PAD : b.minY, cMaxY = exp ? Math.max(cMinY, b.h - (HUB_EXPAND_PAD + HUB_BOT_RES)) : b.maxY;
+        const res = resolveHubBarClearance(startCx + dx, startCy + dy, cMinX, cMaxX, cMinY, cMaxY, b.w, exp ? HUB_EXPAND_PAD : HUB_SIZE / 2);
+        state.hubNx = Math.max(0, Math.min(1, (res.x - b.minX) / spanX));
+        state.hubNy = Math.max(0, Math.min(1, (res.y - b.minY) / spanY));
+        positionHubElements();
+        if (state.tourActive) renderTourOverlay();
+      };
+      const onUp = () => {
+        window.removeEventListener("mousemove", onMove);
+        window.removeEventListener("mouseup", onUp);
+        state.hubDragging = false;
+        wrap.classList.remove("dragging", "no-anim");
+        if (moved) {
+          renderQuickHub();
+          return;
+        }
+        if (state.hubAppPickerOpen) { state.hubAppPickerOpen = false; renderQuickHub(); }
+        else if (state.radialMenuMode !== "main") switchHubSubmenu("main");
+        else toggleQuickHub();
+      };
+      window.addEventListener("mousemove", onMove);
+      window.addEventListener("mouseup", onUp);
+    };
+  })();
 
   $("lockPassInput").oninput = () => renderLockDots();
   $("lockPassInput").addEventListener("keydown", e => {
@@ -4453,7 +4836,12 @@
   window.addEventListener("keydown", e => {
     if (e.key === "Escape") {
       if (state.tourActive) { endTour(); return; }
-      if (state.quickHubOpen) { toggleQuickHub(false); return; }
+      if (state.hubAppPickerOpen) { state.hubAppPickerOpen = false; renderQuickHub(); return; }
+      if (state.quickHubOpen) {
+        if (state.radialMenuMode !== "main") switchHubSubmenu("main");
+        else toggleQuickHub(false);
+        return;
+      }
       if (state.activePanel) {
         if (state.activePanel === "control" && state.ccSubmenu !== "main") {
           state.ccSubmenu = "main";
@@ -4470,6 +4858,23 @@
       stepTour(1);
     } else if (state.tourActive && e.key === "ArrowLeft") {
       stepTour(-1);
+    } else if (state.quickHubOpen && !state.tourActive && !e.target.closest("input, textarea")) {
+      if (e.key === "ArrowLeft") { e.preventDefault(); selectHubDirection(-1, 0); }
+      else if (e.key === "ArrowRight") { e.preventDefault(); selectHubDirection(1, 0); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); selectHubDirection(0, -1); }
+      else if (e.key === "ArrowDown") { e.preventDefault(); selectHubDirection(0, 1); }
+      else if (e.key === "Enter" && state.hubSelectedIdx >= 0) {
+        e.preventDefault(); triggerHubItem(getHubItems()[state.hubSelectedIdx]);
+      } else if (e.key === "Backspace" && state.radialMenuMode !== "main") {
+        e.preventDefault(); switchHubSubmenu("main");
+      } else if (e.key === "Delete" && state.radialMenuMode === "apps" && state.hubSelectedIdx >= 0) {
+        const it = getHubItems()[state.hubSelectedIdx];
+        if (it && it.kind === "app") {
+          state.quickApps.splice(it.appIdx, 1);
+          state.hubSelectedIdx = Math.max(0, state.quickApps.length - 1);
+          renderQuickHub();
+        }
+      }
     }
   });
   window.addEventListener("keyup", e => {
