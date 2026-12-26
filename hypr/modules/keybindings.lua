@@ -277,6 +277,10 @@ function M.setup(ctx)
     end
 
     hl.on("input.keyboard.key", function(keycode, timestamp, state)
+        if hl.get_current_submap() == "tutorial" then
+            return
+        end
+
         if mediaSpaceHeld and state == 0 and (keycode == 65 or keycode == 133 or keycode == 134) then
             finishMediaSpacePress()
         end
@@ -399,6 +403,95 @@ function M.setup(ctx)
         hl.bind("mouse:276", hl.dsp.exec_cmd(ctx.userBinDir .. "/qs-media next; quickshell ipc call osd mediaAction next"), { mouse = true })
         hl.bind("catchall", function() end, { non_consuming = true })
     end)
+
+    -- Submap de passthrough total para o tutorial interativo: desativa binds do Hyprland enquanto
+    -- a aba [QS-CAPTURE] estiver em foco com o cursor dentro da janela.
+    hl.define_submap("tutorial", function()
+        hl.bind(mainMod .. " + SHIFT + Escape", function()
+            hl.dispatch(hl.dsp.submap("reset"))
+        end)
+        hl.bind("catchall", function() end, { non_consuming = true })
+    end)
+
+    local tutorialWatchGen = 0
+
+    local function readVec2(v)
+        if type(v) ~= "table" then
+            return nil, nil
+        end
+        local x = v.x or v[1]
+        local y = v.y or v[2]
+        if type(x) ~= "number" or type(y) ~= "number" then
+            return nil, nil
+        end
+        return x, y
+    end
+
+    local function isTutorialCaptureActiveWindow()
+        local okW, win = pcall(hl.get_active_window)
+        if not okW or not win then
+            return false
+        end
+        local title = win.title or ""
+        if not title:find("[QS-CAPTURE]", 1, true) then
+            return false
+        end
+        local okC, cur = pcall(hl.get_cursor_pos)
+        local wx, wy = readVec2(win.at)
+        local ww, wh = readVec2(win.size)
+        if okC and cur and wx and wy and ww and wh and ww > 0 and wh > 0 then
+            local cx, cy = readVec2(cur)
+            if cx and cy then
+                if cx < wx or cx > (wx + ww) or cy < wy or cy > (wy + wh) then
+                    return false
+                end
+            end
+        end
+        return true
+    end
+
+    local function scheduleTutorialWatchdog()
+        tutorialWatchGen = tutorialWatchGen + 1
+        local gen = tutorialWatchGen
+        hl.timer(function()
+            if tutorialWatchGen ~= gen then
+                return
+            end
+            if hl.get_current_submap() ~= "tutorial" then
+                return
+            end
+            if not isTutorialCaptureActiveWindow() then
+                hl.dispatch(hl.dsp.submap("reset"))
+                return
+            end
+            scheduleTutorialWatchdog()
+        end, { timeout = 250, type = "oneshot" })
+    end
+
+    local function syncTutorialSubmap()
+        local okS, curSubmap = pcall(hl.get_current_submap)
+        if not okS then
+            return
+        end
+        if curSubmap == "lock" then
+            return
+        end
+        if isTutorialCaptureActiveWindow() then
+            if curSubmap ~= "tutorial" then
+                hl.dispatch(hl.dsp.submap("tutorial"))
+            end
+            scheduleTutorialWatchdog()
+        elseif curSubmap == "tutorial" then
+            tutorialWatchGen = tutorialWatchGen + 1
+            hl.dispatch(hl.dsp.submap("reset"))
+        end
+    end
+
+    hl.on("window.title", syncTutorialSubmap)
+    hl.on("window.active", syncTutorialSubmap)
+    hl.on("window.close", syncTutorialSubmap)
+    hl.on("window.destroy", syncTutorialSubmap)
+    hl.on("layer.opened", syncTutorialSubmap)
 
     local closeWindowBind = hl.bind(mainMod .. " + Q", function()
         local win = ctx.getActiveWindowInCurrentWorkspace

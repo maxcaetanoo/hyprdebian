@@ -6379,8 +6379,11 @@
 
   function renderKbCaptureBadge() {
     const btn = $("kbCaptureBtn");
-    if (!btn) return;
     const active = isKbCaptureActive();
+    document.title = active
+      ? "[QS-CAPTURE] hyprdebian — Interactive System Tutorial"
+      : "hyprdebian — Interactive System Tutorial & User Manual";
+    if (!btn) return;
     btn.classList.toggle("active", active);
     btn.title = tr("kbCapTip");
     const statusTxt = state.kbKeyLockActive
@@ -6393,7 +6396,7 @@
   }
 
   function isKbCaptureActive() {
-    return state.kbPointerInside && !document.hidden;
+    return state.kbPointerInside && !document.hidden && document.hasFocus();
   }
 
   let kbComboTimer = 0;
@@ -6457,11 +6460,13 @@
   document.addEventListener("mouseenter", () => setPointerInsideTutorial(true));
   document.addEventListener("mousemove", () => {
     if (!state.kbPointerInside) setPointerInsideTutorial(true);
+    else if (isKbCaptureActive() && !document.title.includes("[QS-CAPTURE]")) renderKbCaptureBadge();
   }, { passive: true });
   document.addEventListener("mouseleave", () => setPointerInsideTutorial(false));
   document.documentElement.addEventListener("mouseleave", e => {
     if (!e.relatedTarget) setPointerInsideTutorial(false);
   });
+  window.addEventListener("focus", () => renderKbCaptureBadge());
   window.addEventListener("blur", () => setPointerInsideTutorial(false));
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) setPointerInsideTutorial(false);
@@ -6664,11 +6669,25 @@
       flashKbCombo(prefix + "+" + keyLower);
       return true;
     }
+    if (code === "Enter" || keyLower === "e") {
+      e.preventDefault();
+      const targetId = code === "Enter" ? "w1" : "w2";
+      const w = state.windows.find(x => x.id === targetId);
+      if (w) {
+        w.minimized = false;
+        switchWorkspace(w.ws);
+      }
+      flashKbCombo(prefix + (code === "Enter" ? "+Return" : "+E"));
+      return true;
+    }
     return false;
   }
 
   window.addEventListener("keydown", e => {
-    if (handleCapturedBind(e)) return;
+    if (handleCapturedBind(e)) {
+      e.stopPropagation();
+      return;
+    }
     if (state.isLocked && state.lockViewMode === "power" && e.key === "Escape") {
       state.lockViewMode = "password";
       renderLockDots();
@@ -6720,15 +6739,15 @@
         }
       }
     }
-  });
+  }, true);
   window.addEventListener("keyup", e => {
     if (!isKbCaptureActive()) return;
     if (e.key === "Control") {
       const now = Date.now();
-      if (now - lastCtrlUp < 450) { toggleQuickHub(); flashKbCombo("Ctrl x2"); lastCtrlUp = 0; }
+      if (now - lastCtrlUp < 450) { e.preventDefault(); e.stopPropagation(); toggleQuickHub(); flashKbCombo("Ctrl x2"); lastCtrlUp = 0; }
       else lastCtrlUp = now;
     }
-  });
+  }, true);
 
   function updateClockTick() {
     const d = new Date();
