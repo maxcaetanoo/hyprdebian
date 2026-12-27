@@ -2566,6 +2566,8 @@
     clockSizePx: 98,
     volume: 70,
     muted: false,
+    micVol: 80,
+    micMuted: false,
     brightness: 78,
     wifiOn: true,
     wifiNet: "Home-5GHz",
@@ -3102,17 +3104,17 @@
       },
       how: {
         "en-US": [
-          "Click the **Volume** (`-` / `+` / `Mute`) and **Brightness** (`-` / `+`) buttons below to preview the single-row progress bar capsule.",
+          "Click the **Volume** (`-` / `+` / `Mute`), **Mic** (`-` / `+`), and **Brightness** (`-` / `+`) buttons below to preview the single-row progress bar capsule (`Ctrl+Volume Keys` adjusts microphone gain).",
           "Use the **Workspace** buttons (`WS 1`, `WS 2`, `WS 3`, `Magic`) to switch desktops and see the numbered circle or magic wand icon follow your focused monitor.",
           "The capsule is click-through so it never interrupts windows underneath, and hides automatically when locked so the Lock Screen status card takes over."
         ],
         "pt-BR": [
-          "Clique nos botões de **Volume** (`-` / `+` / `Mudo`) e **Brilho** (`-` / `+`) abaixo para ver a cápsula horizontal com barra de progresso em linha única.",
+          "Clique nos botões de **Volume** (`-` / `+` / `Mudo`), **Mic** (`-` / `+`) e **Brilho** (`-` / `+`) abaixo para ver a cápsula horizontal (`Ctrl+Teclas de Volume` ajusta o volume do microfone).",
           "Use os botões de **Espaço** (`WS 1`, `WS 2`, `WS 3`, `Magic`) para trocar de desktop e ver o número ou a varinha mágica acompanhar o monitor em foco.",
           "A cápsula deixa todos os cliques passarem livremente para as janelas atrás e dá lugar ao card da tela de bloqueio quando o sistema está travado."
         ]
       },
-      keys: "Volume Keys • Brightness Keys • Super+1..9 (Workspaces) • Super+S (Magic)",
+      keys: "Volume Keys • Ctrl+Volume Keys (Mic Volume) • Brightness Keys • Super+1..9 (Workspaces) • Super+S (Magic)",
       enterScene: () => {
         exitLockClean();
         state.activePanel = null;
@@ -3124,6 +3126,8 @@
         { label: { "en-US": "Vol -", "pt-BR": "Vol -" }, cls: "secondary", fn: () => { state.muted = false; state.volume = Math.max(0, state.volume - 10); showOsd("volume"); } },
         { label: { "en-US": "Vol +", "pt-BR": "Vol +" }, cls: "", fn: () => { state.muted = false; state.volume = Math.min(100, state.volume + 10); showOsd("volume"); } },
         { label: { "en-US": "Mute", "pt-BR": "Mudo" }, cls: "secondary", fn: () => { state.muted = !state.muted; showOsd("volume"); } },
+        { label: { "en-US": "Mic -", "pt-BR": "Mic -" }, cls: "secondary", fn: () => { state.micMuted = false; state.micVol = Math.max(0, state.micVol - 10); showOsd("micVolume"); } },
+        { label: { "en-US": "Mic +", "pt-BR": "Mic +" }, cls: "secondary", fn: () => { state.micMuted = false; state.micVol = Math.min(100, state.micVol + 10); showOsd("micVolume"); } },
         { label: { "en-US": "Bright -", "pt-BR": "Brilho -" }, cls: "secondary", fn: () => { state.brightness = Math.max(5, state.brightness - 10); showOsd("brightness"); } },
         { label: { "en-US": "Bright +", "pt-BR": "Brilho +" }, cls: "", fn: () => { state.brightness = Math.min(100, state.brightness + 10); showOsd("brightness"); } },
         { label: { "en-US": "WS 1", "pt-BR": "Espaço 1" }, cls: "secondary", fn: () => switchWorkspace("1") },
@@ -3486,8 +3490,12 @@
     const sub = state.isDark ? "rgba(255,255,255,0.72)" : "rgba(30,36,51,0.68)";
     const cyan = state.isDark ? "#38bdf8" : "#0284c7";
     const gold = state.isDark ? "#fbbf24" : "#d97706";
+    const green = state.isDark ? "#4ade80" : "#16a34a";
     if (kind === "volume") {
       return `<svg viewBox="0 0 64 64" fill="none"><path d="M16 26.5h6.5l8.8-7.5c1.1-.95 2.7-.16 2.7 1.28v23.44c0 1.44-1.6 2.23-2.7 1.28l-8.8-7.5H16a2.5 2.5 0 01-2.5-2.5v-6A2.5 2.5 0 0116 26.5z" fill="${ink}" fill-opacity=".94"/><path d="M39.5 25.5a9.2 9.2 0 010 13" stroke="${cyan}" stroke-width="3.6" stroke-linecap="round"/><path d="M44.5 20.5a15.8 15.8 0 010 23" stroke="${cyan}" stroke-width="3.6" stroke-linecap="round" stroke-opacity=".8"/></svg>`;
+    }
+    if (kind === "microphone" || kind === "micVolume") {
+      return `<svg viewBox="0 0 64 64" fill="none"><rect x="25.5" y="15" width="13" height="20.5" rx="6.5" fill="${ink}" fill-opacity=".94"/><path d="M20.5 31a11.5 11.5 0 0023 0" stroke="${green}" stroke-width="3.4" stroke-linecap="round"/><line x1="32" y1="42.5" x2="32" y2="48" stroke="${ink}" stroke-opacity=".94" stroke-width="3.4" stroke-linecap="round"/><line x1="25.5" y1="48" x2="38.5" y2="48" stroke="${ink}" stroke-opacity=".94" stroke-width="3.4" stroke-linecap="round"/></svg>`;
     }
     if (kind === "brightness") {
       return `<svg viewBox="0 0 64 64" fill="none"><circle cx="32" cy="32" r="8.2" fill="#f59e0b"/><g stroke="#f59e0b" stroke-width="3.4" stroke-linecap="round"><line x1="32" y1="15.5" x2="32" y2="19.5"/><line x1="32" y1="44.5" x2="32" y2="48.5"/><line x1="15.5" y1="32" x2="19.5" y2="32"/><line x1="44.5" y1="32" x2="48.5" y2="32"/><line x1="20.3" y1="20.3" x2="23.2" y2="23.2"/><line x1="40.8" y1="40.8" x2="43.7" y2="43.7"/><line x1="43.7" y1="20.3" x2="40.8" y2="23.2"/><line x1="23.2" y1="40.8" x2="20.3" y2="43.7"/></g></svg>`;
@@ -3516,7 +3524,7 @@
     const waveEl = $("osdWave");
 
     osd.classList.toggle("media-wide", kind === "media");
-    osd.classList.toggle("status-pill", kind !== "volume" && kind !== "brightness" && kind !== "media");
+    osd.classList.toggle("status-pill", kind !== "volume" && kind !== "brightness" && kind !== "micVolume" && kind !== "media");
     iconEl.classList.remove("muted-bg", "ios-hud", "media-squircle", "svg-squircle", "ws-squircle");
     if (dotEl) dotEl.style.display = "none";
     if (waveEl) waveEl.style.display = "none";
@@ -3530,6 +3538,18 @@
       fillEl.style.width = state.volume + "%";
       fillEl.style.background = state.muted ? "var(--muted)" : "var(--accent)";
       fillEl.style.opacity = state.muted ? "0.40" : "1";
+      levelRow.style.display = "flex";
+      textCol.style.display = "none";
+    } else if (kind === "micVolume") {
+      iconEl.innerHTML = getOsdSvg("micVolume");
+      iconEl.classList.add("svg-squircle");
+      iconEl.style.opacity = state.micMuted ? "0.40" : "1";
+      valEl.textContent = state.micMuted ? tr("muted") : state.micVol + "%";
+      valEl.style.color = "var(--fg)";
+      valEl.style.opacity = state.micMuted ? "0.55" : "0.92";
+      fillEl.style.width = state.micVol + "%";
+      fillEl.style.background = state.micMuted ? "var(--muted)" : "var(--accent)";
+      fillEl.style.opacity = state.micMuted ? "0.40" : "1";
       levelRow.style.display = "flex";
       textCol.style.display = "none";
     } else if (kind === "brightness") {
