@@ -1236,17 +1236,18 @@
   .theme-mini-pill:hover { background: var(--surface-hover); }
   .theme-mini-pill.active { background: var(--accent-surf); border-color: var(--accent); color: var(--accent); }
 
-  /* 1:1 WallpaperMenuScreen.qml (880x220 horizontal carousel + Zen floating filter/search + inline glass bar) */
-  .dynamic-pill.wp-mode .bar-panel-body { padding: 10px !important; overflow: visible !important; }
-  .wp-panel-stage { position: relative; width: 100%; height: 200px; overflow: hidden; }
-  .wp-top-hotzone { position: absolute; top: 0; left: 0; right: 0; height: 24px; z-index: 12; }
+  /* 1:1 WallpaperMenuScreen.qml (1536x230 horizontal 5-card carousel + full-width top Search-first bar & standard API filters) */
+  .dynamic-pill.wp-mode .bar-panel-body { padding: 0 14px 12px !important; overflow: visible !important; }
+  .wp-panel-stage { position: relative; width: 100%; height: 218px; overflow: hidden; }
+  .wp-top-hotzone { position: absolute; top: 0; left: 0; right: 0; height: 46px; z-index: 12; }
   .wp-carousel {
-    display: flex; align-items: center; gap: 12px; height: 200px;
-    overflow-x: auto; padding: 0 2px; scrollbar-width: none; scroll-behavior: smooth;
+    position: absolute; top: 46px; left: 0; right: 0; bottom: 0;
+    display: flex; align-items: center; gap: 12px; height: 172px;
+    overflow-x: auto; padding: 0; scrollbar-width: none; scroll-behavior: smooth;
   }
   .wp-carousel::-webkit-scrollbar { display: none; }
   .wp-card {
-    position: relative; flex: 0 0 270px; height: 200px; border-radius: 14px; overflow: hidden;
+    position: relative; flex: 0 0 calc((100% - 48px) / 5); height: 172px; border-radius: 14px; overflow: hidden;
     cursor: pointer; border: 1px solid rgba(255,255,255,0.12);
     opacity: 0.38; transform: scale(0.96);
     transition: opacity 0.18s ease, transform 0.22s var(--jelly), border-color 0.16s ease;
@@ -1312,35 +1313,35 @@
   .wp-side-btn.del:hover { background: rgba(255, 95, 86, 0.35); border-color: var(--danger); color: var(--danger); }
   .wp-side-btn.save:hover { background: rgba(166, 227, 161, 0.30); border-color: var(--reboot); color: var(--reboot); }
 
-  /* Zen Floating Filter & Search Bars */
-  .wp-floating-filter {
-    position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 30;
-    height: 32px; padding: 0 10px; border-radius: 10px;
-    background: rgba(var(--bg-rgb), 0.90); border: 1px solid var(--border-subtle);
-    display: flex; align-items: center; gap: 6px; white-space: nowrap;
+  /* Unified Full-Width Top Search + Source & API Filter Bar */
+  .wp-top-bar {
+    position: absolute; top: 7px; left: 0; right: 0; z-index: 30;
+    height: 32px; display: flex; align-items: center; gap: 8px;
     opacity: 0; pointer-events: none; transition: opacity 0.18s ease;
   }
-  .wp-floating-filter.visible { opacity: 1; pointer-events: auto; }
+  .wp-top-bar.visible { opacity: 1; pointer-events: auto; }
+  .wp-search-box {
+    flex: 1; min-width: 140px; height: 32px; padding: 0 10px; border-radius: 9px;
+    background: rgba(var(--bg-rgb), 0.90); border: 1px solid var(--border-subtle);
+    display: flex; align-items: center; gap: 8px;
+  }
+  .wp-search-box:focus-within { border-color: var(--accent); }
+  .wp-filter-group {
+    height: 32px; padding: 0 4px; border-radius: 9px;
+    background: rgba(var(--bg-rgb), 0.90); border: 1px solid var(--border-subtle);
+    display: flex; align-items: center; gap: 4px; white-space: nowrap; flex-shrink: 0;
+  }
   .wp-fpill {
-    height: 24px; padding: 0 8px; border-radius: 7px; border: 1px solid transparent;
+    height: 24px; padding: 0 8px; border-radius: 6px; border: 1px solid transparent;
     background: var(--glass-card); color: var(--fg); font-size: 9px; font-weight: 700;
     display: inline-flex; align-items: center; gap: 4px; cursor: pointer;
     transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
   }
   .wp-fpill:hover { background: var(--surface-hover); }
   .wp-fpill.open { background: var(--accent-surf); border-color: var(--accent); color: var(--accent); }
-
-  .wp-floating-search {
-    position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 35;
-    width: min(380px, calc(100% - 24px)); height: 32px; padding: 0 10px; border-radius: 10px;
-    background: rgba(var(--bg-rgb), 0.94); border: 1.2px solid var(--accent);
-    display: flex; align-items: center; gap: 8px;
-    opacity: 0; pointer-events: none; transition: opacity 0.16s ease;
-  }
-  .wp-floating-search.visible { opacity: 1; pointer-events: auto; }
   .wp-dropdown {
-    position: absolute; top: 44px; left: 50%; transform: translateX(-50%); z-index: 40;
-    width: 210px; max-height: 148px; overflow-y: auto; border-radius: 10px; padding: 4px;
+    position: absolute; top: 43px; left: 50%; transform: translateX(-50%); z-index: 40;
+    width: 210px; max-height: 158px; overflow-y: auto; border-radius: 10px; padding: 4px;
     background: rgba(var(--bg-rgb), 0.96); border: 1.2px solid var(--accent);
     box-shadow: var(--shadow-elev); display: none; flex-direction: column; gap: 2px;
   }
@@ -2270,9 +2271,21 @@
     themeFilter: "",
     iconFamily: "whitesur",
     cursorFamily: "bibata-modern",
-    wpCategory: "saved",
-    wpAutoria: "all",
+    wpSourceMode: "saved",
+    wpSite: "wallhaven",
+    wpCategory: "all",
+    wpWhTheme: "",
     wpSort: "date_added",
+    wpTopRange: "1M",
+    wpResolution: "",
+    wpRatio: "",
+    wpBooruCat: "",
+    wpYandereCat: "",
+    wpBooruOrder: "",
+    wpWmCat: "featured",
+    wpBingCat: "all",
+    wpBingMkt: "en-US",
+    wpPicsumStyle: "",
     wpSearch: "",
     wpFiltersVisible: false,
     wpSearchMode: false,
@@ -2690,26 +2703,27 @@
       chip: { "en-US": "5. Wallpapers", "pt-BR": "5. Wallpapers" },
       title: { "en-US": "Wallpaper Carousel, Zen Filters & Inline Actions", "pt-BR": "Carrossel de Wallpapers, Filtros Zen & Ações no Card" },
       what: {
-        "en-US": "A wide 880x220 horizontal carousel of full-bleed wallpaper cards. Hover the top edge (or press Tab) for Zen filters, click any card to apply with a green checkmark, or hover a card to rename inline or delete/save.",
-        "pt-BR": "Um carrossel horizontal amplo (880x220) com miniaturas em tela cheia do card. Passe no topo (ou aperte Tab) para revelar os filtros Zen, clique na foto para aplicar na hora, ou passe o mouse no card para renomear inline ou excluir/salvar."
+        "en-US": "A compact 1536x230 horizontal carousel displaying 5 widescreen wallpaper cards at a time, with a blank top bar space that reveals full-width Search + Downloaded/Online source & standard API filters on Tab or hover.",
+        "pt-BR": "Um carrossel horizontal compacto (1536x230) exibindo sempre 5 papéis de parede por vez, com um espaço superior vazio que revela a busca antes dos filtros (Baixadas/Online e filtros padrão da API ao selecionar Online) via Tab ou hover."
       },
       how: {
         "en-US": [
-          "**Instant Apply**: Click any card (or browse with Left/Right/Wheel + Enter) to apply the wallpaper immediately and trigger the top-right green check animation.",
+          "**5-Card Widescreen Carousel**: Shows 5 wallpaper cards side by side. Click any card (or browse with Left/Right/Wheel + Enter) to apply it immediately with the top-right green check animation.",
           "**Inline Rename & Trash/Save**: Hover any saved card to reveal its bottom glass bar—click the centered name box to rename directly inline, or click the trash button (`󰆴`) on the right. Online cards show `󰆓` to save permanently.",
-          "**Zen Top Filters & Instant Search**: Hover near the top edge of the carousel (or press `Tab`) to toggle Category / Author / Sort dropdowns, or simply start typing to open the centered Search bar."
+          "**Search First + Site Filters Before Single Toggle (`Tab` without wrap)**: Hover the top area or press `Tab` to reveal the full-width top bar (`Tab` enters directly into the `Site` and site-specific filters without wrapping back to the beginning, never focusing the text input). The single `Online / Downloaded` toggle button sits at the far end of the filter bar, and every provider offers rich Category filters ahead of any orientation options."
         ],
         "pt-BR": [
-          "**Aplicação Direta**: Clique em qualquer imagem (ou use Setas/Scroll + Enter) para aplicar o wallpaper na hora com o check verde animado no canto superior direito.",
+          "**Carrossel de 5 Imagens**: Exibe sempre 5 papéis de parede lado a lado. Clique em qualquer imagem (ou use Setas/Scroll + Enter) para aplicar na hora com o check verde animado.",
           "**Renomear Inline & Excluir/Salvar**: Passe o cursor sobre um card salvo para abrir a barra inferior—clique no nome para editar direto no cartão ou na lixeira (`󰆴`) à direita. Cards online exibem `󰆓` para baixar.",
-          "**Filtros Zen & Busca Direta**: Encoste o cursor no topo da barra (ou aperte `Tab`) para revelar Categoria, Autoria, Ordem e Busca—ou comece a digitar diretamente para pesquisar."
+          "**Pesquisa Antes + Filtros Antes do Botão Único (`Tab` sem retorno)**: Passe o cursor no topo ou aperte `Tab` para revelar a barra superior (`Tab` vai direto para `Site` e filtros específicos sem voltar ao começo ao chegar no fim). Um único botão alterna `Online / Baixadas` ao clicar e fica no final da barra, com foco maior em filtros de Categorias em vez de posição da imagem."
         ]
       },
-      keys: "Super+W (Open) • Top Hover / Tab (Zen Filters) • Type (Search) • Left/Right/Enter (Apply) • Del (Delete)",
+      keys: "Super+W (Open) • Top Hover / Tab (Top Bar) • Type (Search) • Left/Right/Enter (Apply) • Del (Delete)",
       enterScene: () => {
         exitLockClean();
         state.activeWs = "4";
         state.activePanel = "wallpaper";
+        state.wpSourceMode = "saved";
         state.wpFiltersVisible = false;
         state.wpSearchMode = false;
         state.wpDropdownIdx = -1;
@@ -2719,8 +2733,8 @@
       actions: [
         { label: { "en-US": "Prev Card", "pt-BR": "Card Anterior" }, cls: "secondary", fn: () => selectWallpaper((state.wallpaperIdx - 1 + WALLPAPERS.length) % WALLPAPERS.length) },
         { label: { "en-US": "Next Card", "pt-BR": "Próximo Card" }, cls: "", fn: () => selectWallpaper((state.wallpaperIdx + 1) % WALLPAPERS.length) },
-        { label: { "en-US": "Zen Filters (Tab)", "pt-BR": "Filtros Zen (Tab)" }, cls: "secondary", fn: () => { if (state.activePanel !== "wallpaper") openPanel("wallpaper"); state.wpSearchMode = false; state.wpFiltersVisible = !state.wpFiltersVisible; state.wpDropdownIdx = -1; renderPanel(); } },
-        { label: { "en-US": "Search Mode", "pt-BR": "Modo Busca" }, cls: "secondary", fn: () => { if (state.activePanel !== "wallpaper") openPanel("wallpaper"); state.wpFiltersVisible = false; state.wpSearchMode = !state.wpSearchMode; renderPanel(); } },
+        { label: { "en-US": "Top Bar (Tab)", "pt-BR": "Barra Topo (Tab)" }, cls: "secondary", fn: () => { if (state.activePanel !== "wallpaper") openPanel("wallpaper"); state.wpFiltersVisible = !state.wpFiltersVisible; state.wpSearchMode = state.wpFiltersVisible; state.wpDropdownIdx = -1; renderPanel(); } },
+        { label: { "en-US": "Toggle Online", "pt-BR": "Alternar Online" }, cls: "secondary", fn: () => { if (state.activePanel !== "wallpaper") openPanel("wallpaper"); state.wpSourceMode = state.wpSourceMode === "saved" ? "online" : "saved"; state.wpFiltersVisible = true; state.wpDropdownIdx = -1; renderPanel(); } },
         { label: { "en-US": "Use Wallpaper Colors", "pt-BR": "Usar Cores do Wallpaper" }, cls: "secondary", fn: () => selectColorTheme(0) }
       ],
       tour: [
@@ -2728,19 +2742,19 @@
           target: "#wpCarousel .wp-card.selected",
           title: { "en-US": "Apply, Rename Inline & Trash/Save", "pt-BR": "Aplicar, Renomear & Lixeira/Salvar" },
           text: { "en-US": "Click any card to apply it immediately with the animated green checkmark. Hover a card for the bottom glass bar to rename inline or click Delete/Save.", "pt-BR": "Clique em qualquer cartão para aplicar na hora com o check verde animado. Passe o cursor no card para editar o nome na barra inferior ou clicar na lixeira/disquete." },
-          prepare: () => { state.activePanel = "wallpaper"; state.wpCategory = "saved"; state.wpFiltersVisible = false; state.wpSearchMode = false; renderBarState(); renderPanel(); }
+          prepare: () => { state.activePanel = "wallpaper"; state.wpSourceMode = "saved"; state.wpFiltersVisible = false; state.wpSearchMode = false; renderBarState(); renderPanel(); }
         },
         {
           target: "#wpFilterBar",
-          title: { "en-US": "Zen Floating Filter Bar", "pt-BR": "Barra Flutuante de Filtros Zen" },
-          text: { "en-US": "Hidden cleanly until you hover the top edge or press Tab—switch between Saved and online galleries (General, Anime, All), sorting, or Search.", "pt-BR": "Fica oculta até encostar no topo ou apertar Tab—alterne entre Salvos e galerias online (Geral, Anime, Todos), ordenação ou Busca." },
-          prepare: () => { state.activePanel = "wallpaper"; state.wpCategory = "all"; state.wpFiltersVisible = true; state.wpSearchMode = false; state.wpDropdownIdx = -1; renderBarState(); renderPanel(); }
+          title: { "en-US": "Full-Width Search & Standard API Filters", "pt-BR": "Pesquisa + Filtros Baixadas / Online" },
+          text: { "en-US": "Hidden cleanly until you hover the top area or press Tab—Search sits first on the left, followed by Downloaded/Online and standard API filters (Category, Order, Resolution, Ratio) when Online is chosen.", "pt-BR": "Fica oculto até encostar no topo ou apertar Tab—a busca vem primeiro à esquerda, seguida de Baixadas/Online e os filtros padrão da API (Categoria, Ordem, Resolução, Proporção) quando Online está ativo." },
+          prepare: () => { state.activePanel = "wallpaper"; state.wpSourceMode = "online"; state.wpFiltersVisible = true; state.wpSearchMode = false; state.wpDropdownIdx = -1; renderBarState(); renderPanel(); }
         },
         {
           target: "#depthClock",
           title: { "en-US": "Synced Depth & Pywal Palette", "pt-BR": "Profundidade e Paleta Reativa" },
           text: { "en-US": "Applying a wallpaper swaps both its foreground depth cutout behind the clock and updates the 7 accent color circles inside Theme settings.", "pt-BR": "Aplicar um wallpaper atualiza o recorte na frente do relógio e recalcula as 7 bolinhas de destaque no menu Tema." },
-          prepare: () => { state.activePanel = null; state.wpFiltersVisible = false; state.wpCategory = "saved"; renderBarState(); renderPanel(); }
+          prepare: () => { state.activePanel = null; state.wpFiltersVisible = false; state.wpSourceMode = "saved"; renderBarState(); renderPanel(); }
         }
       ]
     },
@@ -3886,7 +3900,7 @@
     const panelWidths = {
       control: "360px", notifications: "360px", media: "410px",
       timer: "420px", search: "460px", clipboard: "460px",
-      calendar: "500px", overview: "min(776px, calc(100vw - 440px))", wallpaper: "min(880px, calc(100vw - 450px))"
+      calendar: "500px", overview: "min(776px, calc(100vw - 440px))", wallpaper: "min(1536px, calc(100vw - 120px))"
     };
     if (hasPanel) {
       pill.style.width = panelWidths[state.activePanel] || "360px";
@@ -4141,7 +4155,7 @@
   let wpHideTimer = null;
   function renderWallpaperPanel(body) {
     const q = state.wpSearch.trim().toLowerCase();
-    const isSavedCat = state.wpCategory === "saved";
+    const isSavedCat = state.wpSourceMode === "saved";
     const pool = isSavedCat
       ? WALLPAPERS.map((w, idx) => ({ w, idx, isSaved: true }))
       : [
@@ -4149,49 +4163,119 @@
           ...state.wpExtraOnline.map((w, idx) => ({ w, idx: WALLPAPERS.length + idx, isSaved: false }))
         ];
     const list = pool.filter(({ w }) => {
-      if (state.wpCategory === "general" && w.sub !== "general") return false;
-      if (state.wpCategory === "anime" && w.sub !== "anime") return false;
+      if (!isSavedCat && state.wpCategory === "general" && w.sub !== "general") return false;
+      if (!isSavedCat && state.wpCategory === "anime" && w.sub !== "anime") return false;
       if (q && !w.name.toLowerCase().includes(q) && !w.id.toLowerCase().includes(q)) return false;
       return true;
     });
 
-    const catLabels = { saved: tr("savedWp"), general: tr("generalWp"), anime: tr("animeWp"), all: tr("allWp") };
-    const dropModels = [
-      [
-        { id: "saved", label: tr("savedWp"), icon: NF.wpSaved },
-        { id: "general", label: tr("generalWp"), icon: NF.wpGen },
-        { id: "anime", label: tr("animeWp"), icon: NF.wpAnime },
-        { id: "all", label: tr("allWp"), icon: NF.wpAll }
-      ],
-      [
-        { id: "all", label: "All", icon: NF.wpAll },
-        { id: "creative", label: "Original", icon: NF.edit },
-        { id: "franchise", label: "Franchise", icon: NF.wpAnime }
-      ],
-      [
-        { id: "date_added", label: "Latest", icon: NF.chkOn },
-        { id: "toplist", label: "Toplist", icon: NF.perf },
-        { id: "favorites", label: "Favorites", icon: NF.star }
-      ]
+    const siteLabels = { wallhaven: "Wallhaven", picsum: "Picsum", konachan: "Konachan", yandere: "Yande.re", safebooru: "Safebooru", wikimedia: "Wikimedia", bing: "Bing" };
+    const catLabels = { all: tr("allWp"), general: tr("generalWp"), anime: tr("animeWp"), people: "People" };
+    const siteOptList = [
+      { id: "wallhaven", label: "Wallhaven", icon: NF.wifi },
+      { id: "picsum", label: "Picsum", icon: NF.wpGen },
+      { id: "konachan", label: "Konachan", icon: NF.wpAnime },
+      { id: "yandere", label: "Yande.re", icon: NF.wpAnime },
+      { id: "safebooru", label: "Safebooru", icon: NF.wpAll },
+      { id: "wikimedia", label: "Wikimedia", icon: NF.wpAll },
+      { id: "bing", label: "Bing", icon: NF.disp }
     ];
-    const activeDropList = (state.wpDropdownIdx >= 0 && state.wpDropdownIdx <= 2) ? dropModels[state.wpDropdownIdx] : [];
-    const activeDropVal = state.wpDropdownIdx === 0 ? state.wpCategory : (state.wpDropdownIdx === 1 ? state.wpAutoria : state.wpSort);
+    let sitePills = [
+      { key: "site", icon: NF.wifi, label: `Site: ${siteLabels[state.wpSite]||"Wallhaven"}`, val: state.wpSite, opts: siteOptList }
+    ];
+    if (state.wpSite === "wallhaven") {
+      sitePills.push({ key: "wh_cat", icon: NF.wpAll, label: `${tr("categoryLbl")}: ${catLabels[state.wpCategory]||"All"}`, val: state.wpCategory, opts: [
+        { id: "all", label: tr("allWp"), icon: NF.wpAll }, { id: "general", label: tr("generalWp"), icon: NF.wpGen }, { id: "anime", label: tr("animeWp"), icon: NF.wpAnime }, { id: "people", label: "People", icon: NF.user }
+      ]});
+      sitePills.push({ key: "wh_theme", icon: NF.star, label: `Theme: ${state.wpWhTheme||"All"}`, val: state.wpWhTheme, opts: [
+        { id: "", label: "All", icon: NF.wpAll }, { id: "nature", label: "Nature", icon: NF.wpGen }, { id: "space", label: "Space", icon: NF.perf }, { id: "cyberpunk", label: "Cyberpunk", icon: NF.wifi }, { id: "minimal", label: "Minimal", icon: NF.wpAll }, { id: "abstract", label: "Abstract", icon: NF.edit }, { id: "cityscape", label: "Cityscape", icon: NF.disp }, { id: "dark", label: "Dark", icon: NF.wpAll }, { id: "fantasy", label: "Fantasy", icon: NF.star }, { id: "scifi", label: "Sci-Fi", icon: NF.perf }, { id: "ocean", label: "Ocean", icon: NF.wpAll }, { id: "forest", label: "Forests", icon: NF.wpGen }, { id: "sunset", label: "Sunset", icon: NF.star }, { id: "architecture", label: "Architecture", icon: NF.disp }, { id: "cars", label: "Cars", icon: NF.perf }, { id: "gaming", label: "Gaming", icon: NF.star }
+      ]});
+      sitePills.push({ key: "wh_sort", icon: NF.star, label: `${tr("sortingLbl")}: ${state.wpSort}`, val: state.wpSort, opts: [
+        { id: "date_added", label: "Latest", icon: NF.chkOn }, { id: "toplist", label: "Toplist", icon: NF.perf }, { id: "hot", label: "Hot", icon: NF.perf }, { id: "views", label: "Views", icon: NF.star }, { id: "favorites", label: "Favorites", icon: NF.star }, { id: "random", label: "Random", icon: NF.refresh }
+      ]});
+      if (state.wpSort === "toplist") {
+        sitePills.push({ key: "wh_range", icon: NF.timer, label: state.wpTopRange, val: state.wpTopRange, opts: [
+          { id: "1d", label: "1d", icon: NF.timer }, { id: "1w", label: "1w", icon: NF.timer }, { id: "1M", label: "1M", icon: NF.timer }, { id: "1y", label: "1y", icon: NF.timer }
+        ]});
+      }
+      sitePills.push({ key: "wh_res", icon: NF.disp, label: state.wpResolution || "Any", val: state.wpResolution, opts: [
+        { id: "", label: "Any", icon: NF.disp }, { id: "1920x1080", label: "1080p+", icon: NF.disp }, { id: "2560x1440", label: "2K+", icon: NF.disp }, { id: "3840x2160", label: "4K+", icon: NF.disp }
+      ]});
+      sitePills.push({ key: "wh_ratio", icon: NF.wpGen, label: state.wpRatio || "Any", val: state.wpRatio, opts: [
+        { id: "", label: "Any", icon: NF.wpAll }, { id: "16x9", label: "16:9", icon: NF.wpAll }, { id: "16x10", label: "16:10", icon: NF.wpAll }, { id: "21x9", label: "21:9", icon: NF.wpAll }
+      ]});
+    } else if (state.wpSite === "konachan" || state.wpSite === "safebooru") {
+      sitePills.push({ key: "booru_cat", icon: NF.wpAll, label: `${tr("categoryLbl")}: ${state.wpBooruCat||"All"}`, val: state.wpBooruCat, opts: [
+        { id: "", label: "All", icon: NF.wpAll }, { id: "scenery", label: "Scenery", icon: NF.wpGen }, { id: "sky", label: "Sky", icon: NF.wifi }, { id: "sunset", label: "Sunset", icon: NF.star }, { id: "night", label: "Night", icon: NF.wpAll }, { id: "moon", label: "Moon", icon: NF.wpAll }, { id: "city", label: "City", icon: NF.disp }, { id: "forest", label: "Forests", icon: NF.wpGen }, { id: "water", label: "Water", icon: NF.wpAll }, { id: "snow", label: "Snow", icon: NF.wpAll }, { id: "autumn", label: "Autumn", icon: NF.wpGen }, { id: "flowers", label: "Flowers", icon: NF.star }, { id: "original", label: "Original", icon: NF.edit }, { id: "wings", label: "Wings", icon: NF.star }, { id: "weapon", label: "Weapons", icon: NF.perf }
+      ]});
+      sitePills.push({ key: "booru_order", icon: NF.star, label: `${tr("sortingLbl")}: ${state.wpBooruOrder||"Latest"}`, val: state.wpBooruOrder, opts: [
+        { id: "", label: "Latest", icon: NF.chkOn }, { id: "score", label: "Score", icon: NF.perf }, { id: "random", label: "Random", icon: NF.refresh }
+      ]});
+      sitePills.push({ key: "wh_res", icon: NF.disp, label: state.wpResolution || "Any", val: state.wpResolution, opts: [
+        { id: "", label: "Any", icon: NF.disp }, { id: "1920x1080", label: "1080p+", icon: NF.disp }, { id: "2560x1440", label: "2K+", icon: NF.disp }
+      ]});
+    } else if (state.wpSite === "yandere") {
+      sitePills.push({ key: "yd_cat", icon: NF.wpAll, label: `${tr("categoryLbl")}: ${state.wpYandereCat||"All"}`, val: state.wpYandereCat, opts: [
+        { id: "", label: "All", icon: NF.wpAll }, { id: "wallpaper", label: "Wallpaper", icon: NF.disp }, { id: "landscape", label: "Landscapes", icon: NF.wpGen }, { id: "flowers", label: "Flowers", icon: NF.star }, { id: "tree", label: "Trees", icon: NF.wpGen }, { id: "wings", label: "Wings", icon: NF.star }, { id: "dress", label: "Dress", icon: NF.edit }, { id: "weapon", label: "Weapons", icon: NF.perf }, { id: "animal_ears", label: "Animal Ears", icon: NF.wpAnime }
+      ]});
+      sitePills.push({ key: "booru_order", icon: NF.star, label: `${tr("sortingLbl")}: ${state.wpBooruOrder||"Latest"}`, val: state.wpBooruOrder, opts: [
+        { id: "", label: "Latest", icon: NF.chkOn }, { id: "score", label: "Score", icon: NF.perf }, { id: "random", label: "Random", icon: NF.refresh }
+      ]});
+      sitePills.push({ key: "wh_res", icon: NF.disp, label: state.wpResolution || "Any", val: state.wpResolution, opts: [
+        { id: "", label: "Any", icon: NF.disp }, { id: "1920x1080", label: "1080p+", icon: NF.disp }, { id: "2560x1440", label: "2K+", icon: NF.disp }
+      ]});
+    } else if (state.wpSite === "wikimedia") {
+      const wmLabels = { featured: "Featured", quality: "Quality", landscapes: "Landscapes", mountains: "Mountains", seascapes: "Seascapes", forests: "Forests", waterfalls: "Waterfalls", lakes: "Lakes", rivers: "Rivers", autumn: "Autumn", sunsets: "Sunsets", night: "Night Sky", space: "Space", galaxies: "Galaxies", architecture: "Architecture" };
+      sitePills.push({ key: "wm_cat", icon: NF.star, label: `${tr("categoryLbl")}: ${wmLabels[state.wpWmCat]||"Featured"}`, val: state.wpWmCat, opts: [
+        { id: "featured", label: "Featured", icon: NF.star }, { id: "quality", label: "Quality", icon: NF.wpGen }, { id: "landscapes", label: "Landscapes", icon: NF.wpAll }, { id: "mountains", label: "Mountains", icon: NF.wpGen }, { id: "seascapes", label: "Seascapes", icon: NF.wpAll }, { id: "forests", label: "Forests", icon: NF.wpGen }, { id: "waterfalls", label: "Waterfalls", icon: NF.wpAll }, { id: "lakes", label: "Lakes", icon: NF.wpAll }, { id: "rivers", label: "Rivers", icon: NF.wpAll }, { id: "autumn", label: "Autumn", icon: NF.wpGen }, { id: "sunsets", label: "Sunsets", icon: NF.star }, { id: "night", label: "Night Sky", icon: NF.wpAll }, { id: "space", label: "Space", icon: NF.perf }, { id: "galaxies", label: "Galaxies", icon: NF.perf }, { id: "architecture", label: "Architecture", icon: NF.disp }
+      ]});
+      sitePills.push({ key: "wh_res", icon: NF.disp, label: state.wpResolution || "Any", val: state.wpResolution, opts: [
+        { id: "", label: "Any", icon: NF.disp }, { id: "1920x1080", label: "1080p+", icon: NF.disp }, { id: "2560x1440", label: "2K+", icon: NF.disp }, { id: "3840x2160", label: "4K+", icon: NF.disp }
+      ]});
+    } else if (state.wpSite === "bing") {
+      sitePills.push({ key: "bing_cat", icon: NF.wpAll, label: `${tr("categoryLbl")}: ${state.wpBingCat||"all"}`, val: state.wpBingCat, opts: [
+        { id: "all", label: "All", icon: NF.wpAll }, { id: "nature", label: "Nature", icon: NF.wpGen }, { id: "space", label: "Space", icon: NF.perf }, { id: "cyberpunk", label: "Cyberpunk", icon: NF.wifi }, { id: "minimal", label: "Minimal", icon: NF.wpAll }, { id: "abstract", label: "Abstract", icon: NF.edit }, { id: "cityscape", label: "Cityscape", icon: NF.disp }, { id: "dark", label: "Dark", icon: NF.wpAll }, { id: "anime", label: "Anime", icon: NF.wpAnime }, { id: "mountains", label: "Mountains", icon: NF.wpGen }, { id: "water", label: "Water", icon: NF.wpAll }, { id: "forest", label: "Forests", icon: NF.wpGen }, { id: "sunset", label: "Sunset", icon: NF.star }, { id: "architecture", label: "Architecture", icon: NF.disp }, { id: "cars", label: "Cars", icon: NF.perf }, { id: "fantasy", label: "Fantasy", icon: NF.star }, { id: "neon", label: "Neon", icon: NF.wifi }, { id: "daily", label: "Daily", icon: NF.disp }
+      ]});
+      sitePills.push({ key: "bing_mkt", icon: NF.wifi, label: state.wpBingMkt, val: state.wpBingMkt, opts: [
+        { id: "en-US", label: "Global (en-US)", icon: NF.wifi }, { id: "pt-BR", label: "Brasil (pt-BR)", icon: NF.wifi }, { id: "ja-JP", label: "Japan (ja-JP)", icon: NF.wifi }
+      ]});
+      sitePills.push({ key: "wh_res", icon: NF.disp, label: state.wpResolution || "Any", val: state.wpResolution, opts: [
+        { id: "", label: "Any", icon: NF.disp }, { id: "1920x1080", label: "1080p+", icon: NF.disp }, { id: "2560x1440", label: "2K+", icon: NF.disp }, { id: "UHD", label: "4K UHD", icon: NF.disp }
+      ]});
+    } else if (state.wpSite === "picsum") {
+      sitePills.push({ key: "picsum_style", icon: NF.edit, label: `Style: ${state.wpPicsumStyle==="grayscale"?"Grayscale":"Color"}`, val: state.wpPicsumStyle, opts: [
+        { id: "", label: "Color", icon: NF.edit }, { id: "grayscale", label: "Grayscale", icon: NF.wpAll }
+      ]});
+      sitePills.push({ key: "wh_res", icon: NF.disp, label: state.wpResolution || "Any", val: state.wpResolution, opts: [
+        { id: "", label: "Any", icon: NF.disp }, { id: "1920x1080", label: "1080p+", icon: NF.disp }, { id: "2560x1440", label: "2K+", icon: NF.disp }, { id: "3840x2160", label: "4K+", icon: NF.disp }
+      ]});
+    }
+    const activeDropSpec = (!isSavedCat && state.wpDropdownIdx >= 1 && state.wpDropdownIdx <= sitePills.length) ? sitePills[state.wpDropdownIdx - 1] : null;
+    const activeDropList = activeDropSpec ? activeDropSpec.opts : [];
+    const activeDropVal = activeDropSpec ? activeDropSpec.val : "";
+    const isTopBarShown = state.wpFiltersVisible || state.wpSearchMode || state.wpDropdownIdx > 0;
 
     body.innerHTML = `
       <div class="wp-panel-stage">
         <div id="wpTopHotzone" class="wp-top-hotzone"></div>
 
-        <div id="wpFilterBar" class="wp-floating-filter ${(state.wpFiltersVisible && !state.wpSearchMode) ? "visible" : ""}">
-          <button class="wp-fpill ${state.wpDropdownIdx===0?"open":""}" id="wpPillCat">${nf(NF.wpSaved, 10)} <span>${tr("categoryLbl")}: ${catLabels[state.wpCategory]||"Saved"}</span></button>
-          ${!isSavedCat ? `<button class="wp-fpill ${state.wpDropdownIdx===1?"open":""}" id="wpPillAut">${nf(NF.edit, 10)} <span>${tr("authorshipLbl")}: ${state.wpAutoria}</span></button>` : ""}
-          ${!isSavedCat ? `<button class="wp-fpill ${state.wpDropdownIdx===2?"open":""}" id="wpPillSort">${nf(NF.star, 10)} <span>${tr("sortingLbl")}: ${state.wpSort}</span></button>` : ""}
-          <button class="wp-fpill ${state.wpSearch?"open":""}" id="wpPillSearch">${nf(NF.search, 10)} <span>${state.wpSearch || tr("search")}</span></button>
-        </div>
+        <div id="wpFilterBar" class="wp-top-bar ${isTopBarShown ? "visible" : ""}">
+          <div class="wp-search-box">
+            ${nf(NF.search, 11, "color:var(--accent)")}
+            <input id="wpSearchInput" type="text" value="${state.wpSearch.replace(/"/g, "&quot;")}" placeholder="${tr("searchWp")}" style="flex:1;border:0;background:transparent;outline:none;font-size:10px;color:var(--fg);">
+          </div>
 
-        <div id="wpSearchBar" class="wp-floating-search ${state.wpSearchMode ? "visible" : ""}">
-          ${nf(NF.search, 11, "color:var(--accent)")}
-          <input id="wpSearchInput" type="text" value="${state.wpSearch.replace(/"/g, "&quot;")}" placeholder="${tr("searchWp")}" style="flex:1;border:0;background:transparent;outline:none;font-size:10px;color:var(--fg);">
-          <button id="wpSearchClose" class="wp-fpill" style="height:20px;font-size:8px;padding:0 6px;">${nf(NF.check, 9)} Enter</button>
+          ${!isSavedCat ? `
+            <div class="wp-filter-group">
+              ${sitePills.map((p, i) => `
+                <button class="wp-fpill ${state.wpDropdownIdx===(i+1)?"open":""}" data-wppill="${i+1}">${nf(p.icon, 10)} <span>${p.label}</span></button>
+              `).join("")}
+            </div>
+          ` : ""}
+
+          <div class="wp-filter-group">
+            <button class="wp-fpill ${!isSavedCat?"open":""}" id="wpSrcToggle">${nf(isSavedCat ? NF.wpSaved : NF.wifi, 10)} <span>${isSavedCat ? tr("savedWp") : "Online"}</span></button>
+          </div>
         </div>
 
         <div id="wpDropdownPanel" class="wp-dropdown ${activeDropList.length ? "visible" : ""}">
@@ -4229,7 +4313,7 @@
 
     $("wpTopHotzone").onmouseenter = () => {
       clearTimeout(wpHideTimer);
-      if (!state.wpFiltersVisible && !state.wpSearchMode) {
+      if (!state.wpFiltersVisible) {
         state.wpFiltersVisible = true;
         renderPanel();
       }
@@ -4239,19 +4323,23 @@
       if (state.wpDropdownIdx < 0 && !state.tourActive) {
         clearTimeout(wpHideTimer);
         wpHideTimer = setTimeout(() => {
-          if (state.activePanel === "wallpaper" && state.wpDropdownIdx < 0 && !state.tourActive) {
+          if (state.activePanel === "wallpaper" && state.wpDropdownIdx < 0 && !state.tourActive && document.activeElement !== $("wpSearchInput")) {
             state.wpFiltersVisible = false;
+            state.wpSearchMode = false;
             renderPanel();
           }
-        }, 2800);
+        }, 2000);
       }
     };
 
-    $("wpPillCat").onclick = e => { e.stopPropagation(); state.wpDropdownIdx = (state.wpDropdownIdx === 0) ? -1 : 0; state.wpFiltersVisible = true; renderPanel(); };
-    if ($("wpPillAut")) $("wpPillAut").onclick = e => { e.stopPropagation(); state.wpDropdownIdx = (state.wpDropdownIdx === 1) ? -1 : 1; state.wpFiltersVisible = true; renderPanel(); };
-    if ($("wpPillSort")) $("wpPillSort").onclick = e => { e.stopPropagation(); state.wpDropdownIdx = (state.wpDropdownIdx === 2) ? -1 : 2; state.wpFiltersVisible = true; renderPanel(); };
-    $("wpPillSearch").onclick = e => { e.stopPropagation(); state.wpFiltersVisible = false; state.wpDropdownIdx = -1; state.wpSearchMode = true; renderPanel(); if ($("wpSearchInput")) $("wpSearchInput").focus(); };
-    $("wpSearchClose").onclick = e => { e.stopPropagation(); state.wpSearchMode = false; renderPanel(); };
+    $("wpSrcToggle").onclick = e => { e.stopPropagation(); state.wpSourceMode = isSavedCat ? "online" : "saved"; state.wpDropdownIdx = -1; state.wpFiltersVisible = true; renderPanel(); };
+    body.querySelectorAll("[data-wppill]").forEach(btn => btn.onclick = e => {
+      e.stopPropagation();
+      const idx = Number(btn.dataset.wppill);
+      state.wpDropdownIdx = (state.wpDropdownIdx === idx) ? -1 : idx;
+      state.wpFiltersVisible = true;
+      renderPanel();
+    });
 
     const wpSearch = $("wpSearchInput");
     if (wpSearch) {
@@ -4267,6 +4355,7 @@
           e.stopPropagation();
           if (e.key === "Escape" && wpSearch.value) { state.wpSearch = ""; }
           state.wpSearchMode = false;
+          state.wpFiltersVisible = false;
           renderPanel();
         }
       };
@@ -4275,9 +4364,22 @@
     body.querySelectorAll("[data-wpdval]").forEach(b => b.onclick = e => {
       e.stopPropagation();
       const val = b.dataset.wpdval;
-      if (state.wpDropdownIdx === 0) state.wpCategory = val;
-      else if (state.wpDropdownIdx === 1) state.wpAutoria = val;
-      else if (state.wpDropdownIdx === 2) state.wpSort = val;
+      if (activeDropSpec) {
+        if (activeDropSpec.key === "site") state.wpSite = val;
+        else if (activeDropSpec.key === "wh_cat") state.wpCategory = val;
+        else if (activeDropSpec.key === "wh_theme") state.wpWhTheme = val;
+        else if (activeDropSpec.key === "wh_sort") state.wpSort = val;
+        else if (activeDropSpec.key === "wh_range") state.wpTopRange = val;
+        else if (activeDropSpec.key === "wh_res") state.wpResolution = val;
+        else if (activeDropSpec.key === "wh_ratio") state.wpRatio = val;
+        else if (activeDropSpec.key === "booru_cat") state.wpBooruCat = val;
+        else if (activeDropSpec.key === "yd_cat") state.wpYandereCat = val;
+        else if (activeDropSpec.key === "picsum_style") state.wpPicsumStyle = val;
+        else if (activeDropSpec.key === "booru_order") state.wpBooruOrder = val;
+        else if (activeDropSpec.key === "wm_cat") state.wpWmCat = val;
+        else if (activeDropSpec.key === "bing_cat") state.wpBingCat = val;
+        else if (activeDropSpec.key === "bing_mkt") state.wpBingMkt = val;
+      }
       state.wpDropdownIdx = -1;
       renderPanel();
     });
@@ -4336,7 +4438,7 @@
           const item = state.wpExtraOnline.splice(idx - WALLPAPERS.length, 1)[0];
           if (item) {
             WALLPAPERS.push({ ...item, cat: "saved" });
-            state.wpCategory = "saved";
+            state.wpSourceMode = "saved";
             selectWallpaper(WALLPAPERS.length - 1);
             showOsd("theme", "Saved: " + item.name);
           }
