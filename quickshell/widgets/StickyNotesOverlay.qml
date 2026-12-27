@@ -357,6 +357,15 @@ PanelWindow {
 
         AlignmentGuides {}
 
+        GlassOuterShadow {
+            anchors.fill: overlayCard
+            active: overlayCard.opacity > 0.05
+            radius: overlayCard.radius
+            opacity: overlayCard.opacity
+            scale: overlayCard.scale
+            z: -1
+        }
+
         // Captura clique fora do card para cancelar confirmação de exclusão de aba
         MouseArea {
             id: cancelOutsideDeleteMouse
@@ -374,10 +383,10 @@ PanelWindow {
             y: Math.round(root.safePos.y)
             width: Math.round(root.widgetSize.w)
             height: Math.round(root.widgetSize.h)
-            radius: 18
+            radius: 22
             color: root.activePalette.paper
-            border.width: root.isEditMode ? 2 : 1
-            border.color: (root.isEditMode || root.isDragging || root.isResizing) ? Theme.accent : root.activePalette.border
+            border.width: root.isEditMode ? 2 : 0
+            border.color: (root.isEditMode || root.isDragging || root.isResizing) ? Theme.accent : "transparent"
             clip: true
             opacity: (root.shouldShowContent && root.hasEnteredFrame) ? 1.0 : 0.0
             scale: (root.shouldShowContent && root.hasEnteredFrame) ? 1.0 : 0.92
@@ -439,6 +448,8 @@ PanelWindow {
                 cardRadius: overlayCard.radius
                 isEditMode: root.isEditMode
                 isDragging: root.isDragging
+                hostInstanceKey: "overlay:" + (root.screen ? root.screen.name : "default")
+                isHostPointerOver: root.shouldShowContent && overlayCard.isPointerOverWidget
 
                 onFocusReleaseRequested: {
                     root.isReleasingFocus = true;
@@ -535,7 +546,7 @@ PanelWindow {
                 visible: WidgetManager.overlayActive
                 anchors.top: parent.top
                 anchors.right: editBtnItem.left
-                anchors.topMargin: 3
+                anchors.topMargin: 5
                 anchors.rightMargin: 2
                 width: 24
                 height: 24
@@ -548,7 +559,7 @@ PanelWindow {
                     radius: 10
                     color: root.isPinned
                         ? Theme.accent
-                        : (pinMouse.containsMouse ? Qt.rgba(0, 0, 0, 0.16) : Qt.rgba(0, 0, 0, 0.08))
+                        : (pinMouse.containsMouse ? Qt.rgba(root.activePalette.ink.r, root.activePalette.ink.g, root.activePalette.ink.b, 0.12) : "transparent")
                     border.width: 0
                     Behavior on color { ColorAnimation { duration: 150 } }
                 }
@@ -559,7 +570,7 @@ PanelWindow {
                     font.family: "JetBrainsMono Nerd Font"
                     font.pixelSize: 10
                     color: root.isPinned ? Theme.bg : root.activePalette.ink
-                    opacity: root.isPinned ? 1.0 : 0.40
+                    opacity: root.isPinned ? 1.0 : (pinMouse.containsMouse ? 0.90 : 0.55)
                     Behavior on opacity { NumberAnimation { duration: 150 } }
                 }
 
@@ -579,8 +590,8 @@ PanelWindow {
                 height: 24
                 anchors.top: parent.top
                 anchors.right: parent.right
-                anchors.topMargin: 3
-                anchors.rightMargin: 4
+                anchors.topMargin: 5
+                anchors.rightMargin: 6
                 z: 35
 
                 opacity: (root.isEditMode || editMouse.containsMouse) ? 1.0 : (overlayCard.isPointerOverWidget ? 0.55 : 0.0)
@@ -593,7 +604,7 @@ PanelWindow {
                     radius: 10
                     color: root.isEditMode
                         ? Theme.accent
-                        : (editMouse.containsMouse ? Qt.rgba(0, 0, 0, 0.16) : Qt.rgba(0, 0, 0, 0.08))
+                        : (editMouse.containsMouse ? Qt.rgba(root.activePalette.ink.r, root.activePalette.ink.g, root.activePalette.ink.b, 0.12) : "transparent")
                     border.width: 0
                     Behavior on color { ColorAnimation { duration: 150 } }
                 }
@@ -703,7 +714,17 @@ PanelWindow {
             }
         }
 
+        GlassOuterShadow {
+            anchors.fill: tearGhostRect
+            active: tearGhostRect.visible
+            radius: tearGhostRect.radius
+            opacity: tearGhostRect.opacity
+            rotation: tearGhostRect.rotation
+            z: tearGhostRect.z - 1
+        }
+
         Rectangle {
+            id: tearGhostRect
             visible: root.isTearingOff
             x: root.tearGhostX
             y: root.tearGhostY

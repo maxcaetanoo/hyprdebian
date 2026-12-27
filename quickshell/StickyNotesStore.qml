@@ -67,6 +67,51 @@ QtObject {
     property bool isDetachedHoveringPad: false
     property string colorPickTargetNoteId: ""
     readonly property bool isColorPickerActive: colorPickTargetNoteId.length > 0
+    property var dirtyNoteIds: ({})
+    property int dirtyVersion: 0
+    property var hoveredInstanceMap: ({})
+
+    function markNoteDirty(noteId): void {
+        if (!noteId) return;
+        let next = Object.assign({}, root.dirtyNoteIds);
+        next[noteId] = true;
+        root.dirtyNoteIds = next;
+        root.dirtyVersion += 1;
+    }
+
+    function isNoteDirty(noteId): bool {
+        let _v = root.dirtyVersion;
+        return Boolean(noteId && root.dirtyNoteIds && root.dirtyNoteIds[noteId]);
+    }
+
+    function isNotePointerHovered(noteId): bool {
+        if (!noteId) return false;
+        for (let k in root.hoveredInstanceMap) {
+            let entry = root.hoveredInstanceMap[k];
+            if (entry && entry.hovered && entry.noteId === noteId) return true;
+        }
+        return false;
+    }
+
+    function setNotePointerHovered(instanceKey, noteId, isOver): void {
+        if (!instanceKey) return;
+        let prevEntry = root.hoveredInstanceMap[instanceKey];
+        let prevNoteId = prevEntry ? prevEntry.noteId : "";
+        let next = Object.assign({}, root.hoveredInstanceMap);
+        next[instanceKey] = { noteId: noteId || "", hovered: Boolean(isOver) };
+        root.hoveredInstanceMap = next;
+
+        if (prevNoteId && (!isOver || prevNoteId !== noteId)) {
+            if (!isNotePointerHovered(prevNoteId) && isNoteDirty(prevNoteId)) {
+                saveDebounceTimer.stop();
+                saveNow();
+            }
+        }
+        if (!isOver && noteId && !isNotePointerHovered(noteId) && isNoteDirty(noteId)) {
+            saveDebounceTimer.stop();
+            saveNow();
+        }
+    }
 
     readonly property var padPages: {
         let _v = storeVersion;
@@ -194,10 +239,12 @@ QtObject {
         let lum = base.r * 0.299 + base.g * 0.587 + base.b * 0.114;
         let isLightPaper = lum > 0.45;
         let inkColor = isLightPaper ? Qt.color("#11111b") : Qt.color("#f8f9fc");
-        let mutedColor = Theme.mixOpaque(inkColor, base, 0.28);
-        let headerColor = isLightPaper ? Qt.darker(base, 1.09) : Qt.lighter(base, 1.12);
-        let borderColor = isLightPaper ? Qt.darker(base, 1.20) : Qt.lighter(base, 1.26);
-        let accentColor = isLightPaper ? Qt.darker(base, 1.95) : Qt.color("#ffffff");
+        let mutedColor = Theme.mixOpaque(inkColor, base, 0.34);
+        let headerColor = isLightPaper
+            ? Theme.mixOpaque(base, Qt.color("#ffffff"), 0.18)
+            : Qt.lighter(base, 1.07);
+        let borderColor = Theme.mixOpaque(inkColor, base, 0.80);
+        let accentColor = isLightPaper ? Qt.darker(base, 1.85) : Qt.color("#ffffff");
 
         return {
             id: key,
@@ -640,8 +687,13 @@ QtObject {
             if (notes[i] && notes[i].id === noteId) {
                 if (notes[i].title === title) return;
                 notes[i].title = title;
+                markNoteDirty(noteId);
                 root.noteTextUpdated(noteId, notes[i].content || "", notes[i].title || "");
-                saveDebounceTimer.restart();
+                if (isNotePointerHovered(noteId)) {
+                    saveDebounceTimer.stop();
+                } else {
+                    saveDebounceTimer.restart();
+                }
                 return;
             }
         }
@@ -653,9 +705,14 @@ QtObject {
             if (notes[i] && notes[i].id === noteId) {
                 if (notes[i].content === content && !triggerNotify) return;
                 notes[i].content = content;
+                if (!triggerNotify) {
+                    markNoteDirty(noteId);
+                }
                 root.noteTextUpdated(noteId, notes[i].content || "", notes[i].title || "");
                 if (triggerNotify) {
                     commitMutation(true);
+                } else if (isNotePointerHovered(noteId)) {
+                    saveDebounceTimer.stop();
                 } else {
                     saveDebounceTimer.restart();
                 }
@@ -695,7 +752,15 @@ QtObject {
                 let next = notes.slice();
                 next[i] = updated;
                 notes = next;
-                commitMutation(true);
+                if (isNotePointerHovered(noteId)) {
+                    markNoteDirty(noteId);
+                    saveDebounceTimer.stop();
+                    syncDetachedIds();
+                    syncObstaclesToWidgetManager();
+                    storeVersion += 1;
+                } else {
+                    commitMutation(true);
+                }
                 return;
             }
         }
@@ -950,6 +1015,8 @@ QtObject {
             return;
         }
         root.pendingSave = false;
+        root.dirtyNoteIds = ({});
+        root.dirtyVersion += 1;
         let payload = JSON.stringify({
             activePadIndex: root.activePadIndex,
             padDefaultColor: root.padDefaultColor,
