@@ -804,10 +804,10 @@
   .sysmon-face.back { transform: rotateY(180deg); justify-content: flex-start; gap: 3px; }
   .sysmon-top-row { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
   .sysmon-lbl-grp { display: flex; align-items: center; gap: 6px; min-width: 0; }
-  .sysmon-icon-glyph { color: #ffffff; opacity: 0.88; flex-shrink: 0; display: inline-flex; align-items: center; }
-  .sysmon-name { font-size: 10.5px; font-weight: 700; color: #ffffff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sysmon-icon-glyph { color: var(--accent); flex-shrink: 0; display: inline-flex; align-items: center; filter: drop-shadow(0 1px 1.5px rgba(0,0,0,0.28)); }
+  .sysmon-name { font-size: 12.5px; font-weight: 700; color: #ffffff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sysmon-pct { font-size: 14px; font-weight: 800; color: #ffffff; flex-shrink: 0; }
-  .sysmon-sub { font-size: 9.5px; color: rgba(255,255,255,0.66); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sysmon-sub { font-size: 9.5px; color: rgba(255,255,255,0.90); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sysmon-spark-box { flex: 1; min-height: 16px; background: transparent; margin: 4px 0; overflow: hidden; position: relative; }
   .sysmon-spark-svg { width: 100%; height: 100%; display: block; }
   .sysmon-bar { height: 4px; border-radius: 2px; background: rgba(255,255,255,0.16); overflow: hidden; flex-shrink: 0; }
@@ -3049,13 +3049,13 @@
       how: {
         "en-US": [
           "**Move & Resize**: Hold on any widget briefly (or hover its top-right corner and click the pencil `󰏫`) to enter Edit Mode. Drag smoothly with alignment guides (dragging into another widget pushes it aside without overlap) or pull any of the 4 curved corners to resize.",
-          "**System Monitor**: Clean frosted glass tiles (`CPU`/`GPU`/`RAM`/`SSD`) with transparent white sparklines and semantic green/yellow/red percentage indicators and usage bars; resizes automatically between 2x2, 4x1, and 1x4 grids and flips on click for hardware details.",
+          "**System Monitor**: Clean frosted glass tiles (`CPU`/`GPU`/`RAM`/`SSD`) with accent metric icons, bold titles, white percentages, and semantic green/yellow/red sparklines and usage bars; resizes automatically between 2x2, 4x1, and 1x4 grids and flips on click for hardware details.",
           "**Spotify Media**: Larger side cover art, clean progress scrubber, pure white Prev / Play-Pause / Next controls, and a hover-revealed microphone (`󰍬`) for Synced Lyrics.",
           "**Sticky Notes & Radial Hub**: Borderless iPhone Notes aesthetic (matching top/bottom toolbars), live HTML-style clickable checkboxes converted from `[ ]` / `[x]`, yellow unsaved indicator dot that clears automatically on cursor exit save, circle tabs (right-click to delete), bottom-hover formatting/colors, and corner tear-off! Drag the translucent floating circle button anywhere or press `Ctrl` twice for the radial menu."
         ],
         "pt-BR": [
           "**Mover & Redimensionar**: Segure sobre qualquer widget por meio segundo (ou clique no lápis `󰏫` no canto superior direito) para entrar no Modo Edição. Arraste com guias de alinhamento (empurrando outros widgets sem sobrepor) ou puxe os 4 cantos arredondados para aumentar/diminuir.",
-          "**Monitor do Sistema**: Cartões em vidro fosco (`CPU`/`GPU`/`RAM`/`SSD`) com gráficos brancos transparentes e percentuais/barras semânticos em verde, amarelo e vermelho conforme o uso; ajusta a grade automaticamente entre 2x2, 4x1 e 1x4 e vira ao clicar para mostrar detalhes.",
+          "**Monitor do Sistema**: Cartões em vidro fosco (`CPU`/`GPU`/`RAM`/`SSD`) com ícones na cor de destaque do sistema, títulos em negrito maiores, percentuais em branco e gráficos + barras semânticas em verde, amarelo e vermelho conforme o uso; ajusta a grade entre 2x2, 4x1 e 1x4 e vira ao clicar.",
           "**Spotify Media**: Capa grande em destaque à esquerda, barra de tempo, controles limpos em branco (Anterior / Play-Pause / Próxima) e microfone (`󰍬`) revelado ao aproximar o cursor para Letras sincronizadas.",
           "**Notas Adesivas & Hub Circular**: Estilo iPhone Notes sem bordas (barras superior e inferior idênticas), checkboxes estilo HTML clicáveis convertidas ao digitar `[ ]` / `[x]`, ponto amarelo de alteração não salva que some ao salvar automaticamente ao tirar o cursor, troca de páginas pelas bolinhas e destaque pela orelha inferior direita! Arraste o círculo flutuante para qualquer posição ou aperte `Ctrl` duas vezes para abrir o menu radial."
         ]
@@ -6325,16 +6325,16 @@
                 <div class="sysmon-face">
                   <div class="sysmon-top-row">
                     <div class="sysmon-lbl-grp">
-                      <span class="sysmon-icon-glyph">${nf(s.icon, 12)}</span>
+                      <span class="sysmon-icon-glyph">${nf(s.icon, 18)}</span>
                       <span class="sysmon-name">${s.label}</span>
                     </div>
-                    <span class="sysmon-pct" data-mpct="${s.key}" style="color:${s.col}">${s.pct}%</span>
+                    <span class="sysmon-pct" data-mpct="${s.key}">${s.pct}%</span>
                   </div>
                   <div class="sysmon-sub">${s.sub}</div>
                   <div class="sysmon-spark-box">
                     <svg class="sysmon-spark-svg" viewBox="0 0 120 34" preserveAspectRatio="none">
-                      <path data-marea="${s.key}" d="${sp.areaD}" fill="#ffffff" fill-opacity="0.09"/>
-                      <path data-mline="${s.key}" d="${sp.lineD}" fill="none" stroke="rgba(255,255,255,0.92)" stroke-width="1.6" stroke-linecap="round"/>
+                      <path data-marea="${s.key}" d="${sp.areaD}" fill="${s.col}" fill-opacity="0.14"/>
+                      <path data-mline="${s.key}" d="${sp.lineD}" fill="none" stroke="${s.col}" stroke-width="1.7" stroke-linecap="round"/>
                     </svg>
                   </div>
                   <div class="sysmon-bar"><div class="sysmon-fill" data-mbar="${s.key}" style="width:${s.pct}%;background:${s.col}"></div></div>
@@ -6342,13 +6342,13 @@
                 <div class="sysmon-face back">
                   <div class="sysmon-top-row">
                     <div class="sysmon-lbl-grp">
-                      <span class="sysmon-icon-glyph">${nf(s.icon, 12)}</span>
+                      <span class="sysmon-icon-glyph">${nf(s.icon, 18)}</span>
                       <span class="sysmon-name">${s.label}</span>
                     </div>
-                    ${nf(NF.reset, 10, "color:rgba(255,255,255,0.65)")}
+                    ${nf(NF.reset, 10, "color:rgba(255,255,255,0.90)")}
                   </div>
                   <div style="font-size:10px;font-weight:700;color:#ffffff;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${s.title}</div>
-                  <div style="font-size:9px;color:rgba(255,255,255,0.66);">${s.sub}</div>
+                  <div style="font-size:9px;color:rgba(255,255,255,0.90);">${s.sub}</div>
                   <div style="font-size:9px;color:rgba(255,255,255,0.90);margin-top:auto;">${s.extra}</div>
                 </div>
               </div>
@@ -6894,9 +6894,9 @@
         const aEl = sysEl.querySelector(`[data-marea="${k}"]`);
         const lEl = sysEl.querySelector(`[data-mline="${k}"]`);
         const stCol = sysmonStatusColor(pct);
-        if (pEl) { pEl.textContent = pct + "%"; pEl.style.color = stCol; }
+        if (pEl) { pEl.textContent = pct + "%"; }
         if (bEl) { bEl.style.width = pct + "%"; bEl.style.background = stCol; }
-        if (aEl && lEl) { const sp = buildSparkPath(hist, 120, 34); aEl.setAttribute("d", sp.areaD); lEl.setAttribute("d", sp.lineD); }
+        if (aEl && lEl) { const sp = buildSparkPath(hist, 120, 34); aEl.setAttribute("d", sp.areaD); aEl.setAttribute("fill", stCol); lEl.setAttribute("d", sp.lineD); lEl.setAttribute("stroke", stCol); }
       });
     }
 
