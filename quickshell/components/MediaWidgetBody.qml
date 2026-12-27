@@ -94,6 +94,8 @@ Item {
         anchors.margins: bodyRoot.pad
         visible: !bodyRoot.mediaAvailable
 
+        HoverHandler { id: fallbackHover }
+
         Column {
             anchors.centerIn: parent
             spacing: 8
@@ -110,454 +112,353 @@ Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 spacing: 6
 
-                Rectangle {
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: openSpText.implicitWidth + 16
-                    height: 26
-                    radius: 13
-                    color: openSpMouse.containsMouse ? Theme.accent : Theme.surfaceHover
-                    border.width: 0
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: openSpText.implicitWidth + 16
+                        height: 26
+                        radius: 13
+                        color: openSpMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.24) : Qt.rgba(1, 1, 1, 0.12)
+                        border.width: 0
+                        Behavior on color { ColorAnimation { duration: 150 } }
 
-                    Text {
-                        id: openSpText
-                        anchors.centerIn: parent
-                        text: I18n.t("openSpotify")
-                        font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: 10
-                        font.bold: true
-                        color: openSpMouse.containsMouse ? Theme.bg : Theme.fg
+                        Text {
+                            id: openSpText
+                            anchors.centerIn: parent
+                            text: I18n.t("openSpotify")
+                            font.family: "JetBrainsMono Nerd Font"
+                            font.pixelSize: 10
+                            font.bold: true
+                            color: "#ffffff"
+                        }
+
+                        MouseArea {
+                            id: openSpMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: bodyRoot.mediaCommandRequested("open-app")
+                        }
                     }
 
-                    MouseArea {
-                        id: openSpMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: bodyRoot.mediaCommandRequested("open-app")
-                    }
-                }
-
-                Rectangle {
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 26
-                    height: 26
-                    radius: 13
-                    color: bodyRoot.showLyrics
-                        ? (offMicMouse.containsMouse ? Theme.accent : Theme.accentSurface)
-                        : (offMicMouse.containsMouse ? Theme.surfaceHover : "transparent")
-                    border.width: 0
-                    Behavior on color { ColorAnimation { duration: 150 } }
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: "󰍬"
-                        font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: 13
-                        color: bodyRoot.showLyrics
-                            ? (offMicMouse.containsMouse ? Theme.bg : Theme.accent)
-                            : Theme.fg
-                        opacity: bodyRoot.showLyrics ? 1.0 : (offMicMouse.containsMouse ? 0.75 : 0.35)
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 26
+                        height: 26
+                        radius: 13
+                        color: offMicMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.18) : "transparent"
+                        border.width: 0
+                        opacity: (fallbackHover.hovered || offMicMouse.containsMouse || bodyRoot.showLyrics) ? 1.0 : 0.0
+                        Behavior on color { ColorAnimation { duration: 150 } }
                         Behavior on opacity { NumberAnimation { duration: 150 } }
-                    }
 
-                    MouseArea {
-                        id: offMicMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: bodyRoot.toggleLyricsRequested()
+                        Text {
+                            anchors.centerIn: parent
+                            text: "󰍬"
+                            font.family: "JetBrainsMono Nerd Font"
+                            font.pixelSize: 13
+                            color: "#ffffff"
+                            opacity: (bodyRoot.showLyrics || offMicMouse.containsMouse) ? 1.0 : 0.72
+                            Behavior on opacity { NumberAnimation { duration: 150 } }
+                        }
+
+                        MouseArea {
+                            id: offMicMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: bodyRoot.toggleLyricsRequested()
+                        }
                     }
-                }
             }
         }
     }
 
     // =========================================================================
-    // VISÃO 1: PLAYER PADRÃO (Modo Lyrics desativado)
+    // VISÃO 1: PLAYER PADRÃO (Capa grande à esquerda + título, progresso e controles à direita)
     // =========================================================================
     Item {
         id: standardPlayerView
         anchors.fill: parent
-        anchors.leftMargin: bodyRoot.pad
-        anchors.rightMargin: bodyRoot.pad
-        anchors.topMargin: bodyRoot.topPad
-        anchors.bottomMargin: bodyRoot.pad
+        anchors.margins: bodyRoot.pad
         visible: bodyRoot.mediaAvailable && !bodyRoot.showLyrics
 
-        ColumnLayout {
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            height: Math.min(parent.height, implicitHeight)
-            spacing: bodyRoot.isCompactPlayer ? 3 : 6
+        readonly property int colGap: bodyRoot.isCompactPlayer ? 10 : 14
+        readonly property int artSize: Math.max(64, Math.min(Math.floor(height), Math.floor(width * 0.44)))
+        readonly property int topRightReserve: WidgetManager.overlayActive ? 48 : 24
+        readonly property bool isLyricsBtnVisible: controlsAreaHover.hovered || micMouse.containsMouse || bodyRoot.showLyrics
 
-            // Linha superior: Capa + Metadados + Badge Spotify
-            Item {
-                Layout.fillWidth: true
-                Layout.preferredHeight: bodyRoot.isCompactPlayer
-                    ? 36
-                    : Math.max(46, Math.min(68, Math.round(standardPlayerView.height * 0.42)))
+        RowLayout {
+            anchors.fill: parent
+            spacing: standardPlayerView.colGap
 
-                readonly property int artSize: height
-                readonly property int topRightReserve: WidgetManager.overlayActive ? 48 : 24
+            // Capa grande preenchendo toda a altura útil à esquerda (clique abre o player)
+            Rectangle {
+                id: artCard
+                Layout.preferredWidth: standardPlayerView.artSize
+                Layout.preferredHeight: standardPlayerView.artSize
+                Layout.alignment: Qt.AlignVCenter
+                radius: bodyRoot.isCompactPlayer ? 12 : 16
+                color: Qt.rgba(1, 1, 1, 0.08)
+                border.width: 0
 
-                Row {
+                RoundedImage {
+                    id: artImg
                     anchors.fill: parent
-                    anchors.rightMargin: parent.topRightReserve
-                    spacing: bodyRoot.isCompactPlayer ? 8 : 10
+                    radius: artCard.radius
+                    source: (bodyRoot.mediaAvailable && bodyRoot.mediaArtUrl.length > 0) ? bodyRoot.mediaArtUrl : ""
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
+                    cache: true
+                    sourceSize: Qt.size(360, 360)
+                }
 
-                    Rectangle {
-                        width: parent.parent.artSize
-                        height: parent.parent.artSize
-                        radius: bodyRoot.isCompactPlayer ? 10 : 12
-                        color: Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.08)
-                        border.width: 0
-                        anchors.verticalCenter: parent.verticalCenter
+                Text {
+                    anchors.centerIn: parent
+                    text: "󰓇"
+                    font.family: "JetBrainsMono Nerd Font"
+                    font.pixelSize: Math.max(22, Math.round(standardPlayerView.artSize * 0.34))
+                    color: "#ffffff"
+                    opacity: 0.78
+                    visible: artImg.status !== Image.Ready
+                }
 
-                        RoundedImage {
-                            id: artImg
-                            anchors.fill: parent
-                            radius: parent.radius
-                            source: (bodyRoot.mediaAvailable && bodyRoot.mediaArtUrl.length > 0) ? bodyRoot.mediaArtUrl : ""
-                            fillMode: Image.PreserveAspectCrop
-                            asynchronous: true
-                            cache: true
-                            sourceSize: Qt.size(240, 240)
-                        }
-
-                        Text {
-                            anchors.centerIn: parent
-                            text: "󰓇"
-                            font.family: "JetBrainsMono Nerd Font"
-                            font.pixelSize: bodyRoot.isCompactPlayer ? 15 : 22
-                            color: Theme.accent
-                            visible: artImg.status !== Image.Ready
-                        }
-                    }
-
-                    Column {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: Math.max(40, parent.width - parent.parent.artSize - (bodyRoot.isCompactPlayer ? 8 : 10))
-                        spacing: bodyRoot.isCompactPlayer ? 1 : 2
-
-                        RowLayout {
-                            width: parent.width
-                            spacing: 4
-
-                            Text {
-                                Layout.fillWidth: true
-                                text: bodyRoot.mediaTitle.length > 0 ? bodyRoot.mediaTitle : "Spotify"
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: bodyRoot.isCompactPlayer ? 11 : 12
-                                font.bold: true
-                                color: Theme.fg
-                                elide: Text.ElideRight
-                            }
-
-                            Item {
-                                Layout.preferredWidth: 16
-                                Layout.preferredHeight: 16
-                                Layout.alignment: Qt.AlignVCenter
-
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: "󰓇"
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: 12
-                                    color: spBadgeMouse.containsMouse ? Theme.accent : Theme.muted
-                                }
-
-                                MouseArea {
-                                    id: spBadgeMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: bodyRoot.mediaCommandRequested("open-app")
-                                }
-                            }
-                        }
-
-                        Text {
-                            width: parent.width
-                            text: bodyRoot.mediaArtist.length > 0 ? bodyRoot.mediaArtist : I18n.t("spotifyMedia")
-                            font.family: "JetBrainsMono Nerd Font"
-                            font.weight: Font.Medium
-                            font.pixelSize: bodyRoot.isCompactPlayer ? 10 : 11
-                            color: Theme.fgMuted
-                            elide: Text.ElideRight
-                        }
-                    }
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: bodyRoot.mediaCommandRequested("open-app")
                 }
             }
 
-            // Scrubber Interativo + Tempos
-            Column {
+            // Coluna direita: Metadados + Barra de progresso + Apenas Anterior / Play-Pause / Próxima (+ Lyrics sob hover)
+            ColumnLayout {
                 Layout.fillWidth: true
-                spacing: 2
+                Layout.fillHeight: true
+                spacing: bodyRoot.isCompactPlayer ? 3 : 6
 
-                Rectangle {
-                    id: scrubberTrack
-                    width: parent.width
-                    height: bodyRoot.isCompactPlayer ? 3 : 4
-                    radius: height / 2
-                    color: Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.12)
-                    border.width: 0
+                // Metadados (com reserva superior direita para Pin/Edit sem colisão)
+                Column {
+                    Layout.fillWidth: true
+                    Layout.rightMargin: standardPlayerView.topRightReserve
+                    Layout.topMargin: bodyRoot.isCompactPlayer ? 0 : 2
+                    spacing: bodyRoot.isCompactPlayer ? 1 : 2
 
-                    Rectangle {
-                        height: parent.height
-                        radius: parent.radius
-                        width: (bodyRoot.mediaLengthMs > 0)
-                            ? Math.min(parent.width, Math.max(0, parent.width * (bodyRoot.mediaPosMs / bodyRoot.mediaLengthMs)))
-                            : 0
-                        color: Theme.accent
-                        border.width: 0
+                    Text {
+                        width: parent.width
+                        text: bodyRoot.mediaTitle.length > 0 ? bodyRoot.mediaTitle : "Spotify"
+                        font.family: "JetBrainsMono Nerd Font"
+                        font.pixelSize: bodyRoot.isCompactPlayer ? 11.5 : 13
+                        font.bold: true
+                        color: Theme.fg
+                        elide: Text.ElideRight
                     }
 
-                    MouseArea {
-                        anchors.fill: parent
-                        anchors.margins: -4
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: mouse => {
-                            if (bodyRoot.mediaLengthMs > 0) {
-                                let frac = Math.max(0.0, Math.min(1.0, (mouse.x - 4) / scrubberTrack.width));
-                                let targetPos = Math.round(frac * bodyRoot.mediaLengthMs);
-                                bodyRoot.mediaCommandRequested("set-pos " + targetPos);
-                            }
-                        }
+                    Text {
+                        width: parent.width
+                        text: bodyRoot.mediaArtist.length > 0 ? bodyRoot.mediaArtist : I18n.t("spotifyMedia")
+                        font.family: "JetBrainsMono Nerd Font"
+                        font.weight: Font.Medium
+                        font.pixelSize: bodyRoot.isCompactPlayer ? 9.5 : 11
+                        color: Theme.fgMuted
+                        elide: Text.ElideRight
                     }
                 }
 
                 Item {
-                    width: parent.width
-                    height: 12
+                    Layout.fillHeight: true
+                }
 
-                    Text {
-                        anchors.left: parent.left
-                        text: bodyRoot.formatTimeMs(bodyRoot.mediaPosMs)
-                        font.family: "JetBrainsMono Nerd Font"
-                        font.weight: Font.Medium
-                        font.pixelSize: 9
-                        color: Theme.muted
+                // Scrubber Interativo + Tempos
+                Column {
+                    Layout.fillWidth: true
+                    spacing: 2
+
+                    Rectangle {
+                        id: scrubberTrack
+                        width: parent.width
+                        height: bodyRoot.isCompactPlayer ? 3 : 4
+                        radius: height / 2
+                        color: Qt.rgba(1, 1, 1, 0.16)
+                        border.width: 0
+
+                        Rectangle {
+                            height: parent.height
+                            radius: parent.radius
+                            width: (bodyRoot.mediaLengthMs > 0)
+                                ? Math.min(parent.width, Math.max(0, parent.width * (bodyRoot.mediaPosMs / bodyRoot.mediaLengthMs)))
+                                : 0
+                            color: "#ffffff"
+                            border.width: 0
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            anchors.margins: -4
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: mouse => {
+                                if (bodyRoot.mediaLengthMs > 0) {
+                                    let frac = Math.max(0.0, Math.min(1.0, (mouse.x - 4) / scrubberTrack.width));
+                                    let targetPos = Math.round(frac * bodyRoot.mediaLengthMs);
+                                    bodyRoot.mediaCommandRequested("set-pos " + targetPos);
+                                }
+                            }
+                        }
                     }
 
-                    Text {
-                        anchors.right: parent.right
-                        text: bodyRoot.mediaLengthMs > 0
-                            ? "-" + bodyRoot.formatTimeMs(Math.max(0, bodyRoot.mediaLengthMs - bodyRoot.mediaPosMs))
-                            : "0:00"
-                        font.family: "JetBrainsMono Nerd Font"
-                        font.weight: Font.Medium
-                        font.pixelSize: 9
-                        color: Theme.muted
+                    Item {
+                        width: parent.width
+                        height: 12
+
+                        Text {
+                            anchors.left: parent.left
+                            text: bodyRoot.formatTimeMs(bodyRoot.mediaPosMs)
+                            font.family: "JetBrainsMono Nerd Font"
+                            font.weight: Font.Medium
+                            font.pixelSize: 9
+                            color: Qt.rgba(1, 1, 1, 0.68)
+                        }
+
+                        Text {
+                            anchors.right: parent.right
+                            text: bodyRoot.mediaLengthMs > 0
+                                ? "-" + bodyRoot.formatTimeMs(Math.max(0, bodyRoot.mediaLengthMs - bodyRoot.mediaPosMs))
+                                : "0:00"
+                            font.family: "JetBrainsMono Nerd Font"
+                            font.weight: Font.Medium
+                            font.pixelSize: 9
+                            color: Qt.rgba(1, 1, 1, 0.68)
+                        }
                     }
                 }
-            }
 
-            // Controles de Reprodução + Botão Microfone (afastados dos cantos de redimensionamento)
-            Item {
-                Layout.fillWidth: true
-                Layout.preferredHeight: bodyRoot.isCompactPlayer ? 26 : 34
+                // Controles essenciais em branco sólido sem gradientes: Anterior, Play/Pause, Próxima + Lyrics sob proximidade do mouse
+                Item {
+                    id: controlsZone
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: bodyRoot.isCompactPlayer ? 28 : 34
 
-                readonly property int btnSpacing: Math.max(4, Math.min(18, Math.floor((width - 28 - 144) / 5)))
-
-                Row {
-                    anchors.centerIn: parent
-                    spacing: parent.btnSpacing
-
-                    // Aleatório (Shuffle)
-                    Item {
-                        width: 24
-                        height: 24
-                        anchors.verticalCenter: parent.verticalCenter
-
-                        Rectangle {
-                            anchors.centerIn: parent
-                            width: 22
-                            height: 22
-                            radius: 11
-                            color: bodyRoot.mediaShuffle
-                                ? (shuffMouse.containsMouse ? Theme.accent : Theme.accentSurface)
-                                : (shuffMouse.containsMouse ? Theme.surfaceHover : "transparent")
-                            border.width: 0
-                            Behavior on color { ColorAnimation { duration: 150 } }
-                        }
-
-                        Text {
-                            anchors.centerIn: parent
-                            text: "󰒞"
-                            font.family: "JetBrainsMono Nerd Font"
-                            font.pixelSize: bodyRoot.isCompactPlayer ? 12 : 14
-                            color: bodyRoot.mediaShuffle
-                                ? (shuffMouse.containsMouse ? Theme.bg : Theme.accent)
-                                : Theme.fg
-                            opacity: bodyRoot.mediaShuffle ? 1.0 : (shuffMouse.containsMouse ? 0.75 : 0.35)
-                            Behavior on opacity { NumberAnimation { duration: 150 } }
-                        }
-
-                        MouseArea {
-                            id: shuffMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: bodyRoot.mediaCommandRequested("toggle-shuffle")
-                        }
+                    HoverHandler {
+                        id: controlsAreaHover
                     }
 
-                    // Anterior
-                    Item {
-                        width: 24
-                        height: 24
-                        anchors.verticalCenter: parent.verticalCenter
+                    Row {
+                        anchors.centerIn: parent
+                        spacing: bodyRoot.isCompactPlayer ? 8 : 14
 
-                        Text {
-                            anchors.centerIn: parent
-                            text: "󰒮"
-                            font.family: "JetBrainsMono Nerd Font"
-                            font.pixelSize: bodyRoot.isCompactPlayer ? 15 : 18
-                            color: prevMouse.containsMouse ? Theme.accent : Theme.fg
+                        // Anterior
+                        Item {
+                            width: bodyRoot.isCompactPlayer ? 26 : 30
+                            height: width
+                            anchors.verticalCenter: parent.verticalCenter
+
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: width / 2
+                                color: prevMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.16) : "transparent"
+                                border.width: 0
+                                Behavior on color { ColorAnimation { duration: 140 } }
+                            }
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: "󰒮"
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: bodyRoot.isCompactPlayer ? 15 : 18
+                                color: "#ffffff"
+                                opacity: prevMouse.containsMouse ? 1.0 : 0.85
+                                Behavior on opacity { NumberAnimation { duration: 140 } }
+                            }
+
+                            MouseArea {
+                                id: prevMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: bodyRoot.mediaCommandRequested("prev")
+                            }
                         }
 
-                        MouseArea {
-                            id: prevMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: bodyRoot.mediaCommandRequested("prev")
-                        }
-                    }
+                        // Play / Pause
+                        Item {
+                            width: bodyRoot.isCompactPlayer ? 30 : 36
+                            height: width
+                            anchors.verticalCenter: parent.verticalCenter
 
-                    // Play / Pause
-                    Item {
-                        width: bodyRoot.isCompactPlayer ? 26 : 34
-                        height: bodyRoot.isCompactPlayer ? 26 : 34
-                        anchors.verticalCenter: parent.verticalCenter
-
-                        Rectangle {
-                            anchors.centerIn: parent
-                            width: parent.width - 2
-                            height: parent.height - 2
-                            radius: width / 2
-                            color: playMouse.containsMouse ? Theme.accent : Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20)
-                            border.width: 0
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: width / 2
+                                color: playMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.28) : Qt.rgba(1, 1, 1, 0.16)
+                                border.width: 0
+                                Behavior on color { ColorAnimation { duration: 140 } }
+                            }
 
                             Text {
                                 anchors.centerIn: parent
                                 text: bodyRoot.isMediaPlaying ? "󰏤" : "󰐊"
                                 font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: bodyRoot.isCompactPlayer ? 13 : 16
-                                color: playMouse.containsMouse ? Theme.bg : Theme.accent
-                                opacity: bodyRoot.isMediaPlaying ? 1.0 : 0.40
+                                font.pixelSize: bodyRoot.isCompactPlayer ? 14 : 17
+                                color: "#ffffff"
+                                opacity: bodyRoot.isMediaPlaying ? 1.0 : (playMouse.containsMouse ? 0.92 : 0.55)
                                 Behavior on opacity { NumberAnimation { duration: 150 } }
+                            }
+
+                            MouseArea {
+                                id: playMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: bodyRoot.mediaCommandRequested("play-pause")
                             }
                         }
 
-                        MouseArea {
-                            id: playMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: bodyRoot.mediaCommandRequested("play-pause")
-                        }
-                    }
+                        // Próxima
+                        Item {
+                            width: bodyRoot.isCompactPlayer ? 26 : 30
+                            height: width
+                            anchors.verticalCenter: parent.verticalCenter
 
-                    // Próxima
-                    Item {
-                        width: 24
-                        height: 24
-                        anchors.verticalCenter: parent.verticalCenter
-
-                        Text {
-                            anchors.centerIn: parent
-                            text: "󰒭"
-                            font.family: "JetBrainsMono Nerd Font"
-                            font.pixelSize: bodyRoot.isCompactPlayer ? 15 : 18
-                            color: nextMouse.containsMouse ? Theme.accent : Theme.fg
-                        }
-
-                        MouseArea {
-                            id: nextMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: bodyRoot.mediaCommandRequested("next")
-                        }
-                    }
-
-                    // Repetir (Loop: None -> Playlist -> Track)
-                    Item {
-                        width: 24
-                        height: 24
-                        anchors.verticalCenter: parent.verticalCenter
-
-                        Rectangle {
-                            anchors.centerIn: parent
-                            width: 22
-                            height: 22
-                            radius: 11
-                            color: bodyRoot.isLoopActive
-                                ? (loopMouse.containsMouse ? Theme.accent : Theme.accentSurface)
-                                : (loopMouse.containsMouse ? Theme.surfaceHover : "transparent")
-                            border.width: 0
-                            Behavior on color { ColorAnimation { duration: 150 } }
-                        }
-
-                        Text {
-                            anchors.centerIn: parent
-                            text: "󰑖"
-                            font.family: "JetBrainsMono Nerd Font"
-                            font.pixelSize: bodyRoot.isCompactPlayer ? 12 : 14
-                            color: bodyRoot.isLoopActive
-                                ? (loopMouse.containsMouse ? Theme.bg : Theme.accent)
-                                : Theme.fg
-                            opacity: bodyRoot.isLoopActive ? 1.0 : (loopMouse.containsMouse ? 0.75 : 0.35)
-                            Behavior on opacity { NumberAnimation { duration: 150 } }
-                        }
-
-                        // Indicador discreto "1" quando repetição está em faixa única (Track)
-                        Rectangle {
-                            visible: bodyRoot.mediaLoopStatus === "Track"
-                            anchors.top: parent.top
-                            anchors.right: parent.right
-                            anchors.topMargin: 1
-                            anchors.rightMargin: 1
-                            width: 9
-                            height: 9
-                            radius: 4.5
-                            color: Theme.accent
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: width / 2
+                                color: nextMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.16) : "transparent"
+                                border.width: 0
+                                Behavior on color { ColorAnimation { duration: 140 } }
+                            }
 
                             Text {
                                 anchors.centerIn: parent
-                                text: "1"
+                                text: "󰒭"
                                 font.family: "JetBrainsMono Nerd Font"
-                                font.bold: true
-                                font.pixelSize: 8
-                                color: Theme.bg
+                                font.pixelSize: bodyRoot.isCompactPlayer ? 15 : 18
+                                color: "#ffffff"
+                                opacity: nextMouse.containsMouse ? 1.0 : 0.85
+                                Behavior on opacity { NumberAnimation { duration: 140 } }
                             }
-                        }
 
-                        MouseArea {
-                            id: loopMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: bodyRoot.mediaCommandRequested("cycle-loop")
+                            MouseArea {
+                                id: nextMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: bodyRoot.mediaCommandRequested("next")
+                            }
                         }
                     }
 
-                    // Microfone: ativa o Modo Lyrics
+                    // Botão Lyrics no canto direito dos controles: invisível até o mouse se aproximar
                     Item {
-                        width: 24
-                        height: 24
+                        width: bodyRoot.isCompactPlayer ? 24 : 28
+                        height: width
+                        anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
+                        opacity: standardPlayerView.isLyricsBtnVisible ? 1.0 : 0.0
+                        Behavior on opacity { NumberAnimation { duration: 160 } }
 
                         Rectangle {
-                            anchors.centerIn: parent
-                            width: 22
-                            height: 22
-                            radius: 11
-                            color: micMouse.containsMouse ? Theme.surfaceHover : "transparent"
+                            anchors.fill: parent
+                            radius: width / 2
+                            color: micMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.18) : "transparent"
                             border.width: 0
-                            Behavior on color { ColorAnimation { duration: 150 } }
+                            Behavior on color { ColorAnimation { duration: 140 } }
                         }
 
                         Text {
@@ -565,9 +466,8 @@ Item {
                             text: "󰍬"
                             font.family: "JetBrainsMono Nerd Font"
                             font.pixelSize: bodyRoot.isCompactPlayer ? 12 : 13
-                            color: Theme.fg
-                            opacity: micMouse.containsMouse ? 0.75 : 0.35
-                            Behavior on opacity { NumberAnimation { duration: 150 } }
+                            color: "#ffffff"
+                            opacity: micMouse.containsMouse ? 1.0 : 0.82
                         }
 
                         MouseArea {
@@ -642,7 +542,8 @@ Item {
                         text: "󰓇"
                         font.family: "JetBrainsMono Nerd Font"
                         font.pixelSize: lyricsFocusView.isTightHeight ? 11 : 13
-                        color: Theme.accent
+                        color: "#ffffff"
+                        opacity: 0.85
                         visible: miniArtImg.status !== Image.Ready
                     }
                 }
@@ -706,7 +607,7 @@ Item {
                     width: (bodyRoot.mediaLengthMs > 0)
                         ? Math.min(parent.width, Math.max(0, parent.width * (bodyRoot.mediaPosMs / bodyRoot.mediaLengthMs)))
                         : 0
-                    color: Theme.accent
+                    color: "#ffffff"
                     border.width: 0
                 }
 
@@ -814,7 +715,7 @@ Item {
                     width: compactRetryText.implicitWidth + 12
                     height: 20
                     radius: 10
-                    color: compactRetryMouse.containsMouse ? Theme.accent : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.06)
+                    color: compactRetryMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.24) : Qt.rgba(1, 1, 1, 0.12)
                     border.width: 0
 
                     Text {
@@ -824,7 +725,7 @@ Item {
                         font.family: "JetBrainsMono Nerd Font"
                         font.pixelSize: 9
                         font.bold: true
-                        color: compactRetryMouse.containsMouse ? Theme.bg : Theme.accent
+                        color: "#ffffff"
                     }
 
                     MouseArea {
@@ -866,7 +767,7 @@ Item {
                     width: retryText.implicitWidth + 14
                     height: 22
                     radius: 11
-                    color: retryMouse.containsMouse ? Theme.accent : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.06)
+                    color: retryMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.24) : Qt.rgba(1, 1, 1, 0.12)
                     border.width: 0
 
                     Text {
@@ -876,7 +777,7 @@ Item {
                         font.family: "JetBrainsMono Nerd Font"
                         font.pixelSize: 10
                         font.bold: true
-                        color: retryMouse.containsMouse ? Theme.bg : Theme.accent
+                        color: "#ffffff"
                     }
 
                     MouseArea {
@@ -962,7 +863,7 @@ Item {
                 }
             }
 
-            // Barra flutuante auto-ocultável na base sobre as letras (Play/Pause e Sair do Lyrics)
+            // Barra flutuante auto-ocultável na base sobre as letras (Anterior, Play/Pause, Próxima e Sair do Lyrics em branco sólido sem gradientes)
             Rectangle {
                 id: lyricsFloatingBar
                 anchors.horizontalCenter: parent.horizontalCenter
@@ -973,9 +874,8 @@ Item {
                 width: lyricsBarRow.implicitWidth + 14
                 height: lyricsStage.isSingleLineMode ? 26 : 30
                 radius: height / 2
-                color: Theme.isBarTranslucent ? Theme.barGlassBg : Theme.surfaceSolid
-                border.width: 1
-                border.color: Theme.surfaceBorder
+                color: Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, 0.78)
+                border.width: 0
 
                 opacity: bodyRoot.isLyricsControlsShown ? 1.0 : 0.0
                 visible: opacity > 0.02
@@ -993,13 +893,41 @@ Item {
                     anchors.centerIn: parent
                     spacing: 6
 
+                    // Anterior sobre as letras
+                    Rectangle {
+                        width: lyricsStage.isSingleLineMode ? 22 : 24
+                        height: width
+                        radius: width / 2
+                        anchors.verticalCenter: parent.verticalCenter
+                        color: lyPrevMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.16) : "transparent"
+                        border.width: 0
+                        Behavior on color { ColorAnimation { duration: 150 } }
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: "󰒮"
+                            font.family: "JetBrainsMono Nerd Font"
+                            font.pixelSize: lyricsStage.isSingleLineMode ? 12 : 13
+                            color: "#ffffff"
+                            opacity: lyPrevMouse.containsMouse ? 1.0 : 0.85
+                        }
+
+                        MouseArea {
+                            id: lyPrevMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: bodyRoot.mediaCommandRequested("prev")
+                        }
+                    }
+
                     // Play / Pause sobre as letras
                     Rectangle {
                         width: lyricsStage.isSingleLineMode ? 22 : 24
                         height: width
                         radius: width / 2
                         anchors.verticalCenter: parent.verticalCenter
-                        color: lyPlayMouse.containsMouse ? Theme.accent : Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20)
+                        color: lyPlayMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.28) : Qt.rgba(1, 1, 1, 0.16)
                         border.width: 0
                         Behavior on color { ColorAnimation { duration: 150 } }
 
@@ -1008,8 +936,8 @@ Item {
                             text: bodyRoot.isMediaPlaying ? "󰏤" : "󰐊"
                             font.family: "JetBrainsMono Nerd Font"
                             font.pixelSize: lyricsStage.isSingleLineMode ? 12 : 13
-                            color: lyPlayMouse.containsMouse ? Theme.bg : Theme.accent
-                            opacity: bodyRoot.isMediaPlaying ? 1.0 : 0.45
+                            color: "#ffffff"
+                            opacity: bodyRoot.isMediaPlaying ? 1.0 : 0.55
                             Behavior on opacity { NumberAnimation { duration: 150 } }
                         }
 
@@ -1022,13 +950,41 @@ Item {
                         }
                     }
 
-                    // Sair do modo Lyrics (Microfone ativo -> desativa)
+                    // Próxima sobre as letras
                     Rectangle {
                         width: lyricsStage.isSingleLineMode ? 22 : 24
                         height: width
                         radius: width / 2
                         anchors.verticalCenter: parent.verticalCenter
-                        color: lyExitMouse.containsMouse ? Theme.accent : Theme.accentSurface
+                        color: lyNextMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.16) : "transparent"
+                        border.width: 0
+                        Behavior on color { ColorAnimation { duration: 150 } }
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: "󰒭"
+                            font.family: "JetBrainsMono Nerd Font"
+                            font.pixelSize: lyricsStage.isSingleLineMode ? 12 : 13
+                            color: "#ffffff"
+                            opacity: lyNextMouse.containsMouse ? 1.0 : 0.85
+                        }
+
+                        MouseArea {
+                            id: lyNextMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: bodyRoot.mediaCommandRequested("next")
+                        }
+                    }
+
+                    // Sair do modo Lyrics
+                    Rectangle {
+                        width: lyricsStage.isSingleLineMode ? 22 : 24
+                        height: width
+                        radius: width / 2
+                        anchors.verticalCenter: parent.verticalCenter
+                        color: lyExitMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.24) : Qt.rgba(1, 1, 1, 0.14)
                         border.width: 0
                         Behavior on color { ColorAnimation { duration: 150 } }
 
@@ -1037,7 +993,7 @@ Item {
                             text: "󰍬"
                             font.family: "JetBrainsMono Nerd Font"
                             font.pixelSize: lyricsStage.isSingleLineMode ? 11 : 12
-                            color: lyExitMouse.containsMouse ? Theme.bg : Theme.accent
+                            color: "#ffffff"
                         }
 
                         MouseArea {
