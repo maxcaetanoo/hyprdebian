@@ -754,14 +754,14 @@
   }
   .widget-corner-btn {
     width: 20px; height: 20px; border-radius: 10px; border: 0;
-    background: var(--surface); color: var(--muted);
+    background: transparent; color: #ffffff;
     display: grid; place-items: center; cursor: pointer;
     opacity: 0; transition: opacity 0.15s ease, background 0.15s ease, color 0.15s ease;
   }
   .desktop-widget:hover .widget-corner-btn,
-  .desktop-widget.edit-mode .widget-corner-btn { opacity: 0.55; }
-  .widget-corner-btn:hover { opacity: 1 !important; background: var(--surface-hover); color: var(--fg); }
-  .widget-corner-btn.active { opacity: 1 !important; background: var(--accent-surf); color: var(--accent); }
+  .desktop-widget.edit-mode .widget-corner-btn { opacity: 0.72; }
+  .widget-corner-btn:hover { opacity: 1 !important; background: rgba(255,255,255,0.14); color: #ffffff; }
+  .widget-corner-btn.active { opacity: 1 !important; background: rgba(255,255,255,0.22); color: #ffffff; }
 
   /* WidgetResizeCorner.qml (4 curved resize handles) */
   .resize-corner {
@@ -778,9 +778,9 @@
   .resize-corner.br { bottom: 0; right: 0; cursor: nwse-resize; }
   .resize-corner svg { width: 100%; height: 100%; display: block; pointer-events: none; }
 
-  /* SystemMonitorWidget (4x1 / 2x2 / 1x4 responsive grid + 3D coin flip tiles + SVG sparklines) */
-  .sysmon-inner { position: absolute; inset: 0; padding: 14px 12px 12px; display: grid; gap: 8px; }
-  .sysmon-inner.compact-pad { padding: 12px 9px 9px; gap: 6px; }
+  /* SystemMonitorWidget (4x1 / 2x2 / 1x4 responsive grid + 3D coin flip tiles + monochrome white glass) */
+  .sysmon-inner { position: absolute; inset: 0; padding: 12px; display: grid; gap: 8px; }
+  .sysmon-inner.compact-pad { padding: 10px 8px 8px; gap: 6px; }
   .sysmon-inner.cols-2 { grid-template-columns: repeat(2, 1fr); grid-template-rows: repeat(2, 1fr); }
   .sysmon-inner.cols-4 { grid-template-columns: repeat(4, 1fr); grid-template-rows: 1fr; }
   .sysmon-inner.cols-1 { grid-template-columns: 1fr; grid-template-rows: repeat(4, 1fr); }
@@ -794,50 +794,51 @@
   }
   .sysmon-tile-card.flipped { transform: rotateY(180deg); }
   .sysmon-face {
-    position: absolute; inset: 0; border-radius: 12px; padding: 8px 9px;
-    background: var(--glass-card);
+    position: absolute; inset: 0; border-radius: 14px; padding: 9px 10px;
+    background: rgba(255,255,255,0.075);
     backface-visibility: hidden; -webkit-backface-visibility: hidden;
     display: flex; flex-direction: column; justify-content: space-between; overflow: hidden;
+    transition: background 0.15s ease;
   }
+  .sysmon-tile-wrap:hover .sysmon-face { background: rgba(255,255,255,0.115); }
   .sysmon-face.back { transform: rotateY(180deg); justify-content: flex-start; gap: 3px; }
   .sysmon-top-row { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
-  .sysmon-lbl-grp { display: flex; align-items: center; gap: 5px; min-width: 0; }
-  .sysmon-icon-badge { width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; font-size: 10px; flex-shrink: 0; }
-  .sysmon-name { font-size: 10.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .sysmon-pct { font-size: 12.5px; font-weight: 800; flex-shrink: 0; }
-  .sysmon-sub { font-size: 9.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .sysmon-spark-box { flex: 1; min-height: 16px; border-radius: 6px; background: var(--spark-bg); margin: 3px 0 4px; overflow: hidden; position: relative; }
+  .sysmon-lbl-grp { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .sysmon-icon-glyph { color: #ffffff; opacity: 0.88; flex-shrink: 0; display: inline-flex; align-items: center; }
+  .sysmon-name { font-size: 10.5px; font-weight: 700; color: #ffffff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sysmon-pct { font-size: 14px; font-weight: 800; color: #ffffff; flex-shrink: 0; }
+  .sysmon-sub { font-size: 9.5px; color: rgba(255,255,255,0.66); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sysmon-spark-box { flex: 1; min-height: 16px; background: transparent; margin: 4px 0; overflow: hidden; position: relative; }
   .sysmon-spark-svg { width: 100%; height: 100%; display: block; }
-  .sysmon-bar { height: 4px; border-radius: 2px; background: var(--border-subtle); overflow: hidden; flex-shrink: 0; }
-  .sysmon-fill { height: 100%; border-radius: 2px; transition: width 0.35s ease; }
+  .sysmon-bar { height: 4px; border-radius: 2px; background: rgba(255,255,255,0.16); overflow: hidden; flex-shrink: 0; }
+  .sysmon-fill { height: 100%; border-radius: 2px; background: #ffffff; transition: width 0.25s ease; }
 
-  /* MediaWidget (Standard Player + Synced Lyrics Mode + Scrubber + 6 Controls) */
-  .media-w-inner { position: absolute; inset: 0; padding: 13px 12px 11px; display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; }
-  .media-w-inner.compact { padding: 9px 10px 8px; }
-  .media-w-top { display: flex; align-items: center; gap: 10px; padding-right: 24px; min-width: 0; }
+  /* MediaWidget (Large Side Album Art + Synced Lyrics Mode + Flat White Controls) */
+  .media-w-inner { position: absolute; inset: 0; padding: 12px; display: flex; flex-direction: row; align-items: stretch; gap: 12px; overflow: hidden; }
+  .media-w-inner.compact { padding: 8px; gap: 10px; }
+  .media-w-inner.lyrics-mode { flex-direction: column; justify-content: space-between; gap: 0; padding: 10px 12px; }
   .media-w-art {
-    width: 50px; height: 50px; border-radius: 12px; flex-shrink: 0;
+    width: 118px; height: 100%; border-radius: 15px; flex-shrink: 0;
     display: grid; place-items: center; position: relative; overflow: hidden;
-    background: linear-gradient(135deg, rgba(137,180,250,0.28), rgba(245,194,231,0.18));
+    background: rgba(255,255,255,0.10); color: #ffffff;
   }
-  .media-w-inner.compact .media-w-art { width: 36px; height: 36px; border-radius: 9px; }
-  .media-w-ctrl-row { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 2px; }
+  .media-w-inner.compact .media-w-art { width: 88px; border-radius: 12px; }
+  .media-w-right { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; }
+  .media-w-ctrl-row { position: relative; display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 2px; height: 32px; }
   .mw-btn {
-    width: 24px; height: 24px; border-radius: 12px; border: 0; background: transparent;
-    color: var(--fg); display: grid; place-items: center; cursor: pointer; position: relative;
-    transition: background 0.15s ease, color 0.15s ease, opacity 0.15s ease, transform 0.15s var(--jelly);
+    width: 28px; height: 28px; border-radius: 14px; border: 0; background: transparent;
+    color: #ffffff; display: grid; place-items: center; cursor: pointer; position: relative;
+    transition: background 0.15s ease, opacity 0.15s ease, transform 0.15s var(--jelly);
   }
-  .mw-btn:hover { background: var(--surface-hover); color: var(--accent); transform: scale(1.1); }
-  .mw-btn.toggle-off { opacity: 0.35; }
-  .mw-btn.toggle-off:hover { opacity: 0.78; }
-  .mw-btn.toggle-on { opacity: 1; background: var(--accent-surf); color: var(--accent); }
-  .mw-btn.play-main { width: 32px; height: 32px; border-radius: 16px; background: var(--accent-surf); color: var(--accent); }
-  .mw-btn.play-main.paused { opacity: 0.40; }
-  .mw-btn.play-main:hover { background: var(--accent); color: var(--bg); opacity: 1; }
-  .mw-track-1-badge {
-    position: absolute; top: 1px; right: 1px; width: 9px; height: 9px; border-radius: 5px;
-    background: var(--accent); color: var(--bg); font-size: 7.5px; font-weight: 800; display: grid; place-items: center;
+  .mw-btn:hover { background: rgba(255,255,255,0.16); color: #ffffff; transform: scale(1.06); }
+  .mw-btn.play-main { width: 34px; height: 34px; border-radius: 17px; background: rgba(255,255,255,0.16); color: #ffffff; }
+  .mw-btn.play-main.paused { opacity: 0.55; }
+  .mw-btn.play-main:hover { background: rgba(255,255,255,0.28); color: #ffffff; opacity: 1; }
+  .mw-btn.mic-auto {
+    position: absolute; right: 0; width: 26px; height: 26px; border-radius: 13px;
+    opacity: 0; pointer-events: none; transition: opacity 0.16s ease, background 0.14s ease;
   }
+  .media-w-ctrl-row:hover .mw-btn.mic-auto { opacity: 0.92; pointer-events: auto; }
   .mw-lyrics-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; padding: 4px 2px 24px; scrollbar-width: none; }
   .mw-lyrics-list::-webkit-scrollbar { display: none; }
   .mw-lyric-line { font-size: 11px; color: var(--muted); opacity: 0.58; cursor: pointer; transition: color 0.18s, opacity 0.18s, font-size 0.18s; line-height: 1.35; }
@@ -845,7 +846,7 @@
   .mw-lyrics-float-bar {
     position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%) translateY(6px);
     height: 28px; padding: 0 8px; border-radius: 14px;
-    background: var(--surface); border: 1px solid var(--glass-rim);
+    background: rgba(var(--bg-rgb), 0.78); border: 0;
     display: flex; align-items: center; gap: 6px;
     opacity: 0; pointer-events: none; transition: opacity 0.18s ease, transform 0.18s ease;
   }
@@ -1247,15 +1248,13 @@
   }
   .wp-carousel::-webkit-scrollbar { display: none; }
   .wp-card {
-    position: relative; flex: 0 0 calc((100% - 48px) / 5); height: 172px; border-radius: 14px; overflow: hidden;
-    cursor: pointer; border: 1px solid rgba(255,255,255,0.12);
+    position: relative; flex: 0 0 calc((100% - 48px) / 5); height: 172px; border-radius: 16px; overflow: hidden;
+    cursor: pointer; border: 0;
     opacity: 0.38; transform: scale(0.96);
-    transition: opacity 0.18s ease, transform 0.22s var(--jelly), border-color 0.16s ease;
+    transition: opacity 0.18s ease, transform 0.22s var(--jelly);
   }
-  .desktop-stage.light-mode .wp-card { border-color: rgba(17,17,27,0.14); }
   .wp-card:hover { opacity: 0.72; }
-  .wp-card.selected { opacity: 1; transform: scale(1); border-width: 1.5px; border-color: rgba(255,255,255,0.34); }
-  .desktop-stage.light-mode .wp-card.selected { border-color: var(--accent); }
+  .wp-card.selected { opacity: 1; transform: scale(1); }
   .wp-card.crumpling { animation: wpCrumple 0.56s var(--smooth) forwards; pointer-events: none; }
   @keyframes wpCrumple {
     0%   { transform: scale(1) rotate(0deg); opacity: 1; filter: brightness(1); }
@@ -1265,8 +1264,9 @@
   .wp-card img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
   .wp-unsaved-badge {
-    position: absolute; top: 8px; left: 8px; height: 20px; padding: 0 7px; border-radius: 10px;
-    background: rgba(var(--bg-rgb), 0.82); border: 1px solid var(--lock); color: var(--lock);
+    position: absolute; top: 8px; left: 8px; height: 22px; padding: 0 9px; border-radius: 11px; border: 0;
+    background: linear-gradient(180deg, rgba(255,255,255,0.16) 0%, rgba(var(--bg-rgb), 0.68) 45%, rgba(var(--bg-rgb), 0.64) 100%);
+    backdrop-filter: blur(18px) saturate(160%); color: var(--lock);
     font-size: 9px; font-weight: 700; display: inline-flex; align-items: center; gap: 4px; z-index: 8;
   }
   .wp-check-badge {
@@ -1284,75 +1284,81 @@
   }
 
   .wp-glass-bar {
-    position: absolute; left: 6px; right: 6px; bottom: 6px; height: 32px; border-radius: 9px; padding: 0 4px;
-    background: rgba(var(--bg-rgb), 0.88); border: 1px solid var(--border-subtle);
+    position: absolute; left: 6px; right: 6px; bottom: 6px; height: 30px; border-radius: 13px; padding: 0 4px;
+    background: linear-gradient(180deg, rgba(255,255,255,0.14) 0%, rgba(var(--bg-rgb), 0.66) 42%, rgba(var(--bg-rgb), 0.62) 100%);
+    backdrop-filter: blur(20px) saturate(170%); border: 0;
     display: flex; align-items: center; gap: 4px; z-index: 10;
-    opacity: 0; pointer-events: none; transition: opacity 0.16s ease, border-color 0.12s ease;
+    opacity: 0; pointer-events: none; transition: opacity 0.16s ease, background 0.12s ease;
   }
   .wp-card.selected .wp-glass-bar,
   .wp-card:hover .wp-glass-bar { opacity: 1; pointer-events: auto; }
   .wp-inline-box {
-    flex: 1; min-width: 0; height: 24px; border-radius: 6px; padding: 0 7px;
-    background: var(--glass-card); border: 1px solid var(--border-subtle);
-    display: flex; align-items: center; transition: border-color 0.12s ease, background 0.12s ease;
+    flex: 1; min-width: 0; height: 22px; border-radius: 10px; padding: 0 7px;
+    background: var(--glass-card); border: 0;
+    display: flex; align-items: center; transition: background 0.12s ease;
   }
-  .wp-inline-box:focus-within { border-color: var(--accent); background: rgba(var(--bg-rgb), 0.72); }
+  .wp-inline-box:focus-within { background: rgba(var(--accent-rgb), 0.20); }
   .wp-inline-input {
     width: 100%; border: 0; background: transparent; outline: none;
     font-size: 10px; font-weight: 700; color: var(--fg); text-align: center;
+    text-overflow: ellipsis; overflow: hidden; white-space: nowrap;
   }
   .wp-inline-input:focus { text-align: left; }
   .wp-side-btn {
-    width: 0; height: 24px; border-radius: 6px; border: 0; padding: 0; overflow: hidden;
+    width: 0; height: 22px; border-radius: 11px; border: 0; padding: 0; overflow: hidden;
     background: var(--glass-card); color: var(--fg); cursor: pointer; flex-shrink: 0;
     display: grid; place-items: center; font-size: 11px; opacity: 0;
     transition: width 0.15s ease, opacity 0.14s ease, background 0.12s ease, color 0.12s ease;
   }
   .wp-card:hover .wp-side-btn,
-  .wp-glass-bar:focus-within .wp-side-btn { width: 24px; opacity: 1; border: 1px solid var(--border-subtle); }
-  .wp-side-btn.del:hover { background: rgba(255, 95, 86, 0.35); border-color: var(--danger); color: var(--danger); }
-  .wp-side-btn.save:hover { background: rgba(166, 227, 161, 0.30); border-color: var(--reboot); color: var(--reboot); }
+  .wp-glass-bar:focus-within .wp-side-btn { width: 22px; opacity: 1; border: 0; }
+  .wp-side-btn.del:hover { background: rgba(255, 95, 86, 0.35); color: var(--danger); }
+  .wp-side-btn.save:hover { background: rgba(166, 227, 161, 0.30); color: var(--reboot); }
 
-  /* Unified Full-Width Top Search + Source & API Filter Bar */
+  /* Unified Full-Width Top Search + Source & API Filter Bar (iPhone 17 Borderless Liquid Glass) */
   .wp-top-bar {
     position: absolute; top: 7px; left: 0; right: 0; z-index: 30;
     height: 32px; display: flex; align-items: center; gap: 8px;
-    opacity: 0; pointer-events: none; transition: opacity 0.18s ease;
+    opacity: 1; pointer-events: auto;
   }
-  .wp-top-bar.visible { opacity: 1; pointer-events: auto; }
   .wp-search-box {
-    flex: 1; min-width: 140px; height: 32px; padding: 0 10px; border-radius: 9px;
-    background: rgba(var(--bg-rgb), 0.90); border: 1px solid var(--border-subtle);
-    display: flex; align-items: center; gap: 8px;
+    flex: 1; min-width: 140px; height: 32px; padding: 0 12px; border-radius: 16px; border: 0;
+    background: linear-gradient(180deg, rgba(255,255,255,0.16) 0%, rgba(var(--bg-rgb), 0.54) 36%, rgba(var(--bg-rgb), 0.48) 100%);
+    backdrop-filter: blur(22px) saturate(170%);
+    display: flex; align-items: center; gap: 8px; transition: background 0.15s ease;
   }
-  .wp-search-box:focus-within { border-color: var(--accent); }
+  .wp-search-box:focus-within {
+    background: linear-gradient(180deg, rgba(var(--accent-rgb), 0.20) 0%, rgba(var(--bg-rgb), 0.64) 40%, rgba(var(--bg-rgb), 0.58) 100%);
+  }
   .wp-filter-group {
-    height: 32px; padding: 0 4px; border-radius: 9px;
-    background: rgba(var(--bg-rgb), 0.90); border: 1px solid var(--border-subtle);
+    height: 32px; padding: 0 4px; border-radius: 16px; border: 0;
+    background: linear-gradient(180deg, rgba(255,255,255,0.16) 0%, rgba(var(--bg-rgb), 0.54) 36%, rgba(var(--bg-rgb), 0.48) 100%);
+    backdrop-filter: blur(22px) saturate(170%);
     display: flex; align-items: center; gap: 4px; white-space: nowrap; flex-shrink: 0;
   }
   .wp-fpill {
-    height: 24px; padding: 0 8px; border-radius: 6px; border: 1px solid transparent;
-    background: var(--glass-card); color: var(--fg); font-size: 9px; font-weight: 700;
+    height: 24px; padding: 0 10px; border-radius: 12px; border: 0;
+    background: var(--glass-card); color: #ffffff; font-size: 9px; font-weight: 700;
     display: inline-flex; align-items: center; gap: 4px; cursor: pointer;
-    transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+    transition: background 0.12s ease;
   }
-  .wp-fpill:hover { background: var(--surface-hover); }
-  .wp-fpill.open { background: var(--accent-surf); border-color: var(--accent); color: var(--accent); }
+  .wp-fpill:hover { background: rgba(255,255,255,0.16); }
+  .wp-fpill.open { background: rgba(var(--accent-rgb), 0.38); color: #ffffff; }
   .wp-dropdown {
-    position: absolute; top: 43px; left: 50%; transform: translateX(-50%); z-index: 40;
-    width: 210px; max-height: 158px; overflow-y: auto; border-radius: 10px; padding: 4px;
-    background: rgba(var(--bg-rgb), 0.96); border: 1.2px solid var(--accent);
+    position: absolute; top: 44px; left: 50%; transform: translateX(-50%); z-index: 40;
+    width: 220px; max-height: 158px; overflow-y: auto; border-radius: 18px; padding: 6px; border: 0;
+    background: linear-gradient(180deg, rgba(255,255,255,0.18) 0%, rgba(var(--bg-rgb), 0.78) 32%, rgba(var(--bg-rgb), 0.74) 100%);
+    backdrop-filter: blur(26px) saturate(180%);
     box-shadow: var(--shadow-elev); display: none; flex-direction: column; gap: 2px;
   }
   .wp-dropdown.visible { display: flex; }
   .wp-drop-opt {
-    height: 25px; border-radius: 6px; border: 0; background: transparent; padding: 0 8px;
-    color: var(--fg); font-size: 9.5px; font-weight: 700; cursor: pointer;
+    height: 25px; border-radius: 11px; border: 0; background: transparent; padding: 0 9px;
+    color: #ffffff; font-size: 9.5px; font-weight: 700; cursor: pointer;
     display: flex; align-items: center; justify-content: space-between; gap: 6px; text-align: left;
   }
-  .wp-drop-opt:hover { background: var(--surface-hover); }
-  .wp-drop-opt.active { background: var(--accent-surf); color: var(--accent); }
+  .wp-drop-opt:hover { background: rgba(255,255,255,0.12); }
+  .wp-drop-opt.active { background: rgba(var(--accent-rgb), 0.34); color: #ffffff; }
 
   .pill-btn {
     border: 1px solid var(--border-subtle); background: var(--glass-card); color: var(--fg);
@@ -2272,7 +2278,9 @@
     iconFamily: "whitesur",
     cursorFamily: "bibata-modern",
     wpSourceMode: "saved",
-    wpSite: "wallhaven",
+    wpSite: "all",
+    wpAllTheme: "",
+    wpAllSort: "date_added",
     wpCategory: "all",
     wpWhTheme: "",
     wpSort: "date_added",
@@ -2287,7 +2295,6 @@
     wpBingMkt: "en-US",
     wpPicsumStyle: "",
     wpSearch: "",
-    wpFiltersVisible: false,
     wpSearchMode: false,
     wpDropdownIdx: -1,
     wpConfirmedId: "",
@@ -2703,28 +2710,27 @@
       chip: { "en-US": "5. Wallpapers", "pt-BR": "5. Wallpapers" },
       title: { "en-US": "Wallpaper Carousel, Zen Filters & Inline Actions", "pt-BR": "Carrossel de Wallpapers, Filtros Zen & Ações no Card" },
       what: {
-        "en-US": "A compact 1536x230 horizontal carousel displaying 5 widescreen wallpaper cards at a time, with a blank top bar space that reveals full-width Search + Downloaded/Online source & standard API filters on Tab or hover.",
-        "pt-BR": "Um carrossel horizontal compacto (1536x230) exibindo sempre 5 papéis de parede por vez, com um espaço superior vazio que revela a busca antes dos filtros (Baixadas/Online e filtros padrão da API ao selecionar Online) via Tab ou hover."
+        "en-US": "A compact 1536x230 horizontal carousel displaying 5 widescreen wallpaper cards at a time, with a permanently visible borderless iPhone 17 Liquid Glass bar for full-width Search, Category/Site API filters, and the Online/Downloaded toggle.",
+        "pt-BR": "Um carrossel horizontal compacto (1536x230) exibindo sempre 5 papéis de parede por vez, com a barra superior Liquid Glass sem bordas sempre visível para busca, filtros por Site/Categoria e botão alternador Online/Baixadas."
       },
       how: {
         "en-US": [
-          "**5-Card Widescreen Carousel**: Shows 5 wallpaper cards side by side. Click any card (or browse with Left/Right/Wheel + Enter) to apply it immediately with the top-right green check animation.",
+          "**5-Card Widescreen Carousel (`Left`/`Right` thumbnails only)**: Shows 5 wallpaper cards side by side. Left and Right arrow keys always browse image thumbnails (never filters); click any card or press Enter to apply immediately.",
           "**Inline Rename & Trash/Save**: Hover any saved card to reveal its bottom glass bar—click the centered name box to rename directly inline, or click the trash button (`󰆴`) on the right. Online cards show `󰆓` to save permanently.",
-          "**Search First + Site Filters Before Single Toggle (`Tab` without wrap)**: Hover the top area or press `Tab` to reveal the full-width top bar (`Tab` enters directly into the `Site` and site-specific filters without wrapping back to the beginning, never focusing the text input). The single `Online / Downloaded` toggle button sits at the far end of the filter bar, and every provider offers rich Category filters ahead of any orientation options."
+          "**Always-Visible Search & `Tab`-Only Filters**: The full-width search and filter bar stays visible at the top (`Tab` / `Shift+Tab` switches strictly between filter pills without wrapping back to the beginning and never selects the search input). The default `Site: All` profile aggregates Wallhaven, Bing, Wikimedia, Konachan, Yande.re, Safebooru, and Picsum in parallel for unified keyword searches, with the single `Online / Downloaded` toggle at the end."
         ],
         "pt-BR": [
-          "**Carrossel de 5 Imagens**: Exibe sempre 5 papéis de parede lado a lado. Clique em qualquer imagem (ou use Setas/Scroll + Enter) para aplicar na hora com o check verde animado.",
+          "**Carrossel de 5 Imagens (`←`/`→` só nas miniaturas)**: Exibe sempre 5 papéis de parede lado a lado. As setas esquerda/direita navegam apenas pelas miniaturas (nunca pelos filtros); clique ou aperte Enter para aplicar na hora.",
           "**Renomear Inline & Excluir/Salvar**: Passe o cursor sobre um card salvo para abrir a barra inferior—clique no nome para editar direto no cartão ou na lixeira (`󰆴`) à direita. Cards online exibem `󰆓` para baixar.",
-          "**Pesquisa Antes + Filtros Antes do Botão Único (`Tab` sem retorno)**: Passe o cursor no topo ou aperte `Tab` para revelar a barra superior (`Tab` vai direto para `Site` e filtros específicos sem voltar ao começo ao chegar no fim). Um único botão alterna `Online / Baixadas` ao clicar e fica no final da barra, com foco maior em filtros de Categorias em vez de posição da imagem."
+          "**Barra Sempre Visível & Busca Unificada (`Todas` + `Tab`)**: A busca e os filtros permanecem visíveis no topo com texto sempre branco (`Tab` alterna entre filtros sem voltar ao começo). O perfil padrão `Site: Todas` une todas as 7 APIs em paralelo para pesquisar em tudo de uma vez, e o botão único `Online / Baixadas` fica no final."
         ]
       },
-      keys: "Super+W (Open) • Top Hover / Tab (Top Bar) • Type (Search) • Left/Right/Enter (Apply) • Del (Delete)",
+      keys: "Super+W (Open) • Left/Right (Thumbnails) • Tab (Filters) • Type (Search) • Enter (Apply) • Del (Delete)",
       enterScene: () => {
         exitLockClean();
         state.activeWs = "4";
         state.activePanel = "wallpaper";
         state.wpSourceMode = "saved";
-        state.wpFiltersVisible = false;
         state.wpSearchMode = false;
         state.wpDropdownIdx = -1;
         state.ccSubmenu = "main";
@@ -2733,8 +2739,8 @@
       actions: [
         { label: { "en-US": "Prev Card", "pt-BR": "Card Anterior" }, cls: "secondary", fn: () => selectWallpaper((state.wallpaperIdx - 1 + WALLPAPERS.length) % WALLPAPERS.length) },
         { label: { "en-US": "Next Card", "pt-BR": "Próximo Card" }, cls: "", fn: () => selectWallpaper((state.wallpaperIdx + 1) % WALLPAPERS.length) },
-        { label: { "en-US": "Top Bar (Tab)", "pt-BR": "Barra Topo (Tab)" }, cls: "secondary", fn: () => { if (state.activePanel !== "wallpaper") openPanel("wallpaper"); state.wpFiltersVisible = !state.wpFiltersVisible; state.wpSearchMode = state.wpFiltersVisible; state.wpDropdownIdx = -1; renderPanel(); } },
-        { label: { "en-US": "Toggle Online", "pt-BR": "Alternar Online" }, cls: "secondary", fn: () => { if (state.activePanel !== "wallpaper") openPanel("wallpaper"); state.wpSourceMode = state.wpSourceMode === "saved" ? "online" : "saved"; state.wpFiltersVisible = true; state.wpDropdownIdx = -1; renderPanel(); } },
+        { label: { "en-US": "Filter (Tab)", "pt-BR": "Filtro (Tab)" }, cls: "secondary", fn: () => { if (state.activePanel !== "wallpaper") openPanel("wallpaper"); if (state.wpSourceMode === "saved") state.wpSourceMode = "online"; state.wpDropdownIdx = (state.wpDropdownIdx < 1) ? 1 : ((state.wpDropdownIdx < 3) ? state.wpDropdownIdx + 1 : 3); renderPanel(); } },
+        { label: { "en-US": "Toggle Online", "pt-BR": "Alternar Online" }, cls: "secondary", fn: () => { if (state.activePanel !== "wallpaper") openPanel("wallpaper"); state.wpSourceMode = state.wpSourceMode === "saved" ? "online" : "saved"; state.wpDropdownIdx = -1; renderPanel(); } },
         { label: { "en-US": "Use Wallpaper Colors", "pt-BR": "Usar Cores do Wallpaper" }, cls: "secondary", fn: () => selectColorTheme(0) }
       ],
       tour: [
@@ -2742,19 +2748,19 @@
           target: "#wpCarousel .wp-card.selected",
           title: { "en-US": "Apply, Rename Inline & Trash/Save", "pt-BR": "Aplicar, Renomear & Lixeira/Salvar" },
           text: { "en-US": "Click any card to apply it immediately with the animated green checkmark. Hover a card for the bottom glass bar to rename inline or click Delete/Save.", "pt-BR": "Clique em qualquer cartão para aplicar na hora com o check verde animado. Passe o cursor no card para editar o nome na barra inferior ou clicar na lixeira/disquete." },
-          prepare: () => { state.activePanel = "wallpaper"; state.wpSourceMode = "saved"; state.wpFiltersVisible = false; state.wpSearchMode = false; renderBarState(); renderPanel(); }
+          prepare: () => { state.activePanel = "wallpaper"; state.wpSourceMode = "saved"; state.wpSearchMode = false; renderBarState(); renderPanel(); }
         },
         {
           target: "#wpFilterBar",
-          title: { "en-US": "Full-Width Search & Standard API Filters", "pt-BR": "Pesquisa + Filtros Baixadas / Online" },
-          text: { "en-US": "Hidden cleanly until you hover the top area or press Tab—Search sits first on the left, followed by Downloaded/Online and standard API filters (Category, Order, Resolution, Ratio) when Online is chosen.", "pt-BR": "Fica oculto até encostar no topo ou apertar Tab—a busca vem primeiro à esquerda, seguida de Baixadas/Online e os filtros padrão da API (Categoria, Ordem, Resolução, Proporção) quando Online está ativo." },
-          prepare: () => { state.activePanel = "wallpaper"; state.wpSourceMode = "online"; state.wpFiltersVisible = true; state.wpSearchMode = false; state.wpDropdownIdx = -1; renderBarState(); renderPanel(); }
+          title: { "en-US": "Always-Visible Search & Liquid Glass Filters", "pt-BR": "Busca & Filtros Liquid Glass Sempre Visíveis" },
+          text: { "en-US": "Search sits on the left followed by Site, Category and Resolution pills, with the single Online / Downloaded toggle at the end. Use Tab to cycle filters without wrapping and Left/Right arrows strictly for thumbnails.", "pt-BR": "A busca fica à esquerda seguida dos filtros de Site, Categoria e Resolução, com o botão único Online / Baixadas no fim. Use Tab para trocar de filtro sem voltar ao começo e as setas ←/→ apenas nas miniaturas." },
+          prepare: () => { state.activePanel = "wallpaper"; state.wpSourceMode = "online"; state.wpSearchMode = false; state.wpDropdownIdx = -1; renderBarState(); renderPanel(); }
         },
         {
           target: "#depthClock",
           title: { "en-US": "Synced Depth & Pywal Palette", "pt-BR": "Profundidade e Paleta Reativa" },
           text: { "en-US": "Applying a wallpaper swaps both its foreground depth cutout behind the clock and updates the 7 accent color circles inside Theme settings.", "pt-BR": "Aplicar um wallpaper atualiza o recorte na frente do relógio e recalcula as 7 bolinhas de destaque no menu Tema." },
-          prepare: () => { state.activePanel = null; state.wpFiltersVisible = false; state.wpSourceMode = "saved"; renderBarState(); renderPanel(); }
+          prepare: () => { state.activePanel = null; state.wpSourceMode = "saved"; renderBarState(); renderPanel(); }
         }
       ]
     },
@@ -3021,14 +3027,14 @@
       how: {
         "en-US": [
           "**Move & Resize**: Hold on any widget briefly (or hover its top-right corner and click the pencil `󰏫`) to enter Edit Mode. Drag smoothly with alignment guides (dragging into another widget pushes it aside without overlap) or pull any of the 4 curved corners to resize.",
-          "**System Monitor**: Resizes automatically between 2x2, 4x1, and 1x4 grids; click any tile (CPU/GPU/RAM/SSD) to flip it over for details.",
-          "**Spotify Media**: Drag or click the progress bar, toggle Shuffle/Repeat, or click the microphone (`󰍬`) to switch to Synced Lyrics.",
+          "**System Monitor**: Clean frosted glass tiles (`CPU`/`GPU`/`RAM`/`SSD`) with transparent white sparklines and semantic green/yellow/red percentage indicators and usage bars; resizes automatically between 2x2, 4x1, and 1x4 grids and flips on click for hardware details.",
+          "**Spotify Media**: Larger side cover art, clean progress scrubber, pure white Prev / Play-Pause / Next controls, and a hover-revealed microphone (`󰍬`) for Synced Lyrics.",
           "**Sticky Notes & Radial Hub**: Click circle tabs to switch pages, right-click a tab to delete, click `[ ]` checkboxes, hover the bottom edge for paper colors, or pull the curled bottom-right corner to detach! Drag the translucent floating circle button anywhere (compact or open) or press `Ctrl` twice to fan out options clockwise with Screenshot, Record, Power & Quick Apps submenus."
         ],
         "pt-BR": [
           "**Mover & Redimensionar**: Segure sobre qualquer widget por meio segundo (ou clique no lápis `󰏫` no canto superior direito) para entrar no Modo Edição. Arraste com guias de alinhamento (empurrando outros widgets sem sobrepor) ou puxe os 4 cantos arredondados para aumentar/diminuir.",
-          "**Monitor do Sistema**: Ajusta a grade automaticamente entre 2x2, 4x1 e 1x4; clique em qualquer bloco para virar e ver detalhes.",
-          "**Spotify Media**: Controle a barra de tempo, Aleatório/Repetir ou clique no microfone (`󰍬`) para ver Letras sincronizadas.",
+          "**Monitor do Sistema**: Cartões em vidro fosco (`CPU`/`GPU`/`RAM`/`SSD`) com gráficos brancos transparentes e percentuais/barras semânticos em verde, amarelo e vermelho conforme o uso; ajusta a grade automaticamente entre 2x2, 4x1 e 1x4 e vira ao clicar para mostrar detalhes.",
+          "**Spotify Media**: Capa grande em destaque à esquerda, barra de tempo, controles limpos em branco (Anterior / Play-Pause / Próxima) e microfone (`󰍬`) revelado ao aproximar o cursor para Letras sincronizadas.",
           "**Notas Adesivas & Hub Circular**: Troque páginas pelas bolinhas no topo (botão direito exclui), passe no rodapé para trocar cores ou puxe a orelha inferior direita para destacar! Arraste o círculo flutuante para qualquer posição (aberto ou fechado) ou aperte `Ctrl` duas vezes para abrir em sentido horário com submenus de Captura, Gravação, Energia e Apps Rápidos."
         ]
       },
@@ -3062,7 +3068,7 @@
         {
           target: "#widgetMedia",
           title: { "en-US": "Spotify Player & Lyrics Mode", "pt-BR": "Player & Modo Letras" },
-          text: { "en-US": "Click anywhere on the timeline to jump, toggle Shuffle/Repeat, or click the Microphone icon on the right to enter Lyrics View.", "pt-BR": "Clique na barra para avançar a música, ative Aleatório/Repetir ou clique no Microfone à direita para abrir as letras sincronizadas." },
+          text: { "en-US": "Click anywhere on the timeline to jump, use Prev / Play-Pause / Next, or move close to reveal the Microphone icon for Lyrics View.", "pt-BR": "Clique na barra para avançar a música, use Anterior / Play-Pause / Próxima ou aproxime o mouse do microfone oculto à direita para abrir as letras sincronizadas." },
           prepare: () => { state.widgets.media.showLyrics = true; if (state.widgets.media.h < 180) state.widgets.media.h = 200; renderWidgetsLayer(); }
         },
         {
@@ -4152,9 +4158,9 @@
     else if (state.activePanel === "wallpaper") renderWallpaperPanel(body);
   }
 
-  let wpHideTimer = null;
   function renderWallpaperPanel(body) {
-    const q = state.wpSearch.trim().toLowerCase();
+    const normSearch = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const q = normSearch(state.wpSearch).trim();
     const isSavedCat = state.wpSourceMode === "saved";
     const pool = isSavedCat
       ? WALLPAPERS.map((w, idx) => ({ w, idx, isSaved: true }))
@@ -4165,13 +4171,15 @@
     const list = pool.filter(({ w }) => {
       if (!isSavedCat && state.wpCategory === "general" && w.sub !== "general") return false;
       if (!isSavedCat && state.wpCategory === "anime" && w.sub !== "anime") return false;
-      if (q && !w.name.toLowerCase().includes(q) && !w.id.toLowerCase().includes(q)) return false;
-      return true;
+      if (!q) return true;
+      const hay = normSearch(`${w.name || ""} ${w.id || ""} ${w.sub || ""}`);
+      return hay.includes(q) || hay.replace(/[_\-]+/g, " ").includes(q);
     });
 
-    const siteLabels = { wallhaven: "Wallhaven", picsum: "Picsum", konachan: "Konachan", yandere: "Yande.re", safebooru: "Safebooru", wikimedia: "Wikimedia", bing: "Bing" };
+    const siteLabels = { all: tr("allWp"), wallhaven: "Wallhaven", picsum: "Picsum", konachan: "Konachan", yandere: "Yande.re", safebooru: "Safebooru", wikimedia: "Wikimedia", bing: "Bing" };
     const catLabels = { all: tr("allWp"), general: tr("generalWp"), anime: tr("animeWp"), people: "People" };
     const siteOptList = [
+      { id: "all", label: tr("allWp"), icon: NF.wpAll },
       { id: "wallhaven", label: "Wallhaven", icon: NF.wifi },
       { id: "picsum", label: "Picsum", icon: NF.wpGen },
       { id: "konachan", label: "Konachan", icon: NF.wpAnime },
@@ -4181,9 +4189,19 @@
       { id: "bing", label: "Bing", icon: NF.disp }
     ];
     let sitePills = [
-      { key: "site", icon: NF.wifi, label: `Site: ${siteLabels[state.wpSite]||"Wallhaven"}`, val: state.wpSite, opts: siteOptList }
+      { key: "site", icon: NF.wifi, label: `Site: ${siteLabels[state.wpSite]||tr("allWp")}`, val: state.wpSite, opts: siteOptList }
     ];
-    if (state.wpSite === "wallhaven") {
+    if (state.wpSite === "all") {
+      sitePills.push({ key: "all_theme", icon: NF.star, label: `${tr("categoryLbl")}: ${state.wpAllTheme||"All"}`, val: state.wpAllTheme, opts: [
+        { id: "", label: "All", icon: NF.wpAll }, { id: "nature", label: "Nature", icon: NF.wpGen }, { id: "space", label: "Space", icon: NF.perf }, { id: "cyberpunk", label: "Cyberpunk", icon: NF.wifi }, { id: "minimal", label: "Minimal", icon: NF.wpAll }, { id: "abstract", label: "Abstract", icon: NF.edit }, { id: "cityscape", label: "Cityscape", icon: NF.disp }, { id: "dark", label: "Dark", icon: NF.wpAll }, { id: "fantasy", label: "Fantasy", icon: NF.star }, { id: "scifi", label: "Sci-Fi", icon: NF.perf }, { id: "ocean", label: "Ocean", icon: NF.wpAll }, { id: "forest", label: "Forests", icon: NF.wpGen }, { id: "sunset", label: "Sunset", icon: NF.star }, { id: "architecture", label: "Architecture", icon: NF.disp }, { id: "cars", label: "Cars", icon: NF.perf }, { id: "gaming", label: "Gaming", icon: NF.star }
+      ]});
+      sitePills.push({ key: "all_sort", icon: NF.star, label: `${tr("sortingLbl")}: ${state.wpAllSort==="score"?"Score":(state.wpAllSort==="random"?"Random":"Latest")}`, val: state.wpAllSort, opts: [
+        { id: "date_added", label: "Latest", icon: NF.chkOn }, { id: "score", label: "Score", icon: NF.perf }, { id: "random", label: "Random", icon: NF.refresh }
+      ]});
+      sitePills.push({ key: "wh_res", icon: NF.disp, label: state.wpResolution || "Any", val: state.wpResolution, opts: [
+        { id: "", label: "Any", icon: NF.disp }, { id: "1920x1080", label: "1080p+", icon: NF.disp }, { id: "2560x1440", label: "2K+", icon: NF.disp }, { id: "3840x2160", label: "4K+", icon: NF.disp }
+      ]});
+    } else if (state.wpSite === "wallhaven") {
       sitePills.push({ key: "wh_cat", icon: NF.wpAll, label: `${tr("categoryLbl")}: ${catLabels[state.wpCategory]||"All"}`, val: state.wpCategory, opts: [
         { id: "all", label: tr("allWp"), icon: NF.wpAll }, { id: "general", label: tr("generalWp"), icon: NF.wpGen }, { id: "anime", label: tr("animeWp"), icon: NF.wpAnime }, { id: "people", label: "People", icon: NF.user }
       ]});
@@ -4253,16 +4271,13 @@
     const activeDropSpec = (!isSavedCat && state.wpDropdownIdx >= 1 && state.wpDropdownIdx <= sitePills.length) ? sitePills[state.wpDropdownIdx - 1] : null;
     const activeDropList = activeDropSpec ? activeDropSpec.opts : [];
     const activeDropVal = activeDropSpec ? activeDropSpec.val : "";
-    const isTopBarShown = state.wpFiltersVisible || state.wpSearchMode || state.wpDropdownIdx > 0;
 
     body.innerHTML = `
       <div class="wp-panel-stage">
-        <div id="wpTopHotzone" class="wp-top-hotzone"></div>
-
-        <div id="wpFilterBar" class="wp-top-bar ${isTopBarShown ? "visible" : ""}">
+        <div id="wpFilterBar" class="wp-top-bar">
           <div class="wp-search-box">
-            ${nf(NF.search, 11, "color:var(--accent)")}
-            <input id="wpSearchInput" type="text" value="${state.wpSearch.replace(/"/g, "&quot;")}" placeholder="${tr("searchWp")}" style="flex:1;border:0;background:transparent;outline:none;font-size:10px;color:var(--fg);">
+            ${nf(NF.search, 11, "color:#ffffff")}
+            <input id="wpSearchInput" type="text" value="${state.wpSearch.replace(/"/g, "&quot;")}" placeholder="${tr("searchWp")}" style="flex:1;border:0;background:transparent;outline:none;font-size:10px;color:#ffffff;">
           </div>
 
           ${!isSavedCat ? `
@@ -4311,33 +4326,11 @@
       </div>
     `;
 
-    $("wpTopHotzone").onmouseenter = () => {
-      clearTimeout(wpHideTimer);
-      if (!state.wpFiltersVisible) {
-        state.wpFiltersVisible = true;
-        renderPanel();
-      }
-    };
-    $("wpFilterBar").onmouseenter = () => clearTimeout(wpHideTimer);
-    $("wpFilterBar").onmouseleave = () => {
-      if (state.wpDropdownIdx < 0 && !state.tourActive) {
-        clearTimeout(wpHideTimer);
-        wpHideTimer = setTimeout(() => {
-          if (state.activePanel === "wallpaper" && state.wpDropdownIdx < 0 && !state.tourActive && document.activeElement !== $("wpSearchInput")) {
-            state.wpFiltersVisible = false;
-            state.wpSearchMode = false;
-            renderPanel();
-          }
-        }, 2000);
-      }
-    };
-
-    $("wpSrcToggle").onclick = e => { e.stopPropagation(); state.wpSourceMode = isSavedCat ? "online" : "saved"; state.wpDropdownIdx = -1; state.wpFiltersVisible = true; renderPanel(); };
+    $("wpSrcToggle").onclick = e => { e.stopPropagation(); state.wpSourceMode = isSavedCat ? "online" : "saved"; state.wpDropdownIdx = -1; renderPanel(); };
     body.querySelectorAll("[data-wppill]").forEach(btn => btn.onclick = e => {
       e.stopPropagation();
       const idx = Number(btn.dataset.wppill);
       state.wpDropdownIdx = (state.wpDropdownIdx === idx) ? -1 : idx;
-      state.wpFiltersVisible = true;
       renderPanel();
     });
 
@@ -4351,11 +4344,18 @@
         if (ni) { ni.focus(); ni.setSelectionRange(pos, pos); }
       };
       wpSearch.onkeydown = e => {
-        if (e.key === "Enter" || e.key === "Escape") {
+        if (e.key === "ArrowRight" && !e.shiftKey && !e.ctrlKey) {
+          const atEnd = wpSearch.selectionStart === wpSearch.value.length && wpSearch.selectionEnd === wpSearch.value.length;
+          if (atEnd) {
+            e.preventDefault();
+            e.stopPropagation();
+            state.wpSearchMode = false;
+            wpSearch.blur();
+          }
+        } else if (e.key === "Enter" || e.key === "Escape") {
           e.stopPropagation();
           if (e.key === "Escape" && wpSearch.value) { state.wpSearch = ""; }
           state.wpSearchMode = false;
-          state.wpFiltersVisible = false;
           renderPanel();
         }
       };
@@ -4366,6 +4366,8 @@
       const val = b.dataset.wpdval;
       if (activeDropSpec) {
         if (activeDropSpec.key === "site") state.wpSite = val;
+        else if (activeDropSpec.key === "all_theme") state.wpAllTheme = val;
+        else if (activeDropSpec.key === "all_sort") state.wpAllSort = val;
         else if (activeDropSpec.key === "wh_cat") state.wpCategory = val;
         else if (activeDropSpec.key === "wh_theme") state.wpWhTheme = val;
         else if (activeDropSpec.key === "wh_sort") state.wpSort = val;
@@ -6261,6 +6263,12 @@
     return { lineD, areaD };
   }
 
+  function sysmonStatusColor(pct) {
+    if (pct >= 85) return "#ff5f56";
+    if (pct >= 60) return "#facc15";
+    return "#30d158";
+  }
+
   function renderSystemMonitorWidget() {
     const el = $("widgetSysmon"), w = state.widgets.sysmon, md = state.sysmonData;
     el.className = `desktop-widget glass-gradient ${w.editMode?"edit-mode":""} ${w.pinned?"is-pinned":""} ${(!state.widgetsEnabled || !w.enabled)?"hidden-widget":""}`;
@@ -6273,10 +6281,10 @@
     const isShort = w.w < 310 || w.h < 190;
 
     const specs = [
-      { key: "cpu", icon: NF.cpu, label: w.w / cols < 142 ? "CPU" : "CPU", pct: md.cpu, col: "var(--accent)", sub: `1.7 GHz · ${42 + Math.round(md.cpu * 0.4)}°C`, title: "Intel i5-8350U", extra: "4 Cores / 8 Threads", hist: md.cpuHist },
-      { key: "gpu", icon: NF.gpu, label: "GPU", pct: md.gpu, col: "#f5c2e7", sub: `${280 + md.gpu * 18} MHz`, title: "Intel UHD 620", extra: "Max 1100 MHz", hist: md.gpuHist },
-      { key: "ram", icon: NF.ram, label: "RAM", pct: md.ram, col: "#a6e3a1", sub: `${(md.ram * 7.6 / 100).toFixed(1)} / 7.6 GiB`, title: "RAM & Swap", extra: "Swap 0.4 / 7.5 GiB", hist: md.ramHist },
-      { key: "disk", icon: NF.ssd, label: w.w / cols < 142 ? "SSD" : "NVMe SSD", pct: md.disk, col: "#94e2d5", sub: "112 / 238 GiB · 41°C", title: "Lite-On CA3 NVMe", extra: `R 12.4 · W ${(md.diskHist[27] * 0.2).toFixed(1)} MB/s`, hist: md.diskHist }
+      { key: "cpu", icon: NF.cpu, label: w.w / cols < 142 ? "CPU" : "CPU", pct: md.cpu, col: sysmonStatusColor(md.cpu), sub: `1.7 GHz · ${42 + Math.round(md.cpu * 0.4)}°C`, title: "Intel i5-8350U", extra: "4 Cores / 8 Threads", hist: md.cpuHist },
+      { key: "gpu", icon: NF.gpu, label: "GPU", pct: md.gpu, col: sysmonStatusColor(md.gpu), sub: `${280 + md.gpu * 18} MHz`, title: "Intel UHD 620", extra: "Max 1100 MHz", hist: md.gpuHist },
+      { key: "ram", icon: NF.ram, label: "RAM", pct: md.ram, col: sysmonStatusColor(md.ram), sub: `${(md.ram * 7.6 / 100).toFixed(1)} / 7.6 GiB`, title: "RAM & Swap", extra: "Swap 0.4 / 7.5 GiB", hist: md.ramHist },
+      { key: "disk", icon: NF.ssd, label: w.w / cols < 142 ? "SSD" : "NVMe SSD", pct: md.disk, col: sysmonStatusColor(md.disk), sub: "112 / 238 GiB · 41°C", title: "Lite-On CA3 NVMe", extra: `R 12.4 · W ${(md.diskHist[27] * 0.2).toFixed(1)} MB/s`, hist: md.diskHist }
     ];
 
     el.innerHTML = topActionBtnsHtml("sysmon", w.pinned, w.editMode, false) + `
@@ -6289,7 +6297,7 @@
                 <div class="sysmon-face">
                   <div class="sysmon-top-row">
                     <div class="sysmon-lbl-grp">
-                      <span class="sysmon-icon-badge" style="background:rgba(255,255,255,0.08);color:${s.col}">${nf(s.icon, 10)}</span>
+                      <span class="sysmon-icon-glyph">${nf(s.icon, 12)}</span>
                       <span class="sysmon-name">${s.label}</span>
                     </div>
                     <span class="sysmon-pct" data-mpct="${s.key}" style="color:${s.col}">${s.pct}%</span>
@@ -6297,8 +6305,8 @@
                   <div class="sysmon-sub">${s.sub}</div>
                   <div class="sysmon-spark-box">
                     <svg class="sysmon-spark-svg" viewBox="0 0 120 34" preserveAspectRatio="none">
-                      <path data-marea="${s.key}" d="${sp.areaD}" fill="${s.col}" fill-opacity="0.22"/>
-                      <path data-mline="${s.key}" d="${sp.lineD}" fill="none" stroke="${s.col}" stroke-width="1.6" stroke-linecap="round"/>
+                      <path data-marea="${s.key}" d="${sp.areaD}" fill="#ffffff" fill-opacity="0.09"/>
+                      <path data-mline="${s.key}" d="${sp.lineD}" fill="none" stroke="rgba(255,255,255,0.92)" stroke-width="1.6" stroke-linecap="round"/>
                     </svg>
                   </div>
                   <div class="sysmon-bar"><div class="sysmon-fill" data-mbar="${s.key}" style="width:${s.pct}%;background:${s.col}"></div></div>
@@ -6306,14 +6314,14 @@
                 <div class="sysmon-face back">
                   <div class="sysmon-top-row">
                     <div class="sysmon-lbl-grp">
-                      <span class="sysmon-icon-badge" style="background:rgba(255,255,255,0.08);color:${s.col}">${nf(s.icon, 10)}</span>
+                      <span class="sysmon-icon-glyph">${nf(s.icon, 12)}</span>
                       <span class="sysmon-name">${s.label}</span>
                     </div>
-                    ${nf(NF.reset, 10, "color:var(--muted)")}
+                    ${nf(NF.reset, 10, "color:rgba(255,255,255,0.65)")}
                   </div>
-                  <div style="font-size:9.5px;font-weight:700;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${s.title}</div>
-                  <div style="font-size:9px;color:var(--muted);">${s.sub}</div>
-                  <div style="font-size:9px;color:${s.col};margin-top:auto;">${s.extra}</div>
+                  <div style="font-size:10px;font-weight:700;color:#ffffff;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${s.title}</div>
+                  <div style="font-size:9px;color:rgba(255,255,255,0.66);">${s.sub}</div>
+                  <div style="font-size:9px;color:rgba(255,255,255,0.90);margin-top:auto;">${s.extra}</div>
                 </div>
               </div>
             </div>`;
@@ -6342,34 +6350,27 @@
     if (!w.showLyrics) {
       el.innerHTML = topActionBtnsHtml("media", w.pinned, w.editMode, false) + `
         <div class="media-w-inner ${compact?"compact":""}">
-          <div class="media-w-top">
-            <div class="media-w-art" style="color:${trk.color};border:1px solid rgba(255,255,255,0.14);">${nf(NF.spotify, compact?18:24)}</div>
-            <div style="flex:1;min-width:0;">
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;">
-                <span style="font-size:${compact?11:12}px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${trk.title}</span>
-                ${nf(NF.spotify, 11, "color:var(--accent)")}
+          <div class="media-w-art">${nf(NF.spotify, compact?28:38)}</div>
+          <div class="media-w-right">
+            <div style="padding-right:24px;min-width:0;">
+              <div style="font-size:${compact?11.5:13}px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${trk.title}</div>
+              <div style="font-size:${compact?9.5:11}px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${trk.artist}</div>
+            </div>
+            <div>
+              <div id="mwScrub" class="cc-pill-track" style="height:${compact?3:4}px;cursor:pointer;background:rgba(255,255,255,0.16);">
+                <div id="mwScrubFill" style="height:100%;width:${pct}%;background:#ffffff;border-radius:3px;"></div>
               </div>
-              <div style="font-size:${compact?9.5:10.5}px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${trk.artist}</div>
+              <div style="display:flex;justify-content:space-between;font-size:9px;color:rgba(255,255,255,0.68);margin-top:2px;">
+                <span id="mwPosTxt">${fmtSec(trk.pos)}</span>
+                <span id="mwRemTxt">-${fmtSec(trk.duration - trk.pos)}</span>
+              </div>
             </div>
-          </div>
-          <div>
-            <div id="mwScrub" class="cc-pill-track" style="height:${compact?3:4}px;cursor:pointer;">
-              <div id="mwScrubFill" style="height:100%;width:${pct}%;background:var(--accent);border-radius:3px;"></div>
+            <div class="media-w-ctrl-row">
+              <button class="mw-btn" id="mwPrev" title="Prev">${nf(NF.prev, 15)}</button>
+              <button class="mw-btn play-main ${state.playing?"":"paused"}" id="mwPlay" title="Play / Pause">${nf(state.playing?NF.pause:NF.play, 15)}</button>
+              <button class="mw-btn" id="mwNext" title="Next">${nf(NF.next, 15)}</button>
+              <button class="mw-btn mic-auto" id="mwMic" title="${tr("lyricsOn")}">${nf(NF.mic, 12)}</button>
             </div>
-            <div style="display:flex;justify-content:space-between;font-size:9px;color:var(--muted);margin-top:2px;">
-              <span id="mwPosTxt">${fmtSec(trk.pos)}</span>
-              <span id="mwRemTxt">-${fmtSec(trk.duration - trk.pos)}</span>
-            </div>
-          </div>
-          <div class="media-w-ctrl-row">
-            <button class="mw-btn ${state.mediaShuffle?"toggle-on":"toggle-off"}" id="mwShuf" title="Shuffle">${nf(NF.shuffle, 12)}</button>
-            <button class="mw-btn" id="mwPrev" title="Prev">${nf(NF.prev, 14)}</button>
-            <button class="mw-btn play-main ${state.playing?"":"paused"}" id="mwPlay" title="Play / Pause">${nf(state.playing?NF.pause:NF.play, 14)}</button>
-            <button class="mw-btn" id="mwNext" title="Next">${nf(NF.next, 14)}</button>
-            <button class="mw-btn ${state.mediaLoop!=="None"?"toggle-on":"toggle-off"}" id="mwLoop" title="Loop">
-              ${nf(NF.repeat, 12)}${state.mediaLoop==="Track"?`<span class="mw-track-1-badge">1</span>`:""}
-            </button>
-            <button class="mw-btn toggle-off" id="mwMic" title="${tr("lyricsOn")}">${nf(NF.mic, 12)}</button>
           </div>
         </div>` + resizeCornersHtml();
     } else {
@@ -6379,13 +6380,13 @@
       el.innerHTML = topActionBtnsHtml("media", w.pinned, w.editMode, false) + `
         <div class="media-w-inner lyrics-mode ${compact?"compact":""}">
           <div style="display:flex;align-items:center;gap:7px;padding-right:24px;">
-            <div style="width:26px;height:26px;border-radius:7px;background:${trk.color}28;color:${trk.color};display:grid;place-items:center;flex-shrink:0;">${nf(NF.spotify, 13)}</div>
+            <div style="width:26px;height:26px;border-radius:7px;background:rgba(255,255,255,0.12);color:#ffffff;display:grid;place-items:center;flex-shrink:0;">${nf(NF.spotify, 13)}</div>
             <div style="flex:1;min-width:0;">
               <div style="font-size:10.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${trk.title}</div>
               <div style="font-size:9px;color:var(--muted);">${trk.artist}</div>
             </div>
           </div>
-          <div class="cc-pill-track" style="height:2px;margin:4px 0;"><div id="mwScrubFill" style="height:100%;width:${pct}%;background:var(--accent);"></div></div>
+          <div class="cc-pill-track" style="height:2px;margin:4px 0;background:rgba(255,255,255,0.14);"><div id="mwScrubFill" style="height:100%;width:${pct}%;background:#ffffff;"></div></div>
           <div class="mw-lyrics-list">
             ${ly.map((v, i) => `<div class="mw-lyric-line ${i===actIdx?"active":""}" data-lseek="${v.t}">${v.l}</div>`).join("")}
           </div>
@@ -6393,7 +6394,7 @@
             <button class="mw-btn" id="mwPrev">${nf(NF.prev, 12)}</button>
             <button class="mw-btn play-main ${state.playing?"":"paused"}" style="width:22px;height:22px;" id="mwPlay">${nf(state.playing?NF.pause:NF.play, 11)}</button>
             <button class="mw-btn" id="mwNext">${nf(NF.next, 12)}</button>
-            <button class="mw-btn toggle-on" id="mwMic" title="Exit Lyrics">${nf(NF.mic, 11)}</button>
+            <button class="mw-btn" style="background:rgba(255,255,255,0.16);" id="mwMic" title="Exit Lyrics">${nf(NF.mic, 11)}</button>
           </div>
         </div>` + resizeCornersHtml();
       el.querySelectorAll("[data-lseek]").forEach(ln => ln.onclick = () => { trk.pos = Number(ln.dataset.lseek); renderMediaWidget(); });
@@ -6404,12 +6405,6 @@
     if ($("mwPrev")) $("mwPrev").onclick = () => prevTrackSim();
     if ($("mwNext")) $("mwNext").onclick = () => nextTrackSim();
     if ($("mwMic")) $("mwMic").onclick = () => { w.showLyrics = !w.showLyrics; if (w.showLyrics && w.h < 180) w.h = 210; renderMediaWidget(); };
-    if ($("mwShuf")) $("mwShuf").onclick = () => { state.mediaShuffle = !state.mediaShuffle; renderMediaWidget(); };
-    if ($("mwLoop")) $("mwLoop").onclick = () => {
-      const m = ["None", "Playlist", "Track"];
-      state.mediaLoop = m[(m.indexOf(state.mediaLoop) + 1) % 3];
-      renderMediaWidget();
-    };
     if ($("mwScrub")) $("mwScrub").onclick = e => {
       const r = e.currentTarget.getBoundingClientRect();
       trk.pos = Math.round(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * trk.duration);
@@ -6840,8 +6835,9 @@
         const bEl = sysEl.querySelector(`[data-mbar="${k}"]`);
         const aEl = sysEl.querySelector(`[data-marea="${k}"]`);
         const lEl = sysEl.querySelector(`[data-mline="${k}"]`);
-        if (pEl) pEl.textContent = pct + "%";
-        if (bEl) bEl.style.width = pct + "%";
+        const stCol = sysmonStatusColor(pct);
+        if (pEl) { pEl.textContent = pct + "%"; pEl.style.color = stCol; }
+        if (bEl) { bEl.style.width = pct + "%"; bEl.style.background = stCol; }
         if (aEl && lEl) { const sp = buildSparkPath(hist, 120, 34); aEl.setAttribute("d", sp.areaD); lEl.setAttribute("d", sp.lineD); }
       });
     }
