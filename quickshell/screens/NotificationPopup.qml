@@ -704,7 +704,7 @@ Scope {
                 right: true
             }
             margins {
-                top: 4
+                top: 0
                 right: 4
             }
 
@@ -744,7 +744,7 @@ Scope {
             Column {
                 id: notifContainer
                 anchors.top: parent.top
-                anchors.topMargin: 10
+                anchors.topMargin: 14
                 anchors.right: parent.right
                 anchors.rightMargin: 10
                 width: 360
@@ -758,6 +758,9 @@ Scope {
                 id: cardWrapper
                 width: notifContainer.width
                 implicitHeight: cardItem.implicitHeight
+                opacity: cardItem.isScreenTransfer
+                    ? 1.0
+                    : (cardItem.hasFinishedPreload ? cardItem.revealOpacity : cardItem.loadingPulse)
 
                 function dismissWithAnimation(wasClicked) {
                     if (cardItem && typeof cardItem.dismissWithAnimation === "function") {
@@ -772,6 +775,7 @@ Scope {
                     radius: cardItem.radius
                     opacity: cardItem.opacity
                     scale: cardItem.scale
+                    transformOrigin: Item.Top
                     z: -1
                 }
 
@@ -779,7 +783,12 @@ Scope {
                     id: cardItem
                     width: parent.width
                     implicitHeight: cardContent.implicitHeight + 24
+                    opacity: 1.0
+                    y: 0
+                    scale: 1.0
+                    transformOrigin: Item.Top
                     readonly property real radius: 18
+                    readonly property real slideTravelY: (index === 0) ? -(cardItem.implicitHeight + 24) : -48
 
                 readonly property var notifObj: modelData
                 readonly property string cardTimerId: (modelData && modelData.hints && modelData.hints["timer-id"])
@@ -796,8 +805,12 @@ Scope {
                     anchors.fill: parent
                     radius: cardItem.radius
                     color: Theme.isBarTranslucent ? "transparent" : Theme.bg
-                    borderWidth: cardItem.isCritical ? 1.5 : 0
-                    borderColor: cardItem.isCritical ? Theme.powerOff : "transparent"
+                    borderWidth: 1.5
+                    borderColor: cardItem.isCritical
+                        ? Theme.powerOff
+                        : (Theme.isBarTranslucent
+                            ? Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, Theme.isDark ? 0.14 : 0.22)
+                            : Theme.bg)
                     z: -2
 
                     Behavior on color { ColorAnimation { duration: 180 } }
@@ -933,13 +946,18 @@ Scope {
                     function onTwingatePopupUpdated(updatedKey) {
                         if (!modelData || updatedKey !== notifWindow.notifKey(modelData)) return;
                         restoreCountdownDelayTimer.stop();
+                        preloadImageFailsafeTimer.stop();
+                        preloadSwapFailsafeTimer.stop();
                         expireTimer.stop();
                         liquidDrainAnim.stop();
                         exitAnim.stop();
+                        cardItem.hasFinishedPreload = true;
+                        cardItem.hasStartedEnter = true;
                         cardItem.hasStartedCountdown = false;
                         cardItem.fillRatio = 1.0;
-                        cardItem.opacity = 0.0;
-                        cardItem.x = 60;
+                        cardItem.revealOpacity = 0.0;
+                        cardItem.scale = 0.94;
+                        cardItem.y = cardItem.slideTravelY;
                         enterAnim.restart();
                     }
                 }
@@ -951,18 +969,85 @@ Scope {
                     function onHeightChanged() { cardItem.tryPresentAndScheduleCountdown(); }
                 }
 
-                // Transições suaves de entrada e saída (ao migrar de tela, entra imediatamente sem deslize longo)
-                opacity: isScreenTransfer ? 1.0 : 0.0
-                x: isScreenTransfer ? 0 : 60
+                Connections {
+                    target: cardItem.Window.window
+                    enabled: !cardItem.hasFinishedPreload && !exitAnim.running
 
-                // Estado estável da barra líquida regressiva (capturado 1x na criação para evitar saltos por re-binding)
+                    function onFrameSwapped() {
+                        if (cardItem.hasFinishedPreload || exitAnim.running) return;
+                        if (!cardItem.isPreloadDepsReady) return;
+                        cardItem.loadedSwapCount = cardItem.loadedSwapCount + 1;
+                        if (cardItem.loadedSwapCount === 1) {
+                            cardItem.loadingPulse = 0.003;
+                            return;
+                        }
+                        if (cardItem.loadedSwapCount >= 2) {
+                            cardItem.completeCardPreload();
+                        }
+                    }
+                }
+
+                // Pré-montagem silenciosa do card completo antes de deslizar do topo
                 readonly property bool isRestoredPopup: Boolean(modelData && typeof modelData.dismiss !== "function")
                 readonly property bool isSurfaceMapped: screenNotifWin.visible && screenNotifWin.width > 0 && screenNotifWin.height > 0
-                property bool hasEnteredScreen: false
+                readonly property bool isPreloadDepsReady: cardItem.isSurfaceMapped
+                    && cardItem.implicitHeight > 24
+                    && (leftMediaBox.isVisualReady || cardItem.isImageWaitTimedOut)
+
+                property bool hasFinishedPreload: isScreenTransfer
+                property bool hasStartedEnter: isScreenTransfer
+                property bool isImageWaitTimedOut: false
+                property int loadedSwapCount: 0
+                property real loadingPulse: 0.002
+                property real revealOpacity: isScreenTransfer ? 1.0 : 0.0
+
+                property bool hasEnteredScreen: isScreenTransfer
                 property bool hasStartedCountdown: false
                 property real initialFillRatio: 1.0
                 property real fillRatio: 1.0
                 property int activeRemainingMs: 10000
+
+                onIsPreloadDepsReadyChanged: {
+                    if (cardItem.isPreloadDepsReady && !cardItem.hasFinishedPreload && !exitAnim.running) {
+                        cardItem.loadingPulse = (cardItem.loadingPulse === 0.002) ? 0.003 : 0.002;
+                    }
+                }
+
+                function completeCardPreload(): void {
+                    if (cardItem.hasFinishedPreload || exitAnim.running) return;
+                    preloadImageFailsafeTimer.stop();
+                    preloadSwapFailsafeTimer.stop();
+                    cardItem.hasFinishedPreload = true;
+                    cardItem.revealOpacity = 0.0;
+                    cardItem.scale = 0.94;
+                    cardItem.y = cardItem.slideTravelY;
+                    Qt.callLater(function() {
+                        if (exitAnim.running || cardItem.hasStartedEnter) return;
+                        cardItem.hasStartedEnter = true;
+                        cardItem.hasEnteredScreen = true;
+                        enterAnim.start();
+                    });
+                }
+
+                Timer {
+                    id: preloadImageFailsafeTimer
+                    interval: 300
+                    running: !cardItem.isScreenTransfer && !cardItem.hasFinishedPreload
+                    repeat: false
+                    onTriggered: {
+                        cardItem.isImageWaitTimedOut = true;
+                    }
+                }
+
+                Timer {
+                    id: preloadSwapFailsafeTimer
+                    interval: 600
+                    running: !cardItem.isScreenTransfer && !cardItem.hasFinishedPreload
+                    repeat: false
+                    onTriggered: {
+                        cardItem.completeCardPreload();
+                    }
+                }
 
                 function beginAutoCloseCountdown(): void {
                     if (!cardItem.willAutoClose || cardItem.hasStartedCountdown || exitAnim.running) return;
@@ -986,18 +1071,19 @@ Scope {
 
                 function tryPresentAndScheduleCountdown(): void {
                     if (!cardItem.isSurfaceMapped || exitAnim.running) return;
-                    if (!cardItem.hasEnteredScreen) {
-                        cardItem.hasEnteredScreen = true;
-                        if (cardItem.isScreenTransfer) {
-                            cardItem.opacity = 1.0;
-                            cardItem.x = 0;
-                        } else {
-                            enterAnim.start();
+                    if (cardItem.isScreenTransfer) {
+                        if (!cardItem.hasFinishedPreload) {
+                            cardItem.hasFinishedPreload = true;
                         }
+                        cardItem.hasEnteredScreen = true;
+                        cardItem.revealOpacity = 1.0;
+                        cardItem.scale = 1.0;
+                        cardItem.y = 0;
                     }
+                    if (!cardItem.hasFinishedPreload || enterAnim.running) return;
                     if (!cardItem.willAutoClose || cardItem.hasStartedCountdown || cardHover.hovered) return;
                     if (cardItem.isRestoredPopup && !cardItem.isScreenTransfer) {
-                        if (!enterAnim.running && cardItem.opacity >= 0.99 && !restoreCountdownDelayTimer.running) {
+                        if (cardItem.revealOpacity >= 0.99 && !restoreCountdownDelayTimer.running) {
                             restoreCountdownDelayTimer.start();
                         }
                     } else {
@@ -1013,6 +1099,8 @@ Scope {
                 }
 
                 Component.onDestruction: {
+                    preloadImageFailsafeTimer.stop();
+                    preloadSwapFailsafeTimer.stop();
                     restoreCountdownDelayTimer.stop();
                     expireTimer.stop();
                     liquidDrainAnim.stop();
@@ -1024,18 +1112,26 @@ Scope {
                     id: enterAnim
                     NumberAnimation {
                         target: cardItem
-                        property: "opacity"
+                        property: "revealOpacity"
                         to: 1.0
-                        duration: 220
+                        duration: 420
                         easing.type: Easing.OutCubic
                     }
                     NumberAnimation {
                         target: cardItem
-                        property: "x"
+                        property: "y"
                         to: 0
-                        duration: 260
+                        duration: 540
                         easing.type: Easing.OutBack
-                        easing.overshoot: 1.15
+                        easing.overshoot: 0.72
+                    }
+                    NumberAnimation {
+                        target: cardItem
+                        property: "scale"
+                        to: 1.0
+                        duration: 540
+                        easing.type: Easing.OutBack
+                        easing.overshoot: 0.45
                     }
                     onFinished: {
                         cardItem.tryPresentAndScheduleCountdown();
@@ -1046,17 +1142,24 @@ Scope {
                     id: exitAnim
                     NumberAnimation {
                         target: cardItem
-                        property: "opacity"
+                        property: "revealOpacity"
                         to: 0.0
-                        duration: 180
-                        easing.type: Easing.OutCubic
+                        duration: 400
+                        easing.type: Easing.InOutCubic
                     }
                     NumberAnimation {
                         target: cardItem
-                        property: "x"
-                        to: 70
-                        duration: 200
-                        easing.type: Easing.InCubic
+                        property: "y"
+                        to: cardItem.slideTravelY
+                        duration: 480
+                        easing.type: Easing.InOutCubic
+                    }
+                    NumberAnimation {
+                        target: cardItem
+                        property: "scale"
+                        to: 0.94
+                        duration: 460
+                        easing.type: Easing.InOutCubic
                     }
                     onFinished: {
                         if (modelData) {
@@ -1074,11 +1177,15 @@ Scope {
                         cardItem.wasClickedByUser = true;
                         NotificationHistory.markCriticalInteracted(modelData);
                     }
+                    preloadImageFailsafeTimer.stop();
+                    preloadSwapFailsafeTimer.stop();
                     notifWindow.beginExitingPopup(modelData);
                     if (!exitAnim.running) {
                         restoreCountdownDelayTimer.stop();
                         expireTimer.stop();
                         liquidDrainAnim.stop();
+                        enterAnim.stop();
+                        cardItem.hasFinishedPreload = true;
                         exitAnim.start();
                     }
                 }

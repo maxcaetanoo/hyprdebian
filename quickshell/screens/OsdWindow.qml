@@ -1262,16 +1262,20 @@ Scope {
 
                 onOpacityChanged: {
                     if (osdStage.opacity <= 0.01 && !osdWin.isWantingOpen && !osdWin.isWarmingThisWindow) {
-                        osdWin.hasLoadedOnGpu = false;
-                        osdWin.loadedSwapCount = 0;
-                        osdWin.loadingPulse = 0.002;
-                        osdWin.isExpanded = false;
-                        osdWin.hasExpandedThisOpen = false;
-                        osdWin.isCircleOut = false;
-                        if (root.isOsdClosing && osdWin.isTargetScreen) {
-                            root.isOsdClosing = false;
-                            root.isOsdVisible = false;
-                        }
+                        Qt.callLater(function() {
+                            if (osdStage.opacity <= 0.01 && !osdWin.isWantingOpen && !osdWin.isWarmingThisWindow) {
+                                osdWin.hasLoadedOnGpu = false;
+                                osdWin.loadedSwapCount = 0;
+                                osdWin.loadingPulse = 0.002;
+                                osdWin.isExpanded = false;
+                                osdWin.hasExpandedThisOpen = false;
+                                osdWin.isCircleOut = false;
+                                if (root.isOsdClosing && osdWin.isTargetScreen) {
+                                    root.isOsdClosing = false;
+                                    root.isOsdVisible = false;
+                                }
+                            }
+                        });
                     }
                 }
 

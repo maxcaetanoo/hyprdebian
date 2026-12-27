@@ -1064,16 +1064,18 @@
     background: var(--glass-gradient), rgba(var(--bg-rgb), 0.44);
     backdrop-filter: blur(26px) saturate(1.35);
     -webkit-backdrop-filter: blur(26px) saturate(1.35);
-    border: 0;
+    border: 1.5px solid rgba(var(--bg-rgb), 0.16);
     box-shadow: var(--shadow-elev);
-    animation: popupEnter 0.26s var(--jelly);
+    transform-origin: top center;
+    animation: popupEnter 0.54s cubic-bezier(0.22, 1.08, 0.36, 1);
   }
   .desktop-stage.light-mode .notif-popup-card {
     background: var(--glass-gradient), rgba(255, 255, 255, 0.56);
+    border-color: rgba(var(--bg-rgb), 0.22);
   }
-  .solid-mode .notif-popup-card { background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: var(--shadow-elev); }
-  .notif-popup-card.critical { border: 1.5px solid var(--power-off); }
-  @keyframes popupEnter { from { opacity: 0; transform: translateX(52px); } to { opacity: 1; transform: translateX(0); } }
+  .solid-mode .notif-popup-card { background: var(--bg); border-color: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: var(--shadow-elev); }
+  .notif-popup-card.critical { border-color: var(--power-off); }
+  @keyframes popupEnter { from { opacity: 0; transform: translateY(-110%) scale(0.94); } to { opacity: 1; transform: translateY(0) scale(1); } }
 
   .notif-art-tile {
     width: 78px; height: 78px; border-radius: 14px; flex-shrink: 0;

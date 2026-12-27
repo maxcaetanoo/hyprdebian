@@ -18,6 +18,9 @@ Item {
         && !root.imageSource.includes("/usr/share/icons/")
         && !root.imageSource.includes("/.local/share/icons/")
         && !root.imageSource.includes("/usr/share/pixmaps/")
+    readonly property bool isAttachedDone: !root.allowAttachedImage || attachedImg.status !== Image.Loading
+    readonly property bool isAppIconDone: attachedImg.visible || root.iconSource.length === 0 || appIconImg.status !== Image.Loading
+    readonly property bool isVisualReady: isAttachedDone && isAppIconDone
 
     SmoothRect {
         anchors.fill: parent
