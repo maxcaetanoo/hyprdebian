@@ -975,15 +975,15 @@
   /* OSD Capsule (256x56 / 296x56) */
   .osd-capsule {
     position: absolute;
-    bottom: 42px;
+    bottom: 40px;
     left: 50%;
-    transform: translateX(-50%) scale(0.85);
+    transform: translateX(-50%) scale(0.86);
     z-index: 65;
-    height: 56px;
-    width: 256px;
-    border-radius: 28px;
+    height: 46px;
+    width: 242px;
+    border-radius: 23px;
     border: 0 !important;
-    padding: 0 14px 0 9px;
+    padding: 0 14px 0 8px;
     display: flex;
     align-items: center;
     gap: 10px;
@@ -991,29 +991,37 @@
     pointer-events: none;
     transition: opacity 0.18s ease, transform 0.22s var(--jelly), width 0.16s ease;
   }
-  .osd-capsule.media-wide { width: 296px; }
+  .osd-capsule.status-pill { width: 236px; }
+  .osd-capsule.media-wide { width: 292px; }
   .osd-capsule.visible { opacity: 1; transform: translateX(-50%) scale(1); }
   .osd-circle {
-    width: 42px; height: 42px; border-radius: 21px;
-    background: var(--accent-surf); color: var(--accent);
-    display: grid; place-items: center; font-size: 18px; font-weight: 700; flex-shrink: 0;
-    transition: background 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+    width: 30px; height: 30px; border-radius: 15px;
+    background: rgba(var(--fg-rgb), 0.09); color: var(--fg);
+    display: grid; place-items: center; font-size: 15px; font-weight: 700; flex-shrink: 0;
+    transition: background 0.15s ease, color 0.15s ease, opacity 0.15s ease, border-radius 0.15s ease;
   }
-  .osd-circle.muted-bg { background: var(--surface-hover); color: var(--muted); }
+  .osd-circle.ios-hud { background: rgba(var(--fg-rgb), 0.085); color: var(--fg); }
+  .osd-circle.media-squircle { border-radius: 9px; background: rgba(var(--fg-rgb), 0.09); color: var(--fg); }
+  .osd-circle.muted-bg { background: rgba(var(--fg-rgb), 0.06); color: var(--muted); }
   .osd-level-row { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; }
-  .osd-bar-track { flex: 1; height: 6px; border-radius: 3px; background: var(--surface-hover); overflow: hidden; }
+  .osd-bar-track { flex: 1; height: 6px; border-radius: 3px; background: rgba(var(--fg-rgb), 0.14); overflow: hidden; }
   .osd-bar-fill { height: 100%; background: var(--accent); border-radius: 3px; transition: width 0.12s ease, background 0.15s ease, opacity 0.15s ease; }
-  .osd-pct { width: 38px; text-align: right; font-size: 11px; font-weight: 700; flex-shrink: 0; }
+  .osd-pct { width: 36px; text-align: right; font-size: 12px; font-weight: 600; flex-shrink: 0; }
+  .osd-status-dot { width: 6px; height: 6px; border-radius: 3px; background: rgba(117, 199, 133, 0.82); flex-shrink: 0; }
+  .desktop-stage.light-mode .osd-status-dot { background: rgba(51, 148, 71, 0.82); }
+  .osd-wave { display: none; align-items: center; gap: 2px; width: 14px; height: 14px; flex-shrink: 0; }
+  .osd-wave span { width: 3px; border-radius: 1.5px; background: var(--accent); display: block; }
 
-  /* Notification Popups (Top Right, 340px wide, 18px radius) */
+  /* Notification Popups (Top Right, 360px wide, 18px radius — MediaWidget side-artwork style) */
   .notif-popups-stack {
     position: absolute;
-    top: 16px; right: 16px; width: 340px;
+    top: 16px; right: 16px; width: 360px;
     z-index: 48; display: flex; flex-direction: column; gap: 10px; pointer-events: none;
   }
   .notif-popup-card {
-    pointer-events: auto; border-radius: 18px; padding: 12px 14px;
+    pointer-events: auto; border-radius: 18px; padding: 12px;
     position: relative; overflow: hidden; cursor: pointer;
+    display: flex; align-items: center; gap: 12px;
     background: var(--glass-gradient);
     backdrop-filter: blur(22px) saturate(1.25);
     -webkit-backdrop-filter: blur(22px) saturate(1.25);
@@ -1024,7 +1032,29 @@
   .solid-mode .notif-popup-card { background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: var(--shadow-elev); }
   .notif-popup-card.critical { border: 1.5px solid var(--power-off); }
   @keyframes popupEnter { from { opacity: 0; transform: translateX(52px); } to { opacity: 1; transform: translateX(0); } }
-  .notif-drain { position: absolute; bottom: 0; left: 0; height: 3px; background: var(--accent); transition: width 0.1s linear; }
+  .notif-art-box {
+    width: 78px; height: 78px; border-radius: 14px; flex-shrink: 0;
+    background: rgba(var(--fg-rgb), 0.08); color: var(--fg);
+    border: 1px solid rgba(var(--fg-rgb), 0.12);
+    display: grid; place-items: center;
+  }
+  .notif-popup-card.critical .notif-art-box { background: rgba(243, 139, 168, 0.16); color: var(--power-off); }
+  .notif-right-col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+  .notif-drain-track { width: 100%; height: 4px; border-radius: 2px; background: rgba(var(--fg-rgb), 0.14); overflow: hidden; }
+  .notif-drain { height: 100%; background: var(--accent); border-radius: 2px; transition: width 0.1s linear; }
+  .notif-title-clip { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; }
+  .notif-title-static { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .notif-popup-card:hover .notif-title-clip.is-long .notif-title-static,
+  .card-mini:hover .notif-title-clip.is-long .notif-title-static {
+    overflow: visible;
+    text-overflow: clip;
+    display: inline-block;
+    animation: notifMarqueeSlide 4.6s linear 0.32s infinite alternate;
+  }
+  @keyframes notifMarqueeSlide {
+    0%, 10% { transform: translateX(0); }
+    90%, 100% { transform: translateX(var(--marquee-shift, -40px)); }
+  }
 
   /* Quick Access Hub (1:1 DynamicCircleButton.qml & DynamicBar.qml: Liquid Glass vertical gradient + blur + solid Theme.bg fallback) */
   .quick-hub-scene {
@@ -1211,9 +1241,10 @@
   }
   .card-mini:hover { border-color: var(--accent); }
   .squircle-36 {
-    width: 36px; height: 36px; border-radius: 10px;
-    background: var(--glass-card); border: 1px solid var(--border-subtle);
-    display: grid; place-items: center; flex-shrink: 0; font-size: 16px;
+    width: 44px; height: 44px; border-radius: 11px;
+    background: rgba(var(--fg-rgb), 0.08); color: var(--fg);
+    border: 1px solid rgba(var(--fg-rgb), 0.12);
+    display: grid; place-items: center; flex-shrink: 0; font-size: 18px;
   }
   .card-expand-body { max-height: 0; opacity: 0; overflow: hidden; transition: max-height 0.22s var(--smooth), opacity 0.18s ease, margin-top 0.18s ease; }
   .card-mini.is-expanded .card-expand-body { max-height: 220px; opacity: 1; margin-top: 8px; }
@@ -1402,6 +1433,21 @@
     border-radius: 10px; padding: 5px 10px; font-size: 11px; font-weight: 700;
     cursor: pointer; transition: all 0.15s ease; display: inline-flex; align-items: center; gap: 5px;
   }
+  .notif-popup-card .pill-btn,
+  .card-mini .pill-btn {
+    height: 32px; border-radius: 16px; padding: 0 12px; font-weight: 600;
+    background: rgba(var(--fg-rgb), 0.10); border-color: rgba(var(--fg-rgb), 0.15);
+    backdrop-filter: blur(10px);
+  }
+  .notif-popup-card .pill-btn:hover,
+  .card-mini .pill-btn:hover { transform: scale(1.02); }
+  .notif-popup-card .pill-btn.active,
+  .card-mini .pill-btn.active {
+    background: rgba(var(--accent-rgb), 0.22); color: var(--accent);
+    border-color: rgba(var(--accent-rgb), 0.38);
+  }
+  .notif-popup-card .pill-btn.active:hover,
+  .card-mini .pill-btn.active:hover { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
   .pill-btn:hover:not(:disabled) { border-color: var(--accent); }
   .pill-btn:disabled { opacity: 0.4; cursor: default; }
   .pill-btn.active { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
@@ -1750,7 +1796,7 @@
       <button id="quickHubBtn" class="quick-hub-btn" title="Quick Access (Ctrl+Ctrl • Drag to Move)"></button>
     </div>
 
-    <!-- Bottom OSD Capsule (1:1 OsdWindow.qml: borderless 256x56 / 296x56) -->
+    <!-- Bottom OSD Capsule (1:1 OsdWindow.qml: iPhone Dynamic Island 46px pill) -->
     <div id="osdCapsule" class="osd-capsule glass-gradient">
       <div id="osdCircle" class="osd-circle"></div>
       <div id="osdLevelRow" class="osd-level-row">
@@ -1758,9 +1804,11 @@
         <span id="osdValue" class="osd-pct">70%</span>
       </div>
       <div id="osdTextCol" style="display:none;flex:1;min-width:0;">
-        <div id="osdTitle" style="font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Workspace</div>
-        <div id="osdSub" style="font-size:10px;color:var(--accent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">One</div>
+        <div id="osdTitle" style="font-size:12px;font-weight:600;color:var(--fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Workspace</div>
+        <div id="osdSub" style="font-size:10px;color:rgba(var(--fg-rgb), 0.90);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">One</div>
       </div>
+      <div id="osdStatusDot" class="osd-status-dot" style="display:none;"></div>
+      <div id="osdWave" class="osd-wave"><span style="height:7px;"></span><span style="height:13px;"></span><span style="height:9px;"></span></div>
     </div>
 
     <!-- Fullscreen Lock Screen (1:1 LockScreen.qml + LockWindow.qml + LockNotificationsPanel.qml) -->
@@ -2010,6 +2058,8 @@
       capture: "Capture",
       gameMode: "Game Mode",
       translucentBar: "Translucent Bar",
+      glassMode: "Glass Mode",
+      solidMode: "Solid Mode",
       autoHideBar: "Auto-Hide Bar",
       touchpad: "Touchpad",
       fingerprint: "Fingerprint",
@@ -2121,6 +2171,8 @@
       capture: "Captura",
       gameMode: "Modo Jogo",
       translucentBar: "Barra Translúcida",
+      glassMode: "Modo Vidro",
+      solidMode: "Modo Sólido",
       autoHideBar: "Auto-Ocultar",
       touchpad: "Touchpad",
       fingerprint: "Digital",
@@ -3272,27 +3324,36 @@
     const titleEl = $("osdTitle");
     const fillEl = $("osdBarFill");
     const iconEl = $("osdCircle");
+    const dotEl = $("osdStatusDot");
+    const waveEl = $("osdWave");
 
     osd.classList.toggle("media-wide", kind === "media");
-    iconEl.classList.remove("muted-bg");
+    osd.classList.toggle("status-pill", kind !== "volume" && kind !== "brightness" && kind !== "media");
+    iconEl.classList.remove("muted-bg", "ios-hud", "media-squircle");
+    if (dotEl) dotEl.style.display = "none";
+    if (waveEl) waveEl.style.display = "none";
     if (kind === "volume") {
-      iconEl.innerHTML = nf(state.muted ? NF.mute : NF.vol, 18);
+      iconEl.innerHTML = nf(state.muted ? NF.mute : NF.vol, 15);
+      iconEl.classList.add("ios-hud");
       iconEl.classList.toggle("muted-bg", state.muted);
-      iconEl.style.opacity = state.muted ? "0.40" : "1";
+      iconEl.style.color = state.muted ? "var(--muted)" : "var(--fg)";
+      iconEl.style.opacity = state.muted ? "0.40" : "0.96";
       valEl.textContent = state.muted ? tr("muted") : state.volume + "%";
-      valEl.style.color = state.muted ? "var(--muted)" : "var(--fg)";
-      valEl.style.opacity = state.muted ? "0.50" : "1";
+      valEl.style.color = "var(--fg)";
+      valEl.style.opacity = state.muted ? "0.55" : "0.92";
       fillEl.style.width = state.volume + "%";
       fillEl.style.background = state.muted ? "var(--muted)" : "var(--accent)";
-      fillEl.style.opacity = state.muted ? "0.35" : "1";
+      fillEl.style.opacity = state.muted ? "0.40" : "1";
       levelRow.style.display = "flex";
       textCol.style.display = "none";
     } else if (kind === "brightness") {
-      iconEl.innerHTML = nf(NF.bright, 18);
-      iconEl.style.opacity = "1";
+      iconEl.innerHTML = nf(NF.bright, 15);
+      iconEl.classList.add("ios-hud");
+      iconEl.style.color = "var(--fg)";
+      iconEl.style.opacity = "0.96";
       valEl.textContent = state.brightness + "%";
       valEl.style.color = "var(--fg)";
-      valEl.style.opacity = "1";
+      valEl.style.opacity = "0.92";
       fillEl.style.width = state.brightness + "%";
       fillEl.style.background = "var(--accent)";
       fillEl.style.opacity = "1";
@@ -3300,35 +3361,38 @@
       textCol.style.display = "none";
     } else if (kind === "media") {
       const trk = TRACKS[state.trackIdx];
-      iconEl.innerHTML = nf(NF.music, 18);
-      iconEl.classList.add("muted-bg");
-      iconEl.style.color = "var(--accent)";
-      iconEl.style.opacity = "1";
+      iconEl.innerHTML = nf(NF.music, 15);
+      iconEl.classList.add("media-squircle");
+      iconEl.style.color = "var(--fg)";
+      iconEl.style.opacity = "0.92";
       titleEl.textContent = trk.title;
       sub.textContent = trk.artist;
-      sub.style.color = "var(--muted)";
+      sub.style.color = "rgba(var(--fg-rgb), 0.90)";
       levelRow.style.display = "none";
       textCol.style.display = "block";
+      if (waveEl) waveEl.style.display = "flex";
     } else if (kind === "ws") {
       const wsStr = String(textOrVal || state.activeWs);
       const isMagic = wsStr === "M" || wsStr.includes("magic");
-      iconEl.innerHTML = isMagic ? nf(NF.magic, 18) : `<span>${wsStr}</span>`;
-      iconEl.style.color = "var(--accent)";
+      iconEl.innerHTML = isMagic ? nf(NF.magic, 15) : `<span>${wsStr}</span>`;
+      iconEl.style.color = "var(--fg)";
       iconEl.style.opacity = "1";
       titleEl.textContent = isMagic ? tr("specialWs") : tr("wsWord");
       sub.textContent = isMagic ? "Magic" : ((tr("wsWords") && tr("wsWords")[wsStr]) || wsStr);
-      sub.style.color = "var(--accent)";
+      sub.style.color = "rgba(var(--fg-rgb), 0.90)";
       levelRow.style.display = "none";
       textCol.style.display = "block";
+      if (dotEl) dotEl.style.display = "block";
     } else {
-      iconEl.innerHTML = nf(NF.blur, 18);
-      iconEl.style.color = "var(--accent)";
+      iconEl.innerHTML = nf(NF.blur, 15);
+      iconEl.style.color = "var(--fg)";
       iconEl.style.opacity = "1";
       titleEl.textContent = "System";
       sub.textContent = String(textOrVal);
-      sub.style.color = "var(--accent)";
+      sub.style.color = "rgba(var(--fg-rgb), 0.90)";
       levelRow.style.display = "none";
       textCol.style.display = "block";
+      if (dotEl) dotEl.style.display = "block";
     }
 
     osd.classList.add("visible");
@@ -3408,12 +3472,22 @@
     renderWindows();
   }
 
+  let osdThemeSettleTimer = null;
+
+  function scheduleSettledThemeOsd(subtitle) {
+    clearTimeout(osdThemeSettleTimer);
+    if ($("osdCapsule")) $("osdCapsule").classList.remove("visible");
+    osdThemeSettleTimer = setTimeout(() => {
+      showOsd("theme", subtitle);
+    }, 2000);
+  }
+
   function toggleThemeMode() {
     state.isDark = !state.isDark;
     const t = COLOR_THEMES[state.themeIdx % COLOR_THEMES.length];
     applyThemeCss();
     const label = t.isWallpaper ? tr("wallpaperTheme") : t.name;
-    showOsd("theme", `${label} (${state.isDark ? tr("dark") : tr("light")})`);
+    scheduleSettledThemeOsd(`${label} (${state.isDark ? tr("dark") : tr("light")})`);
     if (state.activePanel === "control") renderPanel();
   }
 
@@ -3461,6 +3535,7 @@
     if (state.powerProfile === 0) { showOsd("theme", "Blocked in Eco mode"); return; }
     state.isTranslucent = !state.isTranslucent;
     applyThemeCss();
+    scheduleSettledThemeOsd(state.isTranslucent ? tr("glassMode") : tr("solidMode"));
     if (state.activePanel === "control") renderPanel();
   }
 
@@ -3519,19 +3594,35 @@
     else if (state.activePanel === "notifications") renderPanel();
   }
 
+  function wireMarqueeTitles(scope) {
+    if (!scope) return;
+    requestAnimationFrame(() => {
+      scope.querySelectorAll(".notif-title-clip").forEach(clip => {
+        const inner = clip.querySelector(".notif-title-static");
+        if (!inner) return;
+        const diff = inner.scrollWidth - clip.clientWidth;
+        if (diff > 2) {
+          clip.classList.add("is-long");
+          clip.style.setProperty("--marquee-shift", `-${diff}px`);
+        } else {
+          clip.classList.remove("is-long");
+        }
+      });
+    });
+  }
+
   function renderPopupToast(n) {
     const stack = $("notifPopupsStack");
     const el = document.createElement("div");
     el.className = "notif-popup-card" + (n.critical ? " critical" : "");
     el.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
-        <span style="font-size:10px;font-weight:700;color:${n.critical ? "var(--power-off)" : "var(--accent)"}">${nf(n.glyph, 11)} ${n.app}</span>
-        <span style="font-size:10px;color:var(--muted);">${n.critical ? "Persistent" : "10s"}</span>
+      <div class="notif-art-box">${nf(n.glyph, 30)}</div>
+      <div class="notif-right-col">
+        <div class="notif-title-clip" style="font-size:13px;font-weight:700;color:var(--fg);line-height:1.2;"><span class="notif-title-static">${n.summary || n.app}</span></div>
+        ${n.critical ? "" : `<div class="notif-drain-track"><div class="notif-drain" style="width:100%;"></div></div>`}
+        <div style="font-size:11px;font-weight:500;color:rgba(var(--fg-rgb),0.90);">${n.body}</div>
+        ${n.action ? `<div style="margin-top:2px;"><button class="pill-btn active">${n.action}</button></div>` : ""}
       </div>
-      <div style="font-size:12.5px;font-weight:700;margin-bottom:2px;">${n.summary}</div>
-      <div style="font-size:11px;color:var(--muted);">${n.body}</div>
-      ${n.action ? `<div style="margin-top:8px;"><button class="pill-btn active">${n.action}</button></div>` : ""}
-      ${n.critical ? "" : `<div class="notif-drain" style="width:100%;"></div>`}
     `;
     let paused = false, pct = 100;
     const drain = el.querySelector(".notif-drain");
@@ -3539,6 +3630,7 @@
     el.addEventListener("mouseleave", () => { paused = false; });
     el.addEventListener("click", () => { el.remove(); openPanel("notifications"); });
     stack.prepend(el);
+    wireMarqueeTitles(el);
 
     if (!n.critical && drain) {
       const iv = setInterval(() => {
@@ -4894,6 +4986,7 @@
     }
 
     body.innerHTML = html;
+    wireMarqueeTitles(body);
     $("ccSubBack").onclick = () => { state.ccSubmenu = "main"; renderPanel(); };
     if ($("subThemeToggle")) $("subThemeToggle").onclick = () => toggleThemeMode();
     body.querySelectorAll("[data-ctheme]").forEach(b => b.onclick = () => selectColorTheme(Number(b.dataset.ctheme)));
@@ -4951,25 +5044,21 @@
       html += `
         <div class="notif-glass card-mini ${n.expanded?"is-expanded":""}" data-nid="${n.id}" style="flex-direction:column;align-items:stretch;margin-bottom:8px;${n.critical?"border-color:var(--power-off);":""}">
           <div style="display:flex;align-items:center;gap:10px;">
-            <div class="squircle-36" style="color:${n.critical?"var(--power-off)":"var(--accent)"}">${nf(n.glyph, 16)}</div>
+            <div class="squircle-36" style="${n.critical?"color:var(--power-off);":""}">${nf(n.glyph, 18)}</div>
             <div style="flex:1;min-width:0;">
-              <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;">
-                <span>${n.summary}</span><span style="font-size:9px;color:var(--muted)">${n.time}</span>
-              </div>
-              <div style="font-size:10px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${n.body}</div>
+              <div class="notif-title-clip" style="font-size:12px;font-weight:700;color:var(--fg);"><span class="notif-title-static">${n.summary || n.app}</span></div>
+              <div style="font-size:10px;font-weight:500;color:rgba(var(--fg-rgb),0.90);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${n.body}</div>
             </div>
           </div>
-          <div class="card-expand-body" style="display:flex;justify-content:space-between;align-items:center;font-size:11px;">
-            <span style="color:var(--muted)">${n.app}</span>
-            <div style="display:flex;gap:6px;">
-              ${n.action ? `<button class="pill-btn active">${n.action}</button>` : ""}
-              <button class="pill-btn" data-ndel="${n.id}" style="color:var(--danger)">${nf(NF.trash, 11)}</button>
-            </div>
+          <div class="card-expand-body" style="display:flex;justify-content:flex-end;align-items:center;font-size:11px;gap:6px;">
+            ${n.action ? `<button class="pill-btn active">${n.action}</button>` : ""}
+            <button class="pill-btn" data-ndel="${n.id}" style="color:var(--danger)">${nf(NF.trash, 11)}</button>
           </div>
         </div>
       `;
     });
     body.innerHTML = html;
+    wireMarqueeTitles(body);
     $("nmClear").onclick = () => { state.notifications = []; renderPanel(); };
     body.querySelectorAll("[data-nid]").forEach(el => el.onclick = e => {
       if (e.target.closest("[data-ndel]")) {
@@ -5649,13 +5738,13 @@
           ${extraCount >= 2 ? `<div class="lock-stack-back2 notif-glass"></div>` : ""}
           ${extraCount >= 1 ? `<div class="lock-stack-back1 notif-glass"></div>` : ""}
           <div id="lockFrontMini" class="notif-glass card-mini">
-            <div class="squircle-36" style="color:${hasMusic ? trk.color : "var(--accent)"}">${nf(hasMusic ? NF.spotify : topNotif.glyph, 16)}</div>
+            <div class="squircle-36" style="${hasMusic ? `color:${trk.color}` : ""}">${nf(hasMusic ? NF.spotify : topNotif.glyph, 18)}</div>
             <div style="flex:1;min-width:0;">
-              <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;">
-                <span>${hasMusic ? trk.title : topNotif.summary}</span>
-                ${extraCount > 0 ? `<span style="font-size:9px;color:var(--accent)">${tr("moreCount").replace("{n}", extraCount)}</span>` : ""}
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:12px;font-weight:700;color:var(--fg);">
+                <div class="notif-title-clip"><span class="notif-title-static">${hasMusic ? trk.title : (topNotif.summary || topNotif.app)}</span></div>
+                ${extraCount > 0 ? `<span style="font-size:9px;color:var(--accent);flex-shrink:0;">${tr("moreCount").replace("{n}", extraCount)}</span>` : ""}
               </div>
-              <div style="font-size:10px;color:var(--muted);">${hasMusic ? trk.artist : topNotif.body}</div>
+              <div style="font-size:10px;font-weight:500;color:rgba(var(--fg-rgb),0.90);">${hasMusic ? trk.artist : topNotif.body}</div>
             </div>
           </div>
         </div>
@@ -5692,20 +5781,21 @@
       html += `
         <div class="notif-glass card-mini ${n.expanded?"is-expanded":""}" data-lnid="${n.id}" style="flex-direction:column;align-items:stretch;">
           <div style="display:flex;align-items:center;gap:10px;">
-            <div class="squircle-36" style="color:${n.critical?"var(--power-off)":"var(--accent)"}">${nf(n.glyph, 16)}</div>
+            <div class="squircle-36" style="${n.critical?"color:var(--power-off);":""}">${nf(n.glyph, 18)}</div>
             <div style="flex:1;min-width:0;">
-              <div style="font-size:12px;font-weight:700;">${n.summary}</div>
-              <div style="font-size:10px;color:var(--muted);">${n.body}</div>
+              <div class="notif-title-clip" style="font-size:12px;font-weight:700;color:var(--fg);"><span class="notif-title-static">${n.summary || n.app}</span></div>
+              <div style="font-size:10px;font-weight:500;color:rgba(var(--fg-rgb),0.90);">${n.body}</div>
             </div>
           </div>
-          <div class="card-expand-body" style="display:flex;justify-content:space-between;align-items:center;font-size:11px;">
-            <span style="color:var(--muted)">${n.app}</span>
+          <div class="card-expand-body" style="display:flex;justify-content:flex-end;align-items:center;font-size:11px;gap:6px;">
+            ${n.action ? `<button class="pill-btn active">${n.action}</button>` : ""}
             <button class="pill-btn" data-lndel="${n.id}" style="color:var(--danger)">${nf(NF.trash, 11)} ${tr("delete")}</button>
           </div>
         </div>
       `;
     });
     cont.innerHTML = html;
+    wireMarqueeTitles(cont);
     $("lockFullUnlockBtn").onclick = () => {
       exitLockClean();
       state.tutorialStep = 0;
@@ -6401,7 +6491,7 @@
             </div>
             <div>
               <div id="mwScrub" class="cc-pill-track" style="height:${compact?3:4}px;cursor:pointer;background:rgba(var(--fg-rgb),0.15);">
-                <div id="mwScrubFill" style="height:100%;width:${pct}%;background:var(--fg);border-radius:3px;"></div>
+                <div id="mwScrubFill" style="height:100%;width:${pct}%;background:var(--accent);border-radius:3px;"></div>
               </div>
               <div style="display:flex;justify-content:space-between;font-size:${compact?10.5:12}px;font-weight:500;color:rgba(var(--fg-rgb),0.90);margin-top:2px;">
                 <span id="mwPosTxt">${fmtSec(trk.pos)}</span>
@@ -6429,7 +6519,7 @@
               <div style="font-size:9px;color:rgba(var(--fg-rgb),0.90);">${trk.artist}</div>
             </div>
           </div>
-          <div class="cc-pill-track" style="height:2px;margin:4px 0;background:rgba(var(--fg-rgb),0.14);"><div id="mwScrubFill" style="height:100%;width:${pct}%;background:var(--fg);"></div></div>
+          <div class="cc-pill-track" style="height:2px;margin:4px 0;background:rgba(var(--fg-rgb),0.14);"><div id="mwScrubFill" style="height:100%;width:${pct}%;background:var(--accent);"></div></div>
           <div class="mw-lyrics-list">
             ${ly.map((v, i) => `<div class="mw-lyric-line ${i===actIdx?"active":""}" data-lseek="${v.t}">${v.l}</div>`).join("")}
           </div>
