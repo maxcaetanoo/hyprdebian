@@ -65,6 +65,7 @@ Scope {
                 root.loaded();
             } else {
                 let errMsg = (comp.errorString() || "").trim();
+                console.warn("ShellModuleBoundary:", root.displayName, errMsg);
                 root.item = null;
                 root.status = Loader.Error;
                 root.errorString = errMsg.length > 0 ? errMsg : I18n.t("errorInstantiation");
@@ -72,6 +73,7 @@ Scope {
             }
         } else if (comp.status === Component.Error) {
             let errMsg = (comp.errorString() || "").trim();
+            console.warn("ShellModuleBoundary:", root.displayName, errMsg);
             root.item = null;
             root.status = Loader.Error;
             root.errorString = errMsg.length > 0 ? errMsg : I18n.t("errorInstantiation");
