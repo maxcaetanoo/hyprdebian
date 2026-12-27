@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <errno.h>
 #include <unistd.h>
 #include <dirent.h>
 #include <fcntl.h>
@@ -91,14 +92,14 @@ static int get_brightness_info(int *actual, int *max, int *pct) {
         *max = read_int_file(max_path);
         if (*max > 0 && *actual >= 0) {
             *pct = (*actual * 100 + *max / 2) / *max;
-            if (*pct < 1) *pct = 1;
+            if (*pct < 0) *pct = 0;
             if (*pct > 100) *pct = 100;
             return 0;
         }
     }
 
     int cached = read_int_file(qs_cpath("brightness"));
-    if (cached < 1 || cached > 100) cached = 100;
+    if (cached < 0 || cached > 100) cached = 100;
     *actual = cached * 10;
     *max = 1000;
     *pct = cached;
@@ -115,7 +116,7 @@ static void save_brightness_cache(int pct) {
 }
 
 static void set_brightness_pct(int pct) {
-    if (pct < 1) pct = 1;
+    if (pct < 0) pct = 0;
     if (pct > 100) pct = 100;
 
     save_brightness_cache(pct);
@@ -134,6 +135,7 @@ static void set_brightness_pct(int pct) {
         snprintf(max_path, sizeof(max_path), "/sys/class/backlight/%s/max_brightness", bl_name);
         int max = read_int_file(max_path);
         if (max > 0) {
+            // Mantém mínimo seguro de hardware = 1 para não apagar completamente o backlight do painel
             int target = (pct * max + 50) / 100;
             if (target < 1) target = 1;
             if (target > max) target = max;
@@ -514,22 +516,60 @@ static int get_volume(int *muted, char *sink_desc, size_t max_desc_len, int *is_
     return vol;
 }
 
-static void set_volume_pct(int pct) {
+static int parse_bounded_int(const char *str, int fallback, int min_v, int max_v) {
+    if (!str || str[0] == '\0') return fallback;
+    errno = 0;
+    char *end = NULL;
+    long v = strtol(str, &end, 10);
+    if (end == str || errno == ERANGE) return fallback;
+    while (*end && isspace((unsigned char)*end)) end++;
+    if (*end != '\0') return fallback;
+    if (v < min_v) return min_v;
+    if (v > max_v) return max_v;
+    return (int)v;
+}
+
+static void set_pactl_volume(const char *pactl_subcmd, const char *target, int pct) {
     if (pct < 0) pct = 0;
     if (pct > 100) pct = 100;
 
-    char cmd[128];
-    snprintf(cmd, sizeof(cmd), "pactl set-sink-volume @DEFAULT_SINK@ %d%% >/dev/null 2>&1", pct);
+    char cmd[192] = {0};
+    int n = snprintf(cmd, sizeof(cmd), "pactl %s %s %d%% >/dev/null 2>&1", pactl_subcmd, target, pct);
+    if (n < 0 || (size_t)n >= sizeof(cmd)) return;
     int r = system(cmd);
     (void)r;
+}
+
+static void set_volume_pct(int pct) {
+    set_pactl_volume("set-sink-volume", "@DEFAULT_SINK@", pct);
+}
+
+// Calcula o próximo múltiplo fechado do passo (ex.: base 5 -> 0, 5, 10, ..., 100)
+static int compute_step_target(int current, int delta_pct) {
+    if (current < 0) current = 0;
+    if (current > 100) current = 100;
+    if (delta_pct == 0) return current;
+
+    int step = (delta_pct > 0) ? delta_pct : -delta_pct;
+    int target = 0;
+    if (delta_pct > 0) {
+        target = (current % step == 0)
+            ? (current + step)
+            : (((current / step) + 1) * step);
+    } else {
+        target = (current % step == 0)
+            ? (current - step)
+            : ((current / step) * step);
+    }
+    if (target < 0) target = 0;
+    if (target > 100) target = 100;
+    return target;
 }
 
 static int adjust_brightness(int delta_pct) {
     int actual = 0, max = 0, pct = 50;
     get_brightness_info(&actual, &max, &pct);
-    int target = pct + delta_pct;
-    if (target < 1) target = 1;
-    if (target > 100) target = 100;
+    int target = compute_step_target(pct, delta_pct);
     set_brightness_pct(target);
     return target;
 }
@@ -538,9 +578,7 @@ static int adjust_volume(int delta_pct, int *out_muted) {
     int muted = 0;
     int vol = get_volume(&muted, NULL, 0, NULL);
     if (vol < 0) vol = 50;
-    int target = vol + delta_pct;
-    if (target < 0) target = 0;
-    if (target > 100) target = 100;
+    int target = compute_step_target(vol, delta_pct);
     set_volume_pct(target);
     if (out_muted) *out_muted = muted;
     return target;
@@ -840,21 +878,66 @@ static void toggle_mute(void) {
     }
 }
 
-static int get_mic_mute(void) {
-    FILE *fp = popen("pactl get-source-mute @DEFAULT_SOURCE@ 2>/dev/null", "r");
+static int get_mic_volume(int *out_muted) {
     int muted = 0;
-    if (fp) {
-        char buf[64];
-        if (fgets(buf, sizeof(buf), fp)) {
-            if (strstr(buf, "yes")) muted = 1;
+    int vol = -1;
+
+    char vol_buf[256] = {0};
+    char mute_buf[64] = {0};
+
+    char *argv_vol[]  = {"pactl", "get-source-volume", "@DEFAULT_SOURCE@", NULL};
+    char *argv_mute[] = {"pactl", "get-source-mute", "@DEFAULT_SOURCE@", NULL};
+
+    ParallelCmd cmds[2] = {
+        {argv_vol,  vol_buf,  sizeof(vol_buf),  0, -1, -1},
+        {argv_mute, mute_buf, sizeof(mute_buf), 0, -1, -1}
+    };
+    run_parallel_cmds(cmds, 2);
+
+    if (vol_buf[0] != '\0') {
+        char *p = strchr(vol_buf, '/');
+        if (p) {
+            errno = 0;
+            char *end = NULL;
+            long parsed = strtol(p + 1, &end, 10);
+            if (end != (p + 1) && errno != ERANGE) {
+                if (parsed < 0) parsed = 0;
+                if (parsed > 100) parsed = 100;
+                vol = (int)parsed;
+            }
         }
-        pclose(fp);
     }
+
+    if (mute_buf[0] != '\0' && strstr(mute_buf, "yes")) {
+        muted = 1;
+    }
+
+    if (out_muted) *out_muted = muted;
+    return (vol >= 0) ? vol : 100;
+}
+
+static void set_mic_volume_pct(int pct) {
+    set_pactl_volume("set-source-volume", "@DEFAULT_SOURCE@", pct);
+}
+
+static int adjust_mic_volume(int delta_pct, int *out_muted) {
+    int muted = 0;
+    int vol = get_mic_volume(&muted);
+    int target = compute_step_target(vol, delta_pct);
+    set_mic_volume_pct(target);
+    if (out_muted) *out_muted = muted;
+    return target;
+}
+
+static int get_mic_mute(void) {
+    int muted = 0;
+    (void)get_mic_volume(&muted);
     return muted;
 }
 
 static int toggle_mic_mute(void) {
-    system("pactl set-source-mute @DEFAULT_SOURCE@ toggle >/dev/null 2>&1");
+    int r = system("pactl set-source-mute @DEFAULT_SOURCE@ toggle >/dev/null 2>&1");
+    (void)r;
     return get_mic_mute();
 }
 
@@ -1195,14 +1278,41 @@ int main(int argc, char *argv[]) {
     }
 
     if (strcmp(argv[1], "toggle-mic-mute") == 0) {
-        int m = toggle_mic_mute();
-        printf("{\"mic_muted\":%d}\n", m);
+        (void)toggle_mic_mute();
+        int m = 0;
+        int v = get_mic_volume(&m);
+        printf("{\"mic_muted\":%d,\"mic_volume\":%d}\n", m, v);
+        return 0;
+    }
+
+    if (strcmp(argv[1], "mic-up") == 0) {
+        int delta = (argc >= 3) ? parse_bounded_int(argv[2], 5, 1, 50) : 5;
+        int m = 0;
+        int v = adjust_mic_volume(delta, &m);
+        printf("{\"mic_volume\":%d,\"mic_muted\":%d}\n", v, m);
+        return 0;
+    }
+
+    if (strcmp(argv[1], "mic-down") == 0) {
+        int delta = (argc >= 3) ? parse_bounded_int(argv[2], 5, 1, 50) : 5;
+        int m = 0;
+        int v = adjust_mic_volume(-delta, &m);
+        printf("{\"mic_volume\":%d,\"mic_muted\":%d}\n", v, m);
+        return 0;
+    }
+
+    if (strcmp(argv[1], "set-mic-volume") == 0 && argc >= 3) {
+        int pct = parse_bounded_int(argv[2], 100, 0, 100);
+        set_mic_volume_pct(pct);
+        int m = get_mic_mute();
+        printf("{\"mic_volume\":%d,\"mic_muted\":%d}\n", pct, m);
         return 0;
     }
 
     if (strcmp(argv[1], "mic-status") == 0) {
-        int m = get_mic_mute();
-        printf("{\"mic_muted\":%d}\n", m);
+        int m = 0;
+        int v = get_mic_volume(&m);
+        printf("{\"mic_muted\":%d,\"mic_volume\":%d}\n", m, v);
         return 0;
     }
 

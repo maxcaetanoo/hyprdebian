@@ -12,10 +12,10 @@ Scope {
 
     readonly property string hubCachePath: Theme.cacheDir + "/gamebar_hub.json"
     readonly property string quickAppsCachePath: Theme.cacheDir + "/gamebar_quick_apps.json"
-    readonly property color hubBaseColor: "#141620"
-    readonly property color hubFgColor: "#f3f5fc"
-    readonly property color hubMutedColor: "#a6adc8"
-    readonly property color hubAccentColor: "#89b4fa"
+    readonly property color hubBaseColor: Theme.bg
+    readonly property color hubFgColor: Theme.fg
+    readonly property color hubMutedColor: Theme.muted
+    readonly property color hubAccentColor: Theme.accent
 
     readonly property int maxQuickApps: 6
     readonly property real hubSize: 44
@@ -1530,7 +1530,18 @@ Scope {
                                     SmoothRect {
                                         anchors.fill: parent
                                         radius: 14
-                                        color: gameBarScope.hubBaseColor
+                                        color: Theme.isBarTranslucent
+                                            ? Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, Theme.isDark ? 0.40 : 0.52)
+                                            : Theme.bg
+                                        z: -2
+                                    }
+
+                                    LiquidGlassOverlay {
+                                        active: Theme.isBarTranslucent
+                                        radius: 14
+                                        showRim: false
+                                        showGradient: true
+                                        z: -1
                                     }
 
                                     Text {
@@ -1623,8 +1634,9 @@ Scope {
                             font.pixelSize: 18
                             renderType: Text.CurveRendering
                             antialiasing: true
-                            color: hubButton.isHovered ? gameBarScope.hubAccentColor : gameBarScope.hubMutedColor
-                            Behavior on color { ColorAnimation { duration: 150 } }
+                            color: "#ffffff"
+                            opacity: hubButton.isHovered ? 1.0 : 0.72
+                            Behavior on opacity { NumberAnimation { duration: 150 } }
                         }
 
                         Item {
@@ -1638,9 +1650,7 @@ Scope {
                                 width: gameBarScope.isQuickAccessExpanded ? 28 : 26
                                 height: width
                                 radius: width / 2
-                                color: gameBarScope.isQuickAccessExpanded
-                                    ? Qt.rgba(gameBarScope.hubAccentColor.r, gameBarScope.hubAccentColor.g, gameBarScope.hubAccentColor.b, 0.20)
-                                    : Qt.rgba(gameBarScope.hubFgColor.r, gameBarScope.hubFgColor.g, gameBarScope.hubFgColor.b, 0.14)
+                                color: Qt.rgba(1.0, 1.0, 1.0, gameBarScope.isQuickAccessExpanded ? 0.20 : 0.14)
 
                                 Behavior on width { NumberAnimation { duration: 200; easing.type: Easing.OutBack } }
                                 Behavior on color { ColorAnimation { duration: 150 } }
@@ -1651,9 +1661,7 @@ Scope {
                                 width: gameBarScope.isQuickAccessExpanded ? 20 : 18
                                 height: width
                                 radius: width / 2
-                                color: gameBarScope.isQuickAccessExpanded
-                                    ? Qt.rgba(gameBarScope.hubAccentColor.r, gameBarScope.hubAccentColor.g, gameBarScope.hubAccentColor.b, 0.36)
-                                    : Qt.rgba(gameBarScope.hubFgColor.r, gameBarScope.hubFgColor.g, gameBarScope.hubFgColor.b, 0.28)
+                                color: Qt.rgba(1.0, 1.0, 1.0, gameBarScope.isQuickAccessExpanded ? 0.36 : 0.28)
 
                                 Behavior on width { NumberAnimation { duration: 200; easing.type: Easing.OutBack } }
                                 Behavior on color { ColorAnimation { duration: 150 } }
@@ -1664,11 +1672,11 @@ Scope {
                                 width: gameBarScope.isQuickAccessExpanded ? 11 : 10
                                 height: width
                                 radius: width / 2
-                                color: (gameBarScope.isQuickAccessExpanded || hubButton.isHovered) ? gameBarScope.hubAccentColor : gameBarScope.hubFgColor
+                                color: "#ffffff"
                                 opacity: (gameBarScope.isQuickAccessExpanded || hubButton.isHovered) ? 1.0 : 0.90
 
                                 Behavior on width { NumberAnimation { duration: 200; easing.type: Easing.OutBack } }
-                                Behavior on color { ColorAnimation { duration: 150 } }
+                                Behavior on opacity { NumberAnimation { duration: 150 } }
                             }
                         }
                     }

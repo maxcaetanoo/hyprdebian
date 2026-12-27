@@ -384,10 +384,12 @@ function M.setup(ctx)
         local baseOpts = { locked = true }
         local repeatOpts = { locked = true, repeating = true }
 
-        hl.bind("XF86AudioRaiseVolume", hl.dsp.exec_cmd(ctx.userBinDir .. "/qs-control volume-up; quickshell ipc call osd volumeSync"), repeatOpts)
-        hl.bind("XF86AudioLowerVolume", hl.dsp.exec_cmd(ctx.userBinDir .. "/qs-control volume-down; quickshell ipc call osd volumeSync"), repeatOpts)
-        hl.bind("XF86AudioMute",        hl.dsp.exec_cmd(ctx.userBinDir .. "/qs-control toggle-mute; quickshell ipc call osd volumeSync"), repeatOpts)
-        hl.bind("XF86AudioMicMute",     hl.dsp.exec_cmd(ctx.userBinDir .. "/qs-control toggle-mic-mute; quickshell ipc call osd micSync"), repeatOpts)
+        hl.bind("XF86AudioRaiseVolume",        hl.dsp.exec_cmd(ctx.userBinDir .. "/qs-control volume-up; quickshell ipc call osd volumeSync"), repeatOpts)
+        hl.bind("XF86AudioLowerVolume",        hl.dsp.exec_cmd(ctx.userBinDir .. "/qs-control volume-down; quickshell ipc call osd volumeSync"), repeatOpts)
+        hl.bind("CTRL + XF86AudioRaiseVolume", hl.dsp.exec_cmd(ctx.userBinDir .. "/qs-control mic-up; quickshell ipc call osd micVolumeSync"), repeatOpts)
+        hl.bind("CTRL + XF86AudioLowerVolume", hl.dsp.exec_cmd(ctx.userBinDir .. "/qs-control mic-down; quickshell ipc call osd micVolumeSync"), repeatOpts)
+        hl.bind("XF86AudioMute",               hl.dsp.exec_cmd(ctx.userBinDir .. "/qs-control toggle-mute; quickshell ipc call osd volumeSync"), repeatOpts)
+        hl.bind("XF86AudioMicMute",            hl.dsp.exec_cmd(ctx.userBinDir .. "/qs-control toggle-mic-mute; quickshell ipc call osd micSync"), repeatOpts)
         hl.bind("XF86MonBrightnessUp",  hl.dsp.exec_cmd(ctx.userBinDir .. "/qs-control brightness-up; quickshell ipc call osd brightnessSync"), repeatOpts)
         hl.bind("XF86MonBrightnessDown",hl.dsp.exec_cmd(ctx.userBinDir .. "/qs-control brightness-down; quickshell ipc call osd brightnessSync"), repeatOpts)
 

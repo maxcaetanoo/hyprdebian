@@ -24,9 +24,9 @@ Item {
         asynchronous: root.asynchronous
         cache: root.cache
         smooth: true
-        mipmap: false
-        sourceSize.width: root.sourceSize.width > 0 ? root.sourceSize.width : Math.max(1, Math.round(root.width))
-        sourceSize.height: root.sourceSize.height > 0 ? root.sourceSize.height : Math.max(1, Math.round(root.height))
+        mipmap: true
+        sourceSize.width: root.sourceSize.width > 0 ? root.sourceSize.width : Math.max(1, Math.round(root.width * 2))
+        sourceSize.height: root.sourceSize.height > 0 ? root.sourceSize.height : Math.max(1, Math.round(root.height * 2))
 
         onStatusChanged: {
             if (status === Image.Ready) {
@@ -137,6 +137,7 @@ Item {
                 return;
             }
             ctx.save();
+            ctx.imageSmoothingEnabled = true;
             traceRoundedRect(ctx, 0, 0, cw, ch, root.radius);
             ctx.clip();
             ctx.drawImage(u, dx, dy, dw, dh);

@@ -13,7 +13,7 @@ Item {
 
     readonly property string feedbackKind: WidgetManager.lockMediaFeedbackKind
     readonly property int feedbackRevision: WidgetManager.lockMediaFeedbackRevision
-    readonly property bool isLevelKind: feedbackKind === "volume" || feedbackKind === "brightness"
+    readonly property bool isLevelKind: feedbackKind === "volume" || feedbackKind === "brightness" || feedbackKind === "micVolume"
     readonly property bool isMutedState: WidgetManager.lockMediaFeedbackMuted
     readonly property bool hasAlbumArt: feedbackKind === "media" && WidgetManager.lockMediaFeedbackArtUrl.length > 0
 
@@ -85,45 +85,23 @@ Item {
             anchors.rightMargin: 12
             spacing: 10
 
-            // Squircle de ícone ou capa de álbum idêntico à miniatura de notificação
-            Rectangle {
+            // Círculo de vidro translúcido esbranquiçado com ícone vetorial puro ou capa de álbum
+            OsdGlassBadge {
                 Layout.preferredWidth: 36
                 Layout.preferredHeight: 36
-                implicitWidth: 36
-                implicitHeight: 36
-                width: 36
-                height: 36
-                radius: 10
-                color: Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, Theme.isDark ? 0.08 : 0.06)
-                border.width: 1
-                border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.07) : Qt.rgba(0, 0, 0, 0.05)
                 Layout.alignment: Qt.AlignVCenter
-
-                RoundedImage {
-                    id: artPreview
-                    anchors.fill: parent
-                    anchors.margins: 1
-                    radius: 9
-                    source: statusCardRoot.hasAlbumArt ? WidgetManager.lockMediaFeedbackArtUrl : ""
-                    fillMode: Image.PreserveAspectCrop
-                    asynchronous: true
-                    cache: true
-                    sourceSize: Qt.size(96, 96)
+                badgeSize: 36
+                artSource: statusCardRoot.hasAlbumArt ? WidgetManager.lockMediaFeedbackArtUrl : ""
+                iconSource: {
+                    let sfx = Theme.isDark ? "" : "-light";
+                    if (statusCardRoot.feedbackKind === "volume") return String(Qt.resolvedUrl("../assets/icons/osd-volume" + sfx + ".svg"));
+                    if (statusCardRoot.feedbackKind === "brightness") return String(Qt.resolvedUrl("../assets/icons/osd-brightness.svg"));
+                    if (statusCardRoot.feedbackKind === "microphone" || statusCardRoot.feedbackKind === "micVolume") return String(Qt.resolvedUrl("../assets/icons/osd-microphone" + sfx + ".svg"));
+                    return String(Qt.resolvedUrl("../assets/icons/osd-media.svg"));
                 }
-
-                Text {
-                    anchors.centerIn: parent
-                    visible: !statusCardRoot.hasAlbumArt || artPreview.status !== Image.Ready
-                    text: WidgetManager.lockMediaFeedbackGlyph.length > 0 ? WidgetManager.lockMediaFeedbackGlyph : "󰎈"
-                    font.family: "JetBrainsMono Nerd Font"
-                    font.pixelSize: 16
-                    color: statusCardRoot.isMutedState ? Theme.muted : Theme.accent
-                    opacity: statusCardRoot.isMutedState ? 0.40 : 1.0
-
-                    Behavior on opacity {
-                        NumberAnimation { duration: 150 }
-                    }
-                }
+                fallbackGlyph: WidgetManager.lockMediaFeedbackGlyph.length > 0 ? WidgetManager.lockMediaFeedbackGlyph : "󰎈"
+                isDimmed: statusCardRoot.isMutedState
+                artRadius: 9
             }
 
             ColumnLayout {
@@ -140,7 +118,7 @@ Item {
                         text: {
                             if (statusCardRoot.feedbackKind === "volume") return I18n.t("volume");
                             if (statusCardRoot.feedbackKind === "brightness") return I18n.t("brightness");
-                            if (statusCardRoot.feedbackKind === "microphone") return I18n.t("microphone");
+                            if (statusCardRoot.feedbackKind === "microphone" || statusCardRoot.feedbackKind === "micVolume") return I18n.t("microphone");
                             return WidgetManager.lockMediaFeedbackTitle.length > 0
                                 ? WidgetManager.lockMediaFeedbackTitle
                                 : I18n.t("media");
@@ -155,7 +133,7 @@ Item {
                     Text {
                         visible: text.length > 0
                         text: {
-                            if (statusCardRoot.feedbackKind === "volume") {
+                            if (statusCardRoot.feedbackKind === "volume" || statusCardRoot.feedbackKind === "micVolume") {
                                 return statusCardRoot.isMutedState
                                     ? I18n.t("muted")
                                     : (WidgetManager.lockMediaFeedbackValue + "%");

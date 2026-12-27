@@ -56,19 +56,17 @@ Item {
 
     readonly property var metricKeys: ["cpu", "gpu", "ram", "disk"]
 
-    readonly property color inkPrimary: (Theme.isBarTranslucent || Theme.isDark) ? "#ffffff" : Theme.fg
-    readonly property color inkSecondary: (Theme.isBarTranslucent || Theme.isDark)
-        ? Qt.rgba(1.0, 1.0, 1.0, 0.90)
-        : Theme.fgMuted
-    readonly property color glassTileBg: (Theme.isBarTranslucent || Theme.isDark)
+    readonly property color inkPrimary: Theme.fg
+    readonly property color inkSecondary: Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.90)
+    readonly property color glassTileBg: Theme.isDark
         ? Qt.rgba(1.0, 1.0, 1.0, 0.075)
-        : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.045)
-    readonly property color glassTileHover: (Theme.isBarTranslucent || Theme.isDark)
+        : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.055)
+    readonly property color glassTileHover: Theme.isDark
         ? Qt.rgba(1.0, 1.0, 1.0, 0.115)
-        : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.08)
-    readonly property color trackBg: (Theme.isBarTranslucent || Theme.isDark)
+        : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.095)
+    readonly property color trackBg: Theme.isDark
         ? Qt.rgba(1.0, 1.0, 1.0, 0.16)
-        : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.12)
+        : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.14)
 
     readonly property int outerPad: (width < 310 || height < 190) ? 8 : 12
     readonly property int topPad: (width < 310 || height < 190) ? 10 : 12
@@ -95,8 +93,8 @@ Item {
 
     function usageStatusColor(pct): color {
         if (pct >= 85) return Theme.dangerRed;
-        if (pct >= 60) return (Theme.isBarTranslucent || Theme.isDark) ? "#facc15" : "#ca8a04";
-        return (Theme.isBarTranslucent || Theme.isDark) ? "#30d158" : "#16a34a";
+        if (pct >= 60) return Theme.isDark ? "#facc15" : "#ca8a04";
+        return Theme.isDark ? "#30d158" : "#16a34a";
     }
 
     function paintSparkline(canvas, samples, strokeCol, compactMode): void {

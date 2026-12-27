@@ -88,6 +88,9 @@ QtObject {
     // Referências em memória às notificações D-Bus vivas (nunca serializadas no JSON)
     property var liveNotifs: ({})
     property var liveNotifBindings: ({})
+    property var liveKeyToEntryId: ({})
+    property var preLoadPendingAdds: []
+    readonly property real bootTimestampMs: Date.now()
     property int liveRevision: 0
 
     function openMenu(): void {
@@ -141,12 +144,16 @@ QtObject {
                 } catch (e) {
                     console.warn("[NotificationHistory] Falha ao carregar cache:", e);
                 }
+                root.flushPreLoadBuffer();
                 root.isLoaded = true;
             }
         }
 
         onExited: (exitCode, status) => {
-            root.isLoaded = true;
+            if (!root.isLoaded) {
+                root.flushPreLoadBuffer();
+                root.isLoaded = true;
+            }
         }
     }
 
@@ -170,6 +177,57 @@ QtObject {
     // Processo para fallback de abertura de arquivo/pasta caso o processo D-Bus original já tenha encerrado
     property var fallbackActionProc: Process {
         id: fallbackActionProc
+    }
+
+    // Fila leve para descarte D-Bus diferido (garante que o app receba ActionInvoked antes de NotificationClosed)
+    property var pendingDelayedDismissIds: []
+    property var delayedDismissTimer: Timer {
+        interval: 350
+        repeat: false
+        onTriggered: {
+            let queue = root.pendingDelayedDismissIds || [];
+            root.pendingDelayedDismissIds = [];
+            for (let i = 0; i < queue.length; i++) {
+                root.dismissLiveNotif(queue[i]);
+            }
+        }
+    }
+
+    // Consulta janelas do Hyprland via qs-windows (C) para focar/trazer à frente ou lançar o aplicativo ao clicar em Abrir
+    property var pendingFocusCtx: null
+    property string windowQueryRaw: ""
+    property var appWindowQueryProc: Process {
+        command: [Theme.binDir + "/qs-windows", "list"]
+        stdout: SplitParser {
+            splitMarker: ""
+            onRead: data => {
+                root.windowQueryRaw += (data || "");
+            }
+        }
+        onExited: {
+            let raw = (root.windowQueryRaw || "").trim();
+            root.windowQueryRaw = "";
+            let ctx = root.pendingFocusCtx;
+            root.pendingFocusCtx = null;
+            if (!ctx) return;
+            root.executeAppFocusOrLaunch(ctx, raw);
+        }
+    }
+    property var focusDispatchProc: Process {
+        id: focusDispatchProc
+    }
+    property var appLaunchProc: Process {
+        id: appLaunchProc
+    }
+
+    function scheduleDelayedDismiss(entryId): void {
+        if (!entryId) return;
+        let q = (root.pendingDelayedDismissIds || []).slice();
+        if (q.indexOf(entryId) === -1) {
+            q.push(entryId);
+            root.pendingDelayedDismissIds = q;
+        }
+        delayedDismissTimer.restart();
     }
 
     function runTimerAction(args): void {
@@ -197,6 +255,80 @@ QtObject {
     // ==============================================================
     // Helpers Compartilhados (Popup + NotificationMenuScreen)
     // ==============================================================
+    function isSystemIconUrl(rawValue): bool {
+        if (!rawValue || typeof rawValue !== "string") return false;
+        let v = rawValue.trim();
+        if (v.length === 0) return false;
+        let low = v.toLowerCase();
+        if (low.startsWith("image://icon/")) return true;
+        if (low.includes("/usr/share/icons/") || low.includes("/.local/share/icons/") || low.includes("/usr/share/pixmaps/")) {
+            return true;
+        }
+        let hasExt = low.endsWith(".png") || low.endsWith(".jpg") || low.endsWith(".jpeg") || low.endsWith(".webp") || low.endsWith(".svg");
+        if (!v.includes("/") && !v.startsWith("image://") && !v.startsWith("file://") && !hasExt) {
+            return true;
+        }
+        return false;
+    }
+
+    function extractIconHintFromImage(notif): string {
+        if (!notif) return "";
+        let candidates = [];
+        if (notif.image && typeof notif.image === "string") candidates.push(notif.image);
+        let hints = notif.hints || {};
+        if (hints["image-path"] && typeof hints["image-path"] === "string") candidates.push(hints["image-path"]);
+        if (hints["image_path"] && typeof hints["image_path"] === "string") candidates.push(hints["image_path"]);
+
+        for (let i = 0; i < candidates.length; i++) {
+            let raw = String(candidates[i] || "").trim();
+            if (raw.length === 0) continue;
+            if (raw.startsWith("image://icon//")) {
+                return raw.slice(13);
+            }
+            if (raw.startsWith("image://icon/")) {
+                return raw.slice(13);
+            }
+            if (root.isSystemIconUrl(raw)) {
+                return raw;
+            }
+        }
+        return "";
+    }
+
+    function matchBuiltinVectorIcon(haystack): string {
+        let h = String(haystack || "").toLowerCase();
+        if (h.length === 0) return "";
+
+        if (h.includes("battery-empty") || h.includes("battery-000") || h.includes("battery-missing")
+                || h.includes("battery-critical") || h.includes("critical battery") || h.includes("bateria crítica")) {
+            return String(Qt.resolvedUrl("assets/icons/battery-empty.svg"));
+        }
+        if (h.includes("battery-low") || h.includes("battery-010") || h.includes("battery low") || h.includes("bateria fraca")) {
+            return String(Qt.resolvedUrl("assets/icons/battery-low.svg"));
+        }
+        if (h.includes("battery-good") || h.includes("battery-full") || h.includes("battery-charged") || h.includes("battery-charging")) {
+            return String(Qt.resolvedUrl("assets/icons/battery-good.svg"));
+        }
+        if (h.includes("battery-caution") || h.includes("battery-020") || h.includes("battery-030")
+                || h.includes("battery") || h.includes("bateria")) {
+            return String(Qt.resolvedUrl("assets/icons/battery-caution.svg"));
+        }
+        if (h.includes("dialog-error") || h.includes("system-error") || h.includes("script-error")
+                || h.includes("network-error") || h.includes("security-low") || h.includes("fumonitor")
+                || h.includes("failed unit") || h === "error" || h.endsWith("/error.svg")) {
+            return String(Qt.resolvedUrl("assets/icons/notif-error.svg"));
+        }
+        if (h.includes("dialog-warning") || h.includes("gnome-warning") || h.includes("state-warning")
+                || h.includes("emblem-important") || h.includes("security-medium")
+                || h.includes("warning") || h.includes("caution") || h.includes("alert") || h.includes("alerta") || h.includes("aviso")) {
+            return String(Qt.resolvedUrl("assets/icons/notif-warning.svg"));
+        }
+        if (h.includes("dialog-information") || h.includes("help-about") || h === "info" || h === "dialog-info") {
+            return String(Qt.resolvedUrl("assets/icons/notif-info.svg"));
+        }
+        return "";
+    }
+
     function matchIconFile(haystack, fam): string {
         let rules = [
             [["firefox"], "firefox.svg"],
@@ -214,12 +346,11 @@ QtObject {
             [["timer", "tarefa", "task", "alarm", "alarme", "cronometro", "stopwatch", "clock"], "alarm-clock.svg"],
             [["screenshot", "captura", "flameshot", "ksnip"], "accessories-screenshot.svg"],
             [["screenrecord", "record", "gravacao", "gravação", "simplescreenrecorder", "media-record", "obs"], "simplescreenrecorder.svg"],
-            [["fumonitor", "systemd", "failed unit", "sysmon", "system-monitor", "system monitor"], "utilities-system-monitor.svg"],
             [["calendar", "calendario", "calendário", "office-calendar", "agenda"], "office-calendar.svg"],
             [["audio", "volume", "sound", "som", "pipewire", "pulse", "pavucontrol", "kmix"], "multimedia-volume-control.svg"],
             [["wifi", "wi-fi", "network", "rede", "nm-applet"], "preferences-system-network.svg"],
             [["bluetooth", "bluez"], (fam === "papirus") ? "blueman.svg" : "bluetooth.svg"],
-            [["power", "energia", "battery", "bateria"], (fam === "slot" && !Theme.isDark) ? "preferences-system.svg" : "preferences-system-power.svg"],
+            [["power", "energia"], (fam === "slot" && !Theme.isDark) ? "preferences-system.svg" : "preferences-system-power.svg"],
             [["setting", "config", "prefer", "system"], "preferences-system.svg"]
         ];
 
@@ -252,23 +383,32 @@ QtObject {
         let rawIcon = notif.appIcon ? String(notif.appIcon).trim() : "";
         let rawEntry = notif.desktopEntry ? String(notif.desktopEntry).trim() : "";
         let rawSummary = notif.summary ? String(notif.summary).trim() : "";
+        let imgIconHint = root.extractIconHintFromImage(notif);
 
         let isThemePath = rawIcon.includes(Theme.iconsDir);
         let lowerIcon = rawIcon.toLowerCase();
         let isRasterThumb = (lowerIcon.endsWith(".png") || lowerIcon.endsWith(".jpg")
             || lowerIcon.endsWith(".jpeg") || lowerIcon.endsWith(".webp")) && !isThemePath;
 
-        if (!isThemePath && !isRasterThumb && (rawIcon.startsWith("file://") || rawIcon.startsWith("image://"))) {
+        // Prioriza ícones vetoriais internos para bateria e alertas (evita usar status/16 rasterizado ou expandido)
+        let explicitHint = ((isThemePath ? "" : lowerIcon) + " " + imgIconHint.toLowerCase()).trim();
+        let vecFromHint = root.matchBuiltinVectorIcon(explicitHint);
+        if (vecFromHint.length > 0) {
+            return vecFromHint;
+        }
+
+        if (!isThemePath && !isRasterThumb && (rawIcon.startsWith("file://") || (rawIcon.startsWith("image://") && !rawIcon.startsWith("image://icon/")))) {
             return rawIcon;
         }
-        if (!isThemePath && !isRasterThumb && rawIcon.startsWith("/")) {
+        if (!isThemePath && !isRasterThumb && rawIcon.startsWith("/") && !root.isSystemIconUrl(rawIcon)) {
             return "file://" + rawIcon;
         }
 
         let app = rawApp.toLowerCase();
         let icon = isThemePath ? "" : lowerIcon;
         let entry = rawEntry.toLowerCase();
-        let primaryHaystack = app + " " + icon + " " + entry;
+        let imgIconLow = imgIconHint.toLowerCase();
+        let primaryHaystack = app + " " + icon + " " + entry + " " + imgIconLow;
 
         if (primaryHaystack.includes("transmission")) {
             return "file:///usr/share/icons/hicolor/scalable/apps/transmission-qt.svg";
@@ -279,8 +419,16 @@ QtObject {
             return basePath + matched;
         }
 
-        if (icon.length > 0 && icon !== "notify-send" && !isRasterThumb && !icon.includes("/")) {
-            return basePath + icon.replace(/\s+/g, "-") + ".svg";
+        let vecFromApp = root.matchBuiltinVectorIcon(primaryHaystack);
+        if (vecFromApp.length > 0) {
+            return vecFromApp;
+        }
+
+        let cleanName = (icon.length > 0 && icon !== "notify-send" && !isRasterThumb && !icon.includes("/"))
+            ? icon
+            : ((!imgIconLow.includes("/") && !imgIconLow.endsWith(".png")) ? imgIconLow : "");
+        if (cleanName.length > 0) {
+            return basePath + cleanName.replace(/\s+/g, "-") + ".svg";
         }
         if (entry.length > 0) {
             return basePath + entry.replace(/\s+/g, "-") + ".svg";
@@ -288,7 +436,12 @@ QtObject {
 
         // Fallback semântico pelo resumo para notificações genéricas de sistema
         if (rawSummary.length > 0) {
-            let summaryMatch = root.matchIconFile(rawSummary.toLowerCase(), fam);
+            let summaryLow = rawSummary.toLowerCase();
+            let summaryVec = root.matchBuiltinVectorIcon(summaryLow);
+            if (summaryVec.length > 0) {
+                return summaryVec;
+            }
+            let summaryMatch = root.matchIconFile(summaryLow, fam);
             if (summaryMatch.length > 0) {
                 return basePath + summaryMatch;
             }
@@ -296,6 +449,10 @@ QtObject {
 
         if (isThemePath && rawIcon.length > 0) {
             return rawIcon;
+        }
+
+        if (root.isCriticalNotification(notif)) {
+            return String(Qt.resolvedUrl("assets/icons/notif-warning.svg"));
         }
 
         return basePath + "preferences-system.svg";
@@ -334,35 +491,38 @@ QtObject {
         if (!notif) return "";
 
         if (notif.image && typeof notif.image === "string" && notif.image.length > 0) {
-            let img = notif.image;
-            if (img.startsWith("image://icon//")) {
-                return "file:///" + img.slice(14);
+            let img = notif.image.trim();
+            if (!root.isSystemIconUrl(img)) {
+                if (img.startsWith("image://") || img.startsWith("file://")) {
+                    return img;
+                }
+                if (img.startsWith("/")) {
+                    return "file://" + img;
+                }
+                if (img.includes("/")) {
+                    return img;
+                }
             }
-            if (img.startsWith("image://") || img.startsWith("file://")) {
-                return img;
-            }
-            if (img.startsWith("/")) {
-                return "file://" + img;
-            }
-            return img;
         }
 
         let hints = notif.hints || {};
         let p = hints["image-path"] || hints["image_path"] || hints["image-data"] || "";
         if (p && typeof p === "string" && p.length > 0) {
-            if (p.startsWith("file://") || p.startsWith("image://")) return p;
-            if (p.startsWith("/")) return "file://" + p;
-            return p;
+            let pt = p.trim();
+            if (!root.isSystemIconUrl(pt)) {
+                if (pt.startsWith("file://") || pt.startsWith("image://")) return pt;
+                if (pt.startsWith("/")) return "file://" + pt;
+                if (pt.includes("/")) return pt;
+            }
         }
 
         if (notif.appIcon && typeof notif.appIcon === "string") {
-            let ic = notif.appIcon;
+            let ic = notif.appIcon.trim();
             let lower = ic.toLowerCase();
-            if (lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".webp")) {
-                if (!lower.includes("/usr/share/icons/")) {
-                    if (ic.startsWith("file://")) return ic;
-                    if (ic.startsWith("/")) return "file://" + ic;
-                }
+            if ((lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".webp"))
+                    && !root.isSystemIconUrl(ic)) {
+                if (ic.startsWith("file://")) return ic;
+                if (ic.startsWith("/")) return "file://" + ic;
             }
         }
 
@@ -506,6 +666,14 @@ QtObject {
         if (nKey) {
             nextBindings[nKey] = entryId;
             root.liveNotifBindings = nextBindings;
+
+            let nextPersist = Object.assign({}, root.liveKeyToEntryId || {});
+            nextPersist[nKey] = entryId;
+            let pKeys = Object.keys(nextPersist);
+            if (pKeys.length > 100) {
+                delete nextPersist[pKeys[0]];
+            }
+            root.liveKeyToEntryId = nextPersist;
         }
 
         if (!root.liveNotifs || root.liveNotifs[entryId] !== notif) {
@@ -541,6 +709,79 @@ QtObject {
         } catch (e) {}
     }
 
+    function entryIdForLiveNotif(notif): string {
+        if (!notif) return "";
+        if (typeof notif === "string") return notif;
+        if (notif.id !== undefined && typeof notif.id === "string" && notif.id.startsWith("notif_")) {
+            return notif.id;
+        }
+        let nKey = root.liveNotifObjectKey(notif);
+        if (nKey && root.liveNotifBindings && root.liveNotifBindings[nKey]) {
+            return String(root.liveNotifBindings[nKey]);
+        }
+        if (nKey && root.liveKeyToEntryId && root.liveKeyToEntryId[nKey]) {
+            return String(root.liveKeyToEntryId[nKey]);
+        }
+        let keys = Object.keys(root.liveNotifs || {});
+        for (let i = 0; i < keys.length; i++) {
+            if (root.liveNotifs[keys[i]] === notif) {
+                return keys[i];
+            }
+        }
+        let nApp = notif.appName ? String(notif.appName).trim() : "";
+        let nSum = notif.summary ? String(notif.summary).trim() : "";
+        let nBody = notif.body ? String(notif.body).trim() : "";
+        let hist = root.history || [];
+        for (let j = 0; j < hist.length; j++) {
+            let h = hist[j];
+            if (!h) continue;
+            if ((h.appName || "") === nApp && (h.summary || "") === nSum && (h.body || "") === nBody) {
+                return String(h.id || "");
+            }
+        }
+        return "";
+    }
+
+    function shouldShowLivePopup(notif): bool {
+        if (!notif) return false;
+        let eid = root.entryIdForLiveNotif(notif);
+        if (eid.length > 0) {
+            let entry = root.findById(eid);
+            if (entry) {
+                return entry.pendingPopup === true || entry.pendingCriticalPopup === true;
+            }
+        }
+        // Fallback por conteúdo caso ainda esteja em fase de vínculo no reload
+        let nApp = notif.appName ? String(notif.appName).trim() : "";
+        let nSum = notif.summary ? String(notif.summary).trim() : "";
+        let nBody = notif.body ? String(notif.body).trim() : "";
+        let hist = root.history || [];
+        for (let i = 0; i < hist.length; i++) {
+            let h = hist[i];
+            if (!h) continue;
+            if ((h.appName || "") === nApp && (h.summary || "") === nSum && (h.body || "") === nBody) {
+                return h.pendingPopup === true || h.pendingCriticalPopup === true;
+            }
+        }
+        return true;
+    }
+
+    function isLiveNotifDismissedPopup(notif): bool {
+        return !root.shouldShowLivePopup(notif);
+    }
+
+    function flushPreLoadBuffer(): void {
+        let buf = root.preLoadPendingAdds || [];
+        if (buf.length === 0) return;
+        root.preLoadPendingAdds = [];
+        for (let i = 0; i < buf.length; i++) {
+            let pkg = buf[i];
+            if (pkg) {
+                root.mergeLoadedOrReplayNotification(pkg.item, pkg.liveNotif);
+            }
+        }
+    }
+
     function syncTrackedNotification(notif): bool {
         if (!notif || !root.history || root.history.length === 0) return false;
         let keys = Object.keys(root.liveNotifs || {});
@@ -548,6 +789,12 @@ QtObject {
             if (root.liveNotifs[keys[i]] === notif) {
                 return true;
             }
+        }
+        let existingId = root.entryIdForLiveNotif(notif);
+        if (existingId.length > 0 && root.findById(existingId)) {
+            root.registerLiveNotif(existingId, notif);
+            root.syncEntryActionsFromLive(existingId, notif);
+            return true;
         }
         let nApp = notif.appName ? String(notif.appName).trim() : "";
         let nSum = notif.summary ? String(notif.summary).trim() : "";
@@ -631,19 +878,29 @@ QtObject {
             return [];
         }
 
-        // Fallback funcional para notificações de arquivo local (ex: capturas de tela/gravações após reload/restart)
+        // Fallback funcional para arquivo local (capturas/gravações) ou reabertura/foco de aplicativo após reload
         let localFile = root.extractLocalFile(entry);
-        if (localFile.length === 0) return [];
+        let hasAppHint = (root.getDisplayAppName(entry).length > 0) || Boolean(entry.desktopEntry && String(entry.desktopEntry).trim().length > 0);
+        if (localFile.length === 0 && !hasAppHint) return [];
 
         let fallbackList = [];
         for (let j = 0; j < entry.actions.length; j++) {
             let saved = entry.actions[j];
             if (!saved) continue;
             let sid = String(saved.identifier || "");
-            if (sid === "default" || sid === "open" || sid === "open_dir") {
+            let stxt = String(saved.text || "");
+            if (localFile.length > 0) {
+                if (sid === "default" || sid === "open" || sid === "open_dir") {
+                    fallbackList.push({
+                        identifier: sid,
+                        text: stxt,
+                        isLive: false
+                    });
+                }
+            } else if (root.isOpenLikeAction(sid, stxt)) {
                 fallbackList.push({
                     identifier: sid,
-                    text: String(saved.text || ""),
+                    text: stxt,
                     isLive: false
                 });
             }
@@ -651,48 +908,241 @@ QtObject {
         return fallbackList;
     }
 
-    function invokeAction(entryId, actionId): bool {
-        if (!entryId) return false;
-        let targetId = String(actionId || "");
-        let n = root.liveNotifs ? root.liveNotifs[entryId] : null;
+    function isOpenLikeAction(actionId, actionText): bool {
+        let aid = String(actionId || "").trim().toLowerCase();
+        let txt = String(actionText || "").trim().toLowerCase();
+        if (aid === "open_url_action" || aid === "close" || aid === "dismiss" || aid === "cancel") {
+            return false;
+        }
+        if (aid === "default" || aid === "open" || aid === "open-app" || aid === "open_app"
+                || aid === "view" || aid === "show" || aid === "activate" || aid === "focus"
+                || aid === "reply") {
+            return true;
+        }
+        return (txt === "open" || txt === "abrir" || txt === "view" || txt === "ver"
+            || txt === "show" || txt === "mostrar" || txt.startsWith("open ") || txt.startsWith("abrir "));
+    }
 
-        if (n && n.actions) {
-            for (let i = 0; i < n.actions.length; i++) {
-                let act = n.actions[i];
-                if (!act) continue;
-                if (String(act.identifier || "") === targetId) {
-                    try {
-                        act.invoke();
-                    } catch (e) {
-                        return false;
-                    }
-                    if (!n.resident) {
-                        root.dismissLiveNotif(entryId);
-                    }
-                    return true;
+    function buildAppSearchTokens(ctx): var {
+        let tokens = [];
+        function addTok(s) {
+            let clean = String(s || "").trim().toLowerCase();
+            if (clean.length < 2) return;
+            if (tokens.indexOf(clean) === -1) tokens.push(clean);
+            let parts = clean.split(/[\s._\-\/]+/);
+            for (let i = 0; i < parts.length; i++) {
+                let p = parts[i];
+                if (p.length >= 3 && p !== "org" && p !== "com" && p !== "net" && p !== "desktop" && p !== "app" && p !== "qt" && p !== "gtk") {
+                    if (tokens.indexOf(p) === -1) tokens.push(p);
                 }
             }
         }
 
-        // Fallback para abertura direta de arquivo/pasta quando o processo original já encerrou
-        let entry = null;
-        for (let j = 0; j < root.history.length; j++) {
-            if (root.history[j] && root.history[j].id === entryId) {
-                entry = root.history[j];
-                break;
+        addTok(ctx.desktopEntry);
+        addTok(ctx.appName);
+        if (ctx.appIcon && !String(ctx.appIcon).includes("/")) addTok(ctx.appIcon);
+
+        let haystack = (String(ctx.appName || "") + " " + String(ctx.desktopEntry || "") + " " + String(ctx.appIcon || "")).toLowerCase();
+        let aliases = {
+            "chrome": ["google-chrome", "chromium", "chrome"],
+            "google-chrome": ["google-chrome", "chromium", "chrome"],
+            "chromium": ["chromium", "google-chrome"],
+            "firefox": ["firefox", "librewolf", "navigator"],
+            "vscode": ["code", "code-oss", "vscodium"],
+            "code": ["code", "code-oss", "vscodium"],
+            "telegram": ["telegram", "telegramdesktop", "org.telegram.desktop"],
+            "discord": ["discord", "vesktop", "armcord"],
+            "spotify": ["spotify"],
+            "dolphin": ["dolphin", "org.kde.dolphin"],
+            "kitty": ["kitty"],
+            "slack": ["slack"],
+            "steam": ["steam", "steamwebhelper"],
+            "thunderbird": ["thunderbird"],
+            "transmission": ["transmission", "transmission-qt", "transmission-gtk"],
+            "obs": ["obs", "com.obsproject.studio"]
+        };
+        let aliasKeys = Object.keys(aliases);
+        for (let k = 0; k < aliasKeys.length; k++) {
+            if (haystack.includes(aliasKeys[k])) {
+                let arr = aliases[aliasKeys[k]];
+                for (let m = 0; m < arr.length; m++) {
+                    if (tokens.indexOf(arr[m]) === -1) tokens.push(arr[m]);
+                }
             }
         }
-        let localFile = root.extractLocalFile(entry);
-        if (localFile.length === 0) return false;
+        return tokens;
+    }
 
-        fallbackActionProc.running = false;
-        if (targetId === "open_dir") {
-            fallbackActionProc.command = ["sh", "-c", "dolphin --select \"$1\" 2>/dev/null || xdg-open \"$(dirname \"$1\")\" 2>/dev/null", "_", localFile];
-        } else {
-            fallbackActionProc.command = ["xdg-open", localFile];
+    function executeAppFocusOrLaunch(ctx, windowsJsonRaw): void {
+        let windows = [];
+        try {
+            if (windowsJsonRaw && windowsJsonRaw.length > 0) {
+                let parsed = JSON.parse(windowsJsonRaw);
+                if (parsed && Array.isArray(parsed.windows)) {
+                    windows = parsed.windows;
+                }
+            }
+        } catch (e) {}
+
+        let tokens = root.buildAppSearchTokens(ctx);
+        let sumLower = String(ctx.summary || "").trim().toLowerCase();
+        let bestAddr = "";
+        let bestScore = 0;
+
+        for (let i = 0; i < windows.length; i++) {
+            let w = windows[i];
+            if (!w || !w.address) continue;
+            let cls = String(w["class"] || "").toLowerCase();
+            let initCls = String(w.initialClass || "").toLowerCase();
+            let title = String(w.title || "").toLowerCase();
+            let score = 0;
+
+            for (let t = 0; t < tokens.length; t++) {
+                let tok = tokens[t];
+                if (cls === tok || initCls === tok) {
+                    score = Math.max(score, 100);
+                } else if (cls.includes(tok) || initCls.includes(tok)) {
+                    score = Math.max(score, 65);
+                } else if (title.includes(tok)) {
+                    score = Math.max(score, 35);
+                }
+            }
+
+            if (score > 0 && sumLower.length >= 3 && title.includes(sumLower)) {
+                score += 40;
+            }
+            if (score > 0 && !w.isMinimized) {
+                score += 5;
+            }
+
+            if (score > bestScore) {
+                bestScore = score;
+                bestAddr = String(w.address);
+            }
         }
-        fallbackActionProc.running = true;
-        return true;
+
+        if (bestAddr.length > 0 && bestScore >= 35) {
+            focusDispatchProc.running = false;
+            focusDispatchProc.command = [Theme.binDir + "/qs-windows", "focus", bestAddr];
+            focusDispatchProc.running = true;
+            return;
+        }
+
+        // Se não há janela aberta, tenta lançar o .desktop ou binário correspondente em segundo plano
+        let candidates = [];
+        if (ctx.desktopEntry) {
+            candidates.push(String(ctx.desktopEntry).trim());
+        }
+        for (let j = 0; j < tokens.length; j++) {
+            if (candidates.indexOf(tokens[j]) === -1) candidates.push(tokens[j]);
+        }
+        if (candidates.length === 0) return;
+
+        let launchArgs = [candidates[0]];
+        let desktopTry = "";
+        for (let c = 0; c < candidates.length; c++) {
+            let cid = candidates[c].replace(/[^a-zA-Z0-9._-]/g, "");
+            if (cid.length === 0) continue;
+            desktopTry += "gtk-launch \"" + cid + "\" >/dev/null 2>&1 && exit 0; ";
+        }
+        let cmdTry = "";
+        if (candidates.length > 0) {
+            let bin = candidates[0].replace(/[^a-zA-Z0-9._-]/g, "");
+            if (bin.length > 0) {
+                cmdTry = "if command -v \"" + bin + "\" >/dev/null 2>&1; then setsid -f \"" + bin + "\" >/dev/null 2>&1; fi";
+            }
+        }
+        appLaunchProc.running = false;
+        appLaunchProc.command = ["sh", "-c", desktopTry + cmdTry];
+        appLaunchProc.running = true;
+    }
+
+    function focusOrLaunchApp(notifOrEntry): void {
+        if (!notifOrEntry) return;
+        let rawApp = notifOrEntry.appName ? String(notifOrEntry.appName).trim() : "";
+        let rawEntry = notifOrEntry.desktopEntry ? String(notifOrEntry.desktopEntry).trim() : "";
+        let rawIcon = notifOrEntry.appIcon ? String(notifOrEntry.appIcon).trim() : "";
+        let rawSum = notifOrEntry.summary ? String(notifOrEntry.summary).trim() : "";
+        if (rawApp.toLowerCase() === "notify-send") rawApp = "";
+        if (rawApp.length === 0 && rawEntry.length === 0 && rawIcon.length === 0) return;
+
+        root.pendingFocusCtx = {
+            "appName": rawApp,
+            "desktopEntry": rawEntry,
+            "appIcon": rawIcon,
+            "summary": rawSum
+        };
+        root.windowQueryRaw = "";
+        appWindowQueryProc.running = false;
+        appWindowQueryProc.running = true;
+    }
+
+    function invokeNotificationAction(notifOrEntry, actionId, actionText): bool {
+        if (!notifOrEntry) return false;
+        let targetId = String(actionId || "");
+        let entryId = "";
+        let liveNotif = null;
+        let entry = null;
+
+        if (typeof notifOrEntry === "string") {
+            entryId = notifOrEntry;
+            entry = root.findById(entryId);
+            liveNotif = root.liveNotifs ? root.liveNotifs[entryId] : null;
+        } else if (typeof notifOrEntry.dismiss === "function") {
+            liveNotif = notifOrEntry;
+            entryId = root.entryIdForLiveNotif(liveNotif);
+            entry = entryId.length > 0 ? root.findById(entryId) : null;
+        } else {
+            entry = notifOrEntry;
+            entryId = entry.id ? String(entry.id) : "";
+            liveNotif = (entryId.length > 0 && root.liveNotifs) ? root.liveNotifs[entryId] : null;
+        }
+
+        // Marca interação ANTES de invocar D-Bus para impedir reexibição mesmo se closed() disparar na hora
+        root.markCriticalInteracted(entryId.length > 0 ? entryId : notifOrEntry);
+
+        let invokedLive = false;
+        if (liveNotif && liveNotif.actions) {
+            for (let i = 0; i < liveNotif.actions.length; i++) {
+                let act = liveNotif.actions[i];
+                if (!act) continue;
+                if (String(act.identifier || "") === targetId) {
+                    try {
+                        act.invoke();
+                        invokedLive = true;
+                    } catch (e) {}
+                    if (invokedLive && !liveNotif.resident && entryId.length > 0) {
+                        root.scheduleDelayedDismiss(entryId);
+                    }
+                    break;
+                }
+            }
+        }
+
+        let localFile = root.extractLocalFile(entry || notifOrEntry);
+        if (localFile.length > 0) {
+            if (!invokedLive) {
+                fallbackActionProc.running = false;
+                if (targetId === "open_dir") {
+                    fallbackActionProc.command = ["sh", "-c", "dolphin --select \"$1\" 2>/dev/null || xdg-open \"$(dirname \"$1\")\" 2>/dev/null", "_", localFile];
+                } else {
+                    fallbackActionProc.command = ["xdg-open", localFile];
+                }
+                fallbackActionProc.running = true;
+                return true;
+            }
+            return true;
+        }
+
+        if (root.isOpenLikeAction(targetId, actionText)) {
+            root.focusOrLaunchApp(entry || liveNotif || notifOrEntry);
+            return true;
+        }
+        return invokedLive;
+    }
+
+    function invokeAction(entryId, actionId): bool {
+        return root.invokeNotificationAction(entryId, actionId, "");
     }
 
     // Remove notificações anteriores do mesmo timer (identificado por timerId ou timerName)
@@ -737,14 +1187,8 @@ QtObject {
             if (target.id !== undefined && typeof target.id === "string") {
                 targetEntryId = target.id.trim();
             }
-            if (targetEntryId.length === 0 && root.liveNotifs) {
-                let keys = Object.keys(root.liveNotifs);
-                for (let k = 0; k < keys.length; k++) {
-                    if (root.liveNotifs[keys[k]] === target) {
-                        targetEntryId = keys[k];
-                        break;
-                    }
-                }
+            if (targetEntryId.length === 0) {
+                targetEntryId = root.entryIdForLiveNotif(target);
             }
         }
 
@@ -815,12 +1259,39 @@ QtObject {
         }
     }
 
-    // Adiciona uma notificação ao histórico (mais recente no topo, substituindo alerta anterior do mesmo timer)
-    function addNotification(item, liveNotif): void {
+    function mergeLoadedOrReplayNotification(item, liveNotif): void {
         if (!item) return;
+
+        // 1. Se o objeto liveNotif já está ligado a um registro existente, reutiliza sem duplicar
+        let existingId = liveNotif ? root.entryIdForLiveNotif(liveNotif) : "";
+        if (existingId.length > 0 && root.findById(existingId)) {
+            root.registerLiveNotif(existingId, liveNotif);
+            root.syncEntryActionsFromLive(existingId, liveNotif);
+            return;
+        }
 
         let tid = item.timerId ? String(item.timerId).trim() : "";
         let tname = item.timerName ? String(item.timerName).trim() : "";
+        let nApp = item.appName ? String(item.appName).trim() : "";
+        let nSum = item.summary ? String(item.summary).trim() : "";
+        let nBody = item.body ? String(item.body).trim() : "";
+
+        // 2. Durante boot/reload (keepOnReload), vincula replay D-Bus ao registro salvo sem criar cópia nem ressuscitar popup já fechado
+        let withinBootReplay = (Date.now() - root.bootTimestampMs) < 3500;
+        if (liveNotif && withinBootReplay && root.history && root.history.length > 0) {
+            for (let k = 0; k < Math.min(25, root.history.length); k++) {
+                let h = root.history[k];
+                if (!h) continue;
+                if ((h.appName || "") === nApp && (h.summary || "") === nSum && (h.body || "") === nBody) {
+                    if (!root.liveNotifs || !root.liveNotifs[h.id]) {
+                        root.registerLiveNotif(h.id, liveNotif);
+                        root.syncEntryActionsFromLive(h.id, liveNotif);
+                        return;
+                    }
+                }
+            }
+        }
+
         let entryId = "notif_" + Date.now() + "_" + Math.floor(Math.random() * 100000);
         let savedActions = (item.actions && Array.isArray(item.actions))
             ? item.actions
@@ -831,11 +1302,11 @@ QtObject {
 
         let entry = {
             "id": entryId,
-            "appName": item.appName ? String(item.appName).trim() : "",
+            "appName": nApp,
             "appIcon": item.appIcon ? String(item.appIcon).trim() : "",
             "desktopEntry": item.desktopEntry ? String(item.desktopEntry).trim() : "",
-            "summary": item.summary ? String(item.summary).trim() : "",
-            "body": item.body ? String(item.body).trim() : "",
+            "summary": nSum,
+            "body": nBody,
             "image": item.image ? String(item.image).trim() : "",
             "urgency": effUrgency,
             "expireTimeout": effExpireTimeout,
@@ -892,6 +1363,18 @@ QtObject {
             root.lockNotificationArrived();
         }
         root.saveHistory();
+    }
+
+    // Adiciona uma notificação ao histórico (aguarda loaderProc se o cache ainda estiver carregando)
+    function addNotification(item, liveNotif): void {
+        if (!item) return;
+        if (!root.isLoaded) {
+            let nextBuf = (root.preLoadPendingAdds || []).slice();
+            nextBuf.push({ "item": item, "liveNotif": liveNotif });
+            root.preLoadPendingAdds = nextBuf;
+            return;
+        }
+        root.mergeLoadedOrReplayNotification(item, liveNotif);
     }
 
     // Busca uma notificação no histórico pelo ID

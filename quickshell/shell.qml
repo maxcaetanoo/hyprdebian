@@ -146,6 +146,10 @@ ShellRoot {
 
     Process {
         id: barTranslucentSaver
+        onExited: {
+            Theme.isThemeSwitching = false;
+            Theme.osdTranslucentCommitRequested();
+        }
     }
 
     property bool pendingBarAutoHideSave: false
@@ -187,13 +191,15 @@ ShellRoot {
             }
             if (root.suppressNextTranslucentReload) {
                 root.suppressNextTranslucentReload = false;
+                Theme.osdTranslucentCommitRequested();
                 return;
             }
+            Theme.isThemeSwitching = true;
             barTranslucentSaver.running = false;
             barTranslucentSaver.command = [
                 "sh",
                 "-c",
-                "mkdir -p '" + Theme.cacheDir + "' && printf '%s' '" + (Theme.isBarTranslucent ? "1" : "0") + "' > '" + Theme.cacheDir + "/bar_translucent' && hyprctl reload >/dev/null 2>&1 || true; command -v qs-sddm >/dev/null 2>&1 && qs-sddm sync >/dev/null 2>&1 || true"
+                "mkdir -p '" + Theme.cacheDir + "' && printf '%s' '" + (Theme.isBarTranslucent ? "1" : "0") + "' > '" + Theme.cacheDir + "/bar_translucent' && hyprctl reload >/dev/null 2>&1 || true; if command -v qs-sddm >/dev/null 2>&1; then (qs-sddm sync >/dev/null 2>&1 || true) & fi"
             ];
             barTranslucentSaver.running = true;
         }
@@ -273,6 +279,15 @@ ShellRoot {
         function reload(): void {
             themeLoader.running = true;
             appearanceLoader.running = true;
+        }
+
+        function beginSwitch(): void {
+            Theme.isThemeSwitching = true;
+        }
+
+        function endSwitch(): void {
+            Theme.isThemeSwitching = false;
+            Theme.osdThemeCommitRequested();
         }
 
         function getBg(): string {

@@ -37,6 +37,10 @@ QtObject {
     property bool isBarTranslucent: true
     property bool isBarAutoHide: false
     property bool isBarPrefsLoaded: false
+    property bool isThemeSwitching: false
+
+    signal osdThemeCommitRequested()
+    signal osdTranslucentCommitRequested()
     readonly property color barGlassBg: Qt.rgba(bg.r, bg.g, bg.b, isDark ? 0.34 : 0.26)
     readonly property color barGlassCard: isDark ? Qt.rgba(fg.r, fg.g, fg.b, 0.05) : Qt.rgba(1.0, 1.0, 1.0, 0.18)
     // Vidro fosco estilo iPhone 17 calibrado para manter contraste legível em notificações sobre fotos

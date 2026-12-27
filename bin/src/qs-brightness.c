@@ -58,7 +58,7 @@ static void ensure_cache_dir(void) {
 }
 
 static int clamp_pct(int pct) {
-    if (pct < 1) return 1;
+    if (pct < 0) return 0;
     if (pct > 100) return 100;
     return pct;
 }
@@ -86,7 +86,7 @@ static void save_brightness_cache(int pct) {
 
 static int load_initial_brightness(void) {
     int cached = read_int_file(BRIGHTNESS_CACHE_FILE);
-    if (cached >= 1 && cached <= 100) {
+    if (cached >= 0 && cached <= 100) {
         return cached;
     }
 
@@ -109,13 +109,14 @@ static int load_initial_brightness(void) {
 
 // Curva perceptualmente calibrada para CTM em monitores externos (~+1/3 sobre eDP-1):
 // 100% -> 1.000 (identidade exata, sem perda de cor)
-// 20%  -> 0.602 (~+1/3 mais claro que a curva linear anterior, equiparando ao eDP-1)
-// 1%   -> 0.240 (uso noturno mantendo boa legibilidade)
+// 20%  -> 0.598 (~+1/3 mais claro que a curva linear anterior, equiparando ao eDP-1)
+// 0%   -> 0.220 (uso noturno mantendo boa legibilidade)
 static double pct_to_ctm_factor(int pct) {
     int p = clamp_pct(pct);
     if (p >= 100) return 1.0;
-    double norm = (double)(p - 1) / 99.0;
-    return 0.24 + 0.76 * pow(norm, 0.45);
+    if (p <= 0) return 0.22;
+    double norm = (double)p / 100.0;
+    return 0.22 + 0.78 * pow(norm, 0.45);
 }
 
 static bool is_external_connector(const char *name) {

@@ -101,10 +101,29 @@ Scope {
 
     // Controle de visibilidade dos popups sem descartar notificações vivas usadas pelo NotificationMenuScreen
     property var hiddenPopupKeys: ({})
+    property var exitingPopupKeys: ({})
 
     function notifKey(notif): string {
         if (!notif) return "";
         return String(notif.id !== undefined ? notif.id : notif);
+    }
+
+    function beginExitingPopup(notif): void {
+        let key = notifWindow.notifKey(notif);
+        if (!key) return;
+        let next = Object.assign({}, notifWindow.exitingPopupKeys || {});
+        next[key] = true;
+        notifWindow.exitingPopupKeys = next;
+    }
+
+    function finishExitingPopup(notif): void {
+        let key = notifWindow.notifKey(notif);
+        if (key && notifWindow.exitingPopupKeys && notifWindow.exitingPopupKeys[key]) {
+            let nextEx = Object.assign({}, notifWindow.exitingPopupKeys);
+            delete nextEx[key];
+            notifWindow.exitingPopupKeys = nextEx;
+        }
+        notifWindow.releaseNotif(notif);
     }
 
     function hidePopup(notif): void {
@@ -348,40 +367,52 @@ Scope {
         id: activePopupsModel
         objectProp: "id"
         values: {
-            if (WidgetManager.isScreenLocked) return [];
-            let _histLoaded = NotificationHistory.isLoaded;
+            if (WidgetManager.isScreenLocked || !NotificationHistory.isLoaded) return [];
             let _hist = NotificationHistory.history;
             let _liveMap = NotificationHistory.liveNotifs || {};
             let _liveRev = NotificationHistory.liveRevision;
             let hidden = notifWindow.hiddenPopupKeys || {};
+            let exiting = notifWindow.exitingPopupKeys || {};
             let tracked = (notifServer.trackedNotifications && notifServer.trackedNotifications.values)
                 ? notifServer.trackedNotifications.values
                 : notifServer.trackedNotifications;
             let res = [];
-            let representedLiveNotifs = [];
+            let seenEntryIds = {};
+            let seenKeys = {};
 
             if (tracked && tracked.length > 0) {
                 for (let i = 0; i < tracked.length; i++) {
                     let n = tracked[i];
                     if (!n) continue;
-                    representedLiveNotifs.push(n);
-                    if (!hidden[notifWindow.notifKey(n)]) {
-                        res.push(n);
+                    let nKey = notifWindow.notifKey(n);
+                    let isExiting = Boolean(nKey && exiting[nKey]);
+                    let eid = NotificationHistory.entryIdForLiveNotif(n);
+                    if (eid.length > 0) {
+                        if (seenEntryIds[eid]) continue;
+                        seenEntryIds[eid] = true;
                     }
+                    if (nKey) {
+                        if (seenKeys[nKey]) continue;
+                        seenKeys[nKey] = true;
+                    }
+                    if (!isExiting && hidden[nKey]) continue;
+                    if (!isExiting && !NotificationHistory.shouldShowLivePopup(n)) continue;
+                    res.push(n);
                 }
             }
 
-            // Notificações críticas e notificações comuns cujo tempo ainda não expirou reaparecem como popup após reinícios
-            if (_histLoaded && Array.isArray(_hist) && !NotificationHistory.isDndEnabled && !NotificationHistory.isMenuOpen) {
+            // Notificações críticas e notificações comuns cujo tempo ainda não expirou reaparecem como popup após reinícios (sem duplicar)
+            if (Array.isArray(_hist) && !NotificationHistory.isDndEnabled && !NotificationHistory.isMenuOpen) {
                 for (let j = 0; j < _hist.length; j++) {
                     let entry = _hist[j];
                     if (!entry || (entry.pendingCriticalPopup !== true && entry.pendingPopup !== true)) continue;
-                    if (hidden[notifWindow.notifKey(entry)]) continue;
+                    if (entry.id && seenEntryIds[entry.id]) continue;
 
-                    let liveObj = _liveMap[entry.id];
-                    if (liveObj && representedLiveNotifs.indexOf(liveObj) !== -1) {
-                        continue;
-                    }
+                    let eKey = notifWindow.notifKey(entry);
+                    let isExitingEntry = Boolean(eKey && exiting[eKey]);
+                    if (!isExitingEntry && hidden[eKey]) continue;
+
+                    if (entry.id) seenEntryIds[entry.id] = true;
                     res.push(entry);
                 }
             }
@@ -634,6 +665,17 @@ Scope {
                 return;
             }
 
+            // Se um replay D-Bus reenviou uma notificação cujo popup já foi fechado/clicado, não exibe nem toca som
+            if (NotificationHistory.isLoaded && NotificationHistory.isLiveNotifDismissedPopup(notif)) {
+                notifWindow.hidePopup(notif);
+                if (isTwingate || NotificationHistory.shouldKeepNotifAlive(notif)) {
+                    notif.tracked = true;
+                } else {
+                    try { notif.dismiss(); } catch (e) {}
+                }
+                return;
+            }
+
             // Rastreia a notificação no modelo para exibição contínua na tela em foco
             notifWindow.unhidePopup(notif);
             notifWindow.registerNotifArrival(notif);
@@ -733,12 +775,11 @@ Scope {
                     z: -1
                 }
 
-                Rectangle {
+                Item {
                     id: cardItem
                     width: parent.width
-                    implicitHeight: cardContent.implicitHeight + 28
-                    radius: 18
-                    clip: true
+                    implicitHeight: cardContent.implicitHeight + 24
+                    readonly property real radius: 18
 
                 readonly property var notifObj: modelData
                 readonly property string cardTimerId: (modelData && modelData.hints && modelData.hints["timer-id"])
@@ -751,13 +792,17 @@ Scope {
                 // Cartões sem bordas respeitando a transparência do DynamicBar; destaque em Theme.powerOff apenas para críticas
                 readonly property bool isCritical: notifWindow.isEffectiveCritical(modelData)
 
-                color: Theme.isBarTranslucent ? "transparent" : Theme.bg
-                border.width: isCritical ? 1.5 : 0
-                border.color: isCritical ? Theme.powerOff : "transparent"
-                antialiasing: true
+                SmoothRect {
+                    anchors.fill: parent
+                    radius: cardItem.radius
+                    color: Theme.isBarTranslucent ? "transparent" : Theme.bg
+                    borderWidth: cardItem.isCritical ? 1.5 : 0
+                    borderColor: cardItem.isCritical ? Theme.powerOff : "transparent"
+                    z: -2
 
-                Behavior on color { ColorAnimation { duration: 180 } }
-                Behavior on border.color { ColorAnimation { duration: 180 } }
+                    Behavior on color { ColorAnimation { duration: 180 } }
+                    Behavior on borderColor { ColorAnimation { duration: 180 } }
+                }
 
                 LiquidGlassOverlay {
                     active: Theme.isBarTranslucent
@@ -1015,7 +1060,7 @@ Scope {
                     }
                     onFinished: {
                         if (modelData) {
-                            notifWindow.releaseNotif(modelData);
+                            notifWindow.finishExitingPopup(modelData);
                         }
                     }
                 }
@@ -1029,6 +1074,7 @@ Scope {
                         cardItem.wasClickedByUser = true;
                         NotificationHistory.markCriticalInteracted(modelData);
                     }
+                    notifWindow.beginExitingPopup(modelData);
                     if (!exitAnim.running) {
                         restoreCountdownDelayTimer.stop();
                         expireTimer.stop();
@@ -1058,8 +1104,8 @@ Scope {
                     repeat: false
                     onTriggered: {
                         if (!cardItem || typeof cardItem.dismissWithAnimation !== "function") return;
-                        NotificationHistory.markNormalPopupCompleted(modelData);
                         cardItem.dismissWithAnimation(false);
+                        NotificationHistory.markNormalPopupCompleted(modelData);
                     }
                 }
 
@@ -1115,507 +1161,196 @@ Scope {
                             return;
                         }
 
-                        // Se houver uma ação padrão ("default"), invoca-a e marca interação
-                        let invokedDefault = false;
+                        // Marca interação imediatamente, invoca ação "default" ou abre/foca o app e fecha popup em definitivo
+                        NotificationHistory.markCriticalInteracted(cardItem.notifObj);
+                        let hasDefaultAct = false;
                         if (modelData && modelData.actions) {
                             for (let i = 0; i < modelData.actions.length; i++) {
-                                let act = modelData.actions[i];
-                                if (act && act.identifier === "default") {
-                                    if (typeof act.invoke === "function") {
-                                        act.invoke();
-                                        invokedDefault = true;
-                                    } else if (modelData.id && NotificationHistory.invokeAction(modelData.id, "default")) {
-                                        invokedDefault = true;
-                                    }
+                                if (modelData.actions[i] && modelData.actions[i].identifier === "default") {
+                                    hasDefaultAct = true;
                                     break;
                                 }
                             }
                         }
-                        NotificationHistory.markCriticalInteracted(modelData);
-                        if (!invokedDefault) {
-                            cardItem.dismissWithAnimation(true);
+                        if (hasDefaultAct || cardItem.hasRealApp) {
+                            NotificationHistory.invokeNotificationAction(cardItem.notifObj, "default", I18n.t("openAction"));
                         }
+                        cardItem.dismissWithAnimation(true);
                     }
                 }
 
-                // Conteúdo Interno da Notificação (Estética Unificada Estilo iPhone)
-                Column {
+                // Conteúdo Interno da Notificação (Estética MediaWidget: Imagem/Ícone grande à esquerda + Título, Barra, Corpo e Botões à direita)
+                RowLayout {
                     id: cardContent
                     anchors.top: parent.top
-                    anchors.topMargin: 13
+                    anchors.topMargin: 12
                     anchors.left: parent.left
-                    anchors.leftMargin: 14
+                    anchors.leftMargin: 12
                     anchors.right: parent.right
-                    anchors.rightMargin: 14
-                    spacing: 9
+                    anchors.rightMargin: 12
+                    spacing: 12
 
-                    // 1. Cabeçalho iOS: Squircle do App + Nome do Aplicativo + Badge Crítico / Agora
-                    RowLayout {
-                        width: parent.width
-                        spacing: 8
+                    // Imagem própria anexa (prioridade) ou ícone grande do aplicativo / glifo como imagem no canto esquerdo
+                    NotifArtTile {
+                        id: leftMediaBox
+                        Layout.preferredWidth: 78
+                        Layout.preferredHeight: 78
+                        Layout.alignment: Qt.AlignVCenter
+                        tileRadius: 14
+                        iconSize: 46
+                        glyphSize: 32
+                        isCritical: cardItem.isCritical
+                        imageSource: cardItem.resolveAttachedImage(modelData)
+                        iconSource: cardItem.resolveAppIcon(modelData)
+                        fallbackGlyph: cardItem.getAppGlyph(modelData.appName, modelData.appIcon || modelData.desktopEntry, modelData.summary)
+                    }
 
-                        Rectangle {
-                            Layout.preferredWidth: 24
-                            Layout.preferredHeight: 24
-                            implicitWidth: 24
-                            implicitHeight: 24
-                            width: 24
-                            height: 24
-                            radius: 7
-                            color: cardItem.isCritical
-                                ? Qt.rgba(Theme.powerOff.r, Theme.powerOff.g, Theme.powerOff.b, 0.18)
-                                : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, Theme.isDark ? 0.09 : 0.07)
-                            border.width: 1
-                            border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.07) : Qt.rgba(0, 0, 0, 0.05)
-                            Layout.alignment: Qt.AlignVCenter
+                    // Coluna direita: Título no topo (Theme.fg dinâmico claro/escuro), Barra de Progresso (Theme.accent), Conteúdo e Botões
+                    ColumnLayout {
+                        id: rightCol
+                        Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignVCenter
+                        spacing: 6
 
-                            Image {
-                                id: appThemeIcon
-                                anchors.centerIn: parent
-                                width: 15
-                                height: 15
-                                source: cardItem.resolveAppIcon(modelData)
-                                visible: status === Image.Ready
-                                fillMode: Image.PreserveAspectFit
-                                smooth: true
-                                asynchronous: true
+                        // 1. Título no topo em linha única (corta com "..." e desliza ao posicionar o mouse)
+                        MarqueeTitle {
+                            Layout.fillWidth: true
+                            text: {
+                                let sum = (modelData && modelData.summary) ? String(modelData.summary).trim() : "";
+                                if (sum.length > 0) return sum;
+                                return cardItem.hasRealApp ? cardItem.displayAppName : I18n.t("notification");
+                            }
+                            pixelSize: 13
+                            fontWeight: Font.Bold
+                            color: Theme.fg
+                            externalHovered: cardHover.hovered
+                        }
+
+                        // 2. Barra de Progresso Líquida abaixo do título em Theme.accent (Translate GPU a 60 FPS, zero serrilhado)
+                        Item {
+                            id: progressTrack
+                            Layout.fillWidth: true
+                            height: 4
+                            visible: cardItem.willAutoClose
+                            clip: true
+
+                            SmoothRect {
+                                anchors.fill: parent
+                                radius: 2
+                                color: Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, Theme.isDark ? 0.14 : 0.12)
                             }
 
-                            Text {
-                                anchors.centerIn: parent
-                                visible: !appThemeIcon.visible
-                                text: cardItem.getAppGlyph(modelData.appName, modelData.appIcon || modelData.desktopEntry, modelData.summary)
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: 13
-                                color: cardItem.isCritical ? Theme.powerOff : Theme.accent
+                            SmoothRect {
+                                id: progressFill
+                                anchors.fill: parent
+                                radius: 2
+                                color: Theme.accent
+
+                                transform: Translate {
+                                    x: -(1.0 - cardItem.fillRatio) * progressTrack.width
+                                }
                             }
                         }
 
+                        // 3. Conteúdo / Corpo da Notificação
                         Text {
                             Layout.fillWidth: true
-                            text: cardItem.hasRealApp ? cardItem.displayAppName : I18n.t("notification")
+                            text: (modelData && modelData.body) ? modelData.body : ""
                             font.family: "JetBrainsMono Nerd Font"
                             font.pixelSize: 11
-                            font.bold: true
-                            color: cardItem.isCritical ? Theme.powerOff : Theme.accent
+                            font.weight: Font.Medium
+                            color: Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.90)
+                            wrapMode: Text.WrapAnywhere
+                            maximumLineCount: 4
                             elide: Text.ElideRight
-                            Layout.alignment: Qt.AlignVCenter
+                            lineHeight: 1.2
+                            visible: text.length > 0
                         }
 
-                        // Badge de Urgência Crítica / Alerta
-                        Rectangle {
-                            visible: cardItem.isCritical
-                            Layout.preferredHeight: 18
-                            Layout.preferredWidth: critRow.implicitWidth + 10
-                            implicitHeight: 18
-                            implicitWidth: critRow.implicitWidth + 10
-                            height: 18
-                            width: critRow.implicitWidth + 10
-                            radius: 9
-                            color: Qt.rgba(Theme.powerOff.r, Theme.powerOff.g, Theme.powerOff.b, 0.22)
-                            border.width: 1
-                            border.color: Theme.powerOff
-                            Layout.alignment: Qt.AlignVCenter
-
-                            Row {
-                                id: critRow
-                                anchors.centerIn: parent
-                                spacing: 3
-                                Text {
-                                    text: "󰀦"
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: 9
-                                    color: Theme.powerOff
-                                }
-                                Text {
-                                    text: I18n.t("critical")
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: 9
-                                    font.bold: true
-                                    color: Theme.powerOff
-                                }
-                            }
-                        }
-
-                        // Indicador de Tempo (quando não crítico)
-                        Text {
-                            visible: !cardItem.isCritical
-                            text: I18n.t("now")
-                            font.family: "JetBrainsMono Nerd Font"
-                            font.pixelSize: 9
-                            color: Theme.muted
-                            Layout.alignment: Qt.AlignVCenter
-                        }
-                    }
-
-                    // 2. Barra de Progresso Líquida (escoa continuamente da direita para a esquerda via Translate GPU, 0 re-layout)
-                    Rectangle {
-                        id: progressTrack
-                        width: parent.width
-                        height: 3
-                        radius: 1.5
-                        visible: cardItem.willAutoClose
-                        color: Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.10)
-                        antialiasing: true
-                        clip: true
-
-                        Rectangle {
-                            id: progressFill
-                            anchors.fill: parent
-                            radius: 1.5
-                            antialiasing: true
-
-                            gradient: Gradient {
-                                orientation: Gradient.Horizontal
-                                GradientStop { position: 0.0; color: Theme.accent }
-                                GradientStop { position: 0.86; color: Theme.accent }
-                                GradientStop { position: 1.0; color: Qt.lighter(Theme.accent, 1.18) }
-                            }
-
-                            transform: Translate {
-                                x: -(1.0 - cardItem.fillRatio) * progressTrack.width
-                            }
-                        }
-                    }
-
-                    // 3. Conteúdo Principal: Imagem em quadrado preto à esquerda (se houver) + Textos à direita
-                    RowLayout {
-                        width: parent.width
-                        spacing: 12
-
-                        // Quadrado preto para a imagem anexa (espaço próprio no canto esquerdo)
-                        Rectangle {
-                            id: imageBox
-                            visible: attachedImg.status === Image.Ready
-                            Layout.preferredWidth: 66
-                            Layout.preferredHeight: 66
-                            Layout.minimumWidth: 66
-                            Layout.minimumHeight: 66
-                            implicitWidth: 66
-                            implicitHeight: 66
-                            width: 66
-                            height: 66
-                            radius: 12
-                            color: "#000000"
-                            border.width: 1
-                            border.color: Qt.rgba(255, 255, 255, 0.10)
-                            clip: true
-                            Layout.alignment: Qt.AlignTop
-
-                            Image {
-                                id: attachedImg
-                                anchors.fill: parent
-                                anchors.margins: 3
-                                fillMode: Image.PreserveAspectFit
-                                source: cardItem.resolveAttachedImage(modelData)
-                                sourceSize.width: 128
-                                sourceSize.height: 128
-                                cache: true
-                                asynchronous: true
-                                smooth: true
-                            }
-                        }
-
-                        // Coluna de Título e Corpo da Notificação
-                        ColumnLayout {
+                        // 4. Botões Pílula Liquid Glass estilo iPhone 17 abaixo do conteúdo
+                        Flow {
                             Layout.fillWidth: true
-                            spacing: 4
-                            Layout.alignment: Qt.AlignTop
+                            Layout.topMargin: 3
+                            spacing: 8
+                            visible: cardItem.hasVisibleActionButtons
 
-                            // Título / Resumo da Notificação
-                            Text {
-                                Layout.fillWidth: true
-                                text: (modelData && modelData.summary) ? modelData.summary : ""
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: 13
-                                font.bold: true
-                                color: Theme.fg
-                                wrapMode: Text.WrapAnywhere
-                                maximumLineCount: 2
-                                elide: Text.ElideRight
+                            NotifActionButton {
+                                visible: cardItem.isFinalTimerNotif
+                                fixedWidth: Math.floor((parent.width - 8) / 2)
+                                variant: "primary"
+                                iconGlyph: "󰑐"
+                                text: I18n.t("repeatTimer")
+                                onClicked: {
+                                    notifWindow.runTimerAction(cardItem.finalTimerId.length > 0 ? ["reset", cardItem.finalTimerId] : ["reset"]);
+                                    cardItem.dismissWithAnimation(true);
+                                }
                             }
 
-                            // Corpo da Notificação
-                            Text {
-                                Layout.fillWidth: true
-                                text: (modelData && modelData.body) ? modelData.body : ""
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: 11
-                                color: Theme.muted
-                                wrapMode: Text.WrapAnywhere
-                                maximumLineCount: 4
-                                elide: Text.ElideRight
-                                lineHeight: 1.2
-                                visible: text.length > 0
+                            NotifActionButton {
+                                visible: cardItem.isFinalTimerNotif
+                                fixedWidth: Math.floor((parent.width - 8) / 2)
+                                variant: "alert"
+                                iconGlyph: "󰓛"
+                                text: I18n.t("finishTimer")
+                                onClicked: {
+                                    notifWindow.runTimerAction(cardItem.finalTimerId.length > 0 ? ["stop", cardItem.finalTimerId] : ["stop"]);
+                                    cardItem.dismissWithAnimation(true);
+                                }
                             }
 
-                            // 4. Botões Táteis Estilo iPhone (ao lado da imagem e abaixo do corpo, sem separador)
-                            Flow {
-                                Layout.fillWidth: true
-                                Layout.topMargin: 3
-                                spacing: 8
-                                visible: cardItem.hasVisibleActionButtons
+                            NotifActionButton {
+                                visible: cardItem.isAlarmNotif
+                                fixedWidth: Math.floor((parent.width - 8) / 2)
+                                variant: "primary"
+                                iconGlyph: "󰒲"
+                                text: I18n.t("snoozeAlarm")
+                                onClicked: {
+                                    notifWindow.runTimerAction(cardItem.alarmId.length > 0 ? ["alarm-snooze", cardItem.alarmId] : ["alarm-snooze"]);
+                                    cardItem.dismissWithAnimation(true);
+                                }
+                            }
 
-                                // Botão Repetir (Exclusivo para a última notificação fixa de conclusão do Timer Simples e Task Timer)
-                                Rectangle {
-                                    visible: cardItem.isFinalTimerNotif
-                                    height: visible ? 32 : 0
-                                    width: visible ? Math.floor((parent.width - 8) / 2) : 0
-                                    radius: 11
-                                    color: repeatNotifMouse.containsMouse ? Theme.accent : Theme.accentSurface
-                                    border.width: 0
+                            NotifActionButton {
+                                visible: cardItem.isAlarmNotif
+                                fixedWidth: Math.floor((parent.width - 8) / 2)
+                                variant: "alert"
+                                iconGlyph: "󰓛"
+                                text: I18n.t("dismissAlarm")
+                                onClicked: {
+                                    notifWindow.runTimerAction(cardItem.alarmId.length > 0 ? ["alarm-stop", cardItem.alarmId] : ["alarm-stop"]);
+                                    cardItem.dismissWithAnimation(true);
+                                }
+                            }
 
-                                    Behavior on color { ColorAnimation { duration: 120 } }
+                            Repeater {
+                                model: (!cardItem.isFinalTimerNotif && !cardItem.isAlarmNotif && modelData) ? modelData.actions : []
 
-                                    Row {
-                                        anchors.centerIn: parent
-                                        spacing: 6
-                                        Text {
-                                            text: "󰑐"
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: 12
-                                            color: repeatNotifMouse.containsMouse ? Theme.bg : Theme.accent
-                                        }
-                                        Text {
-                                            text: I18n.t("repeatTimer")
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: 11
-                                            font.bold: true
-                                            color: repeatNotifMouse.containsMouse ? Theme.bg : Theme.accent
-                                        }
+                                delegate: NotifActionButton {
+                                    readonly property string labelText: {
+                                        let txt = (modelData && modelData.text) ? String(modelData.text).trim() : "";
+                                        if (txt.length > 0) return txt;
+                                        if (modelData && modelData.identifier === "default") return I18n.t("openAction");
+                                        return (modelData && modelData.identifier) ? String(modelData.identifier) : "";
                                     }
 
-                                    MouseArea {
-                                        id: repeatNotifMouse
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: {
-                                            notifWindow.runTimerAction(cardItem.finalTimerId.length > 0 ? ["reset", cardItem.finalTimerId] : ["reset"]);
-                                            cardItem.dismissWithAnimation(true);
-                                        }
+                                    visible: labelText.length > 0
+                                    maxPillWidth: parent.width
+                                    variant: "neutral"
+                                    text: labelText
+                                    onClicked: {
+                                        NotificationHistory.markCriticalInteracted(cardItem.notifObj);
+                                        NotificationHistory.invokeNotificationAction(cardItem.notifObj, modelData ? (modelData.identifier || "") : "", labelText);
+                                        cardItem.dismissWithAnimation(true);
                                     }
                                 }
+                            }
 
-                                // Botão Finalizar (Exclusivo para a última notificação fixa de conclusão do Timer Simples e Task Timer)
-                                Rectangle {
-                                    visible: cardItem.isFinalTimerNotif
-                                    height: visible ? 32 : 0
-                                    width: visible ? Math.floor((parent.width - 8) / 2) : 0
-                                    radius: 11
-                                    color: finishNotifMouse.containsMouse
-                                        ? Qt.rgba(Theme.powerOff.r, Theme.powerOff.g, Theme.powerOff.b, 0.24)
-                                        : (Theme.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.06))
-                                    border.width: 0
-
-                                    Behavior on color { ColorAnimation { duration: 120 } }
-
-                                    Row {
-                                        anchors.centerIn: parent
-                                        spacing: 6
-                                        Text {
-                                            text: "󰓛"
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: 12
-                                            color: finishNotifMouse.containsMouse ? Theme.powerOff : Theme.fg
-                                        }
-                                        Text {
-                                            text: I18n.t("finishTimer")
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: 11
-                                            font.bold: true
-                                            color: finishNotifMouse.containsMouse ? Theme.powerOff : Theme.fg
-                                        }
-                                    }
-
-                                    MouseArea {
-                                        id: finishNotifMouse
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: {
-                                            notifWindow.runTimerAction(cardItem.finalTimerId.length > 0 ? ["stop", cardItem.finalTimerId] : ["stop"]);
-                                            cardItem.dismissWithAnimation(true);
-                                        }
-                                    }
-                                }
-
-                                // Botão Soneca +5m (Exclusivo para alertas finais de Alarme)
-                                Rectangle {
-                                    visible: cardItem.isAlarmNotif
-                                    height: visible ? 32 : 0
-                                    width: visible ? Math.floor((parent.width - 8) / 2) : 0
-                                    radius: 11
-                                    color: snoozeAlarmMouse.containsMouse ? Theme.accent : Theme.accentSurface
-                                    border.width: 0
-
-                                    Behavior on color { ColorAnimation { duration: 120 } }
-
-                                    Row {
-                                        anchors.centerIn: parent
-                                        spacing: 6
-                                        Text {
-                                            text: "󰒲"
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: 12
-                                            color: snoozeAlarmMouse.containsMouse ? Theme.bg : Theme.accent
-                                        }
-                                        Text {
-                                            text: I18n.t("snoozeAlarm")
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: 11
-                                            font.bold: true
-                                            color: snoozeAlarmMouse.containsMouse ? Theme.bg : Theme.accent
-                                        }
-                                    }
-
-                                    MouseArea {
-                                        id: snoozeAlarmMouse
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: {
-                                            notifWindow.runTimerAction(cardItem.alarmId.length > 0 ? ["alarm-snooze", cardItem.alarmId] : ["alarm-snooze"]);
-                                            cardItem.dismissWithAnimation(true);
-                                        }
-                                    }
-                                }
-
-                                // Botão Encerrar (Exclusivo para alertas finais de Alarme)
-                                Rectangle {
-                                    visible: cardItem.isAlarmNotif
-                                    height: visible ? 32 : 0
-                                    width: visible ? Math.floor((parent.width - 8) / 2) : 0
-                                    radius: 11
-                                    color: stopAlarmMouse.containsMouse
-                                        ? Qt.rgba(Theme.powerOff.r, Theme.powerOff.g, Theme.powerOff.b, 0.24)
-                                        : (Theme.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.06))
-                                    border.width: 0
-
-                                    Behavior on color { ColorAnimation { duration: 120 } }
-
-                                    Row {
-                                        anchors.centerIn: parent
-                                        spacing: 6
-                                        Text {
-                                            text: "󰓛"
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: 12
-                                            color: stopAlarmMouse.containsMouse ? Theme.powerOff : Theme.fg
-                                        }
-                                        Text {
-                                            text: I18n.t("dismissAlarm")
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: 11
-                                            font.bold: true
-                                            color: stopAlarmMouse.containsMouse ? Theme.powerOff : Theme.fg
-                                        }
-                                    }
-
-                                    MouseArea {
-                                        id: stopAlarmMouse
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: {
-                                            notifWindow.runTimerAction(cardItem.alarmId.length > 0 ? ["alarm-stop", cardItem.alarmId] : ["alarm-stop"]);
-                                            cardItem.dismissWithAnimation(true);
-                                        }
-                                    }
-                                }
-
-                                Repeater {
-                                    model: (!cardItem.isFinalTimerNotif && !cardItem.isAlarmNotif && modelData) ? modelData.actions : []
-
-                                    delegate: Rectangle {
-                                        id: actBtn
-                                        readonly property string labelText: {
-                                            let txt = (modelData && modelData.text) ? String(modelData.text).trim() : "";
-                                            if (txt.length > 0) return txt;
-                                            if (modelData && modelData.identifier === "default") return I18n.t("openAction");
-                                            return (modelData && modelData.identifier) ? String(modelData.identifier) : "";
-                                        }
-
-                                        visible: labelText.length > 0
-                                        height: visible ? 32 : 0
-                                        width: visible ? Math.min(parent.width, actBtnRow.implicitWidth + 24) : 0
-                                        radius: 11
-
-                                        color: actMouse.containsMouse
-                                            ? Theme.accentSurface
-                                            : (Theme.isDark ? Qt.rgba(1, 1, 1, 0.09) : Qt.rgba(0, 0, 0, 0.06))
-                                        border.width: 0
-
-                                        Behavior on color { ColorAnimation { duration: 120 } }
-
-                                        Row {
-                                            id: actBtnRow
-                                            anchors.centerIn: parent
-                                            spacing: 4
-                                            Text {
-                                                text: actBtn.labelText
-                                                font.family: "JetBrainsMono Nerd Font"
-                                                font.pixelSize: 11
-                                                font.bold: true
-                                                color: actMouse.containsMouse ? Theme.accent : Theme.fg
-                                                elide: Text.ElideRight
-                                                maximumLineCount: 1
-                                            }
-                                        }
-
-                                        MouseArea {
-                                            id: actMouse
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: {
-                                                if (modelData) {
-                                                    if (typeof modelData.invoke === "function") {
-                                                        modelData.invoke();
-                                                    } else if (cardItem.notifObj && cardItem.notifObj.id) {
-                                                        NotificationHistory.invokeAction(cardItem.notifObj.id, modelData.identifier || "");
-                                                    }
-                                                }
-                                                cardItem.dismissWithAnimation(true);
-                                            }
-                                        }
-                                    }
-                                }
-
-                                // Botão de Fechar Dedicado (Exibido nas notificações com botões para permitir fechamento sem escolher ação)
-                                Rectangle {
-                                    visible: cardItem.hasInteractiveActions && !cardItem.isFinalTimerNotif && !cardItem.isAlarmNotif
-                                    height: 32
-                                    width: Math.min(parent.width, closeBtnRow.implicitWidth + 24)
-                                    radius: 11
-                                    color: closeMouse.containsMouse
-                                        ? Qt.rgba(Theme.dangerRed.r, Theme.dangerRed.g, Theme.dangerRed.b, 0.18)
-                                        : (Theme.isDark ? Qt.rgba(1, 1, 1, 0.09) : Qt.rgba(0, 0, 0, 0.06))
-                                    border.width: 0
-
-                                    Behavior on color { ColorAnimation { duration: 120 } }
-
-                                    Row {
-                                        id: closeBtnRow
-                                        anchors.centerIn: parent
-                                        spacing: 4
-                                        Text {
-                                            text: I18n.t("close")
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: 11
-                                            font.bold: true
-                                            color: closeMouse.containsMouse ? Theme.dangerRed : Theme.muted
-                                        }
-                                    }
-
-                                    MouseArea {
-                                        id: closeMouse
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: cardItem.dismissWithAnimation(true)
-                                    }
-                                }
+                            NotifActionButton {
+                                visible: cardItem.hasInteractiveActions && !cardItem.isFinalTimerNotif && !cardItem.isAlarmNotif
+                                maxPillWidth: parent.width
+                                variant: "danger"
+                                text: I18n.t("close")
+                                onClicked: cardItem.dismissWithAnimation(true)
                             }
                         }
                     }

@@ -35,6 +35,23 @@ Item {
     readonly property real innerH: Math.max(70, height - topPad - pad)
     readonly property bool isCompactPlayer: innerH < 118
     readonly property bool isLoopActive: bodyRoot.mediaLoopStatus === "Playlist" || bodyRoot.mediaLoopStatus === "Track"
+    readonly property color inkPrimary: Theme.fg
+    readonly property color inkSecondary: Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.90)
+    readonly property color pillBg: Theme.isDark
+        ? Qt.rgba(1.0, 1.0, 1.0, 0.16)
+        : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.10)
+    readonly property color pillHoverBg: Theme.isDark
+        ? Qt.rgba(1.0, 1.0, 1.0, 0.28)
+        : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.18)
+    readonly property color pillSoftBg: Theme.isDark
+        ? Qt.rgba(1.0, 1.0, 1.0, 0.12)
+        : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.08)
+    readonly property color pillSoftHoverBg: Theme.isDark
+        ? Qt.rgba(1.0, 1.0, 1.0, 0.24)
+        : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.16)
+    readonly property color trackBg: Theme.isDark
+        ? Qt.rgba(1.0, 1.0, 1.0, 0.16)
+        : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.14)
 
     // Barra flutuante auto-ocultável na base sobre as letras no modo Lyrics
     property bool isLyricsControlsShown: false
@@ -105,7 +122,7 @@ Item {
                 text: I18n.t("spotifyNotRunning")
                 font.family: "JetBrainsMono Nerd Font"
                 font.pixelSize: 11
-                color: Theme.muted
+                color: bodyRoot.inkSecondary
             }
 
             Row {
@@ -117,7 +134,7 @@ Item {
                         width: openSpText.implicitWidth + 16
                         height: 26
                         radius: 13
-                        color: openSpMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.24) : Qt.rgba(1, 1, 1, 0.12)
+                        color: openSpMouse.containsMouse ? bodyRoot.pillSoftHoverBg : bodyRoot.pillSoftBg
                         border.width: 0
                         Behavior on color { ColorAnimation { duration: 150 } }
 
@@ -128,7 +145,7 @@ Item {
                             font.family: "JetBrainsMono Nerd Font"
                             font.pixelSize: 10
                             font.bold: true
-                            color: "#ffffff"
+                            color: bodyRoot.inkPrimary
                         }
 
                         MouseArea {
@@ -145,7 +162,7 @@ Item {
                         width: 26
                         height: 26
                         radius: 13
-                        color: offMicMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.18) : "transparent"
+                        color: offMicMouse.containsMouse ? bodyRoot.pillHoverBg : "transparent"
                         border.width: 0
                         opacity: (fallbackHover.hovered || offMicMouse.containsMouse || bodyRoot.showLyrics) ? 1.0 : 0.0
                         Behavior on color { ColorAnimation { duration: 150 } }
@@ -156,8 +173,8 @@ Item {
                             text: "󰍬"
                             font.family: "JetBrainsMono Nerd Font"
                             font.pixelSize: 13
-                            color: "#ffffff"
-                            opacity: (bodyRoot.showLyrics || offMicMouse.containsMouse) ? 1.0 : 0.72
+                            color: bodyRoot.inkPrimary
+                            opacity: (bodyRoot.showLyrics || offMicMouse.containsMouse) ? 1.0 : 0.90
                             Behavior on opacity { NumberAnimation { duration: 150 } }
                         }
 
@@ -198,7 +215,7 @@ Item {
                 Layout.preferredHeight: standardPlayerView.artSize
                 Layout.alignment: Qt.AlignVCenter
                 radius: bodyRoot.isCompactPlayer ? 12 : 16
-                color: Qt.rgba(1, 1, 1, 0.08)
+                color: bodyRoot.pillSoftBg
                 border.width: 0
 
                 RoundedImage {
@@ -217,8 +234,8 @@ Item {
                     text: "󰓇"
                     font.family: "JetBrainsMono Nerd Font"
                     font.pixelSize: Math.max(22, Math.round(standardPlayerView.artSize * 0.34))
-                    color: "#ffffff"
-                    opacity: 0.78
+                    color: bodyRoot.inkPrimary
+                    opacity: 0.90
                     visible: artImg.status !== Image.Ready
                 }
 
@@ -248,7 +265,7 @@ Item {
                         font.family: "JetBrainsMono Nerd Font"
                         font.pixelSize: bodyRoot.isCompactPlayer ? 11.5 : 13
                         font.bold: true
-                        color: Theme.fg
+                        color: bodyRoot.inkPrimary
                         elide: Text.ElideRight
                     }
 
@@ -258,7 +275,7 @@ Item {
                         font.family: "JetBrainsMono Nerd Font"
                         font.weight: Font.Medium
                         font.pixelSize: bodyRoot.isCompactPlayer ? 9.5 : 11
-                        color: Theme.fgMuted
+                        color: bodyRoot.inkSecondary
                         elide: Text.ElideRight
                     }
                 }
@@ -277,7 +294,7 @@ Item {
                         width: parent.width
                         height: bodyRoot.isCompactPlayer ? 3 : 4
                         radius: height / 2
-                        color: Qt.rgba(1, 1, 1, 0.16)
+                        color: bodyRoot.trackBg
                         border.width: 0
 
                         Rectangle {
@@ -286,7 +303,7 @@ Item {
                             width: (bodyRoot.mediaLengthMs > 0)
                                 ? Math.min(parent.width, Math.max(0, parent.width * (bodyRoot.mediaPosMs / bodyRoot.mediaLengthMs)))
                                 : 0
-                            color: "#ffffff"
+                            color: Theme.accent
                             border.width: 0
                         }
 
@@ -306,26 +323,28 @@ Item {
 
                     Item {
                         width: parent.width
-                        height: 12
+                        height: bodyRoot.isCompactPlayer ? 14 : 16
 
                         Text {
                             anchors.left: parent.left
+                            anchors.verticalCenter: parent.verticalCenter
                             text: bodyRoot.formatTimeMs(bodyRoot.mediaPosMs)
                             font.family: "JetBrainsMono Nerd Font"
                             font.weight: Font.Medium
-                            font.pixelSize: 9
-                            color: Qt.rgba(1, 1, 1, 0.68)
+                            font.pixelSize: bodyRoot.isCompactPlayer ? 10.5 : 12
+                            color: bodyRoot.inkSecondary
                         }
 
                         Text {
                             anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
                             text: bodyRoot.mediaLengthMs > 0
                                 ? "-" + bodyRoot.formatTimeMs(Math.max(0, bodyRoot.mediaLengthMs - bodyRoot.mediaPosMs))
                                 : "0:00"
                             font.family: "JetBrainsMono Nerd Font"
                             font.weight: Font.Medium
-                            font.pixelSize: 9
-                            color: Qt.rgba(1, 1, 1, 0.68)
+                            font.pixelSize: bodyRoot.isCompactPlayer ? 10.5 : 12
+                            color: bodyRoot.inkSecondary
                         }
                     }
                 }
@@ -353,7 +372,7 @@ Item {
                             Rectangle {
                                 anchors.fill: parent
                                 radius: width / 2
-                                color: prevMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.16) : "transparent"
+                                color: prevMouse.containsMouse ? bodyRoot.pillBg : "transparent"
                                 border.width: 0
                                 Behavior on color { ColorAnimation { duration: 140 } }
                             }
@@ -363,8 +382,8 @@ Item {
                                 text: "󰒮"
                                 font.family: "JetBrainsMono Nerd Font"
                                 font.pixelSize: bodyRoot.isCompactPlayer ? 15 : 18
-                                color: "#ffffff"
-                                opacity: prevMouse.containsMouse ? 1.0 : 0.85
+                                color: bodyRoot.inkPrimary
+                                opacity: prevMouse.containsMouse ? 1.0 : 0.90
                                 Behavior on opacity { NumberAnimation { duration: 140 } }
                             }
 
@@ -386,7 +405,7 @@ Item {
                             Rectangle {
                                 anchors.fill: parent
                                 radius: width / 2
-                                color: playMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.28) : Qt.rgba(1, 1, 1, 0.16)
+                                color: playMouse.containsMouse ? bodyRoot.pillHoverBg : bodyRoot.pillBg
                                 border.width: 0
                                 Behavior on color { ColorAnimation { duration: 140 } }
                             }
@@ -396,7 +415,7 @@ Item {
                                 text: bodyRoot.isMediaPlaying ? "󰏤" : "󰐊"
                                 font.family: "JetBrainsMono Nerd Font"
                                 font.pixelSize: bodyRoot.isCompactPlayer ? 14 : 17
-                                color: "#ffffff"
+                                color: bodyRoot.inkPrimary
                                 opacity: bodyRoot.isMediaPlaying ? 1.0 : (playMouse.containsMouse ? 0.92 : 0.55)
                                 Behavior on opacity { NumberAnimation { duration: 150 } }
                             }
@@ -419,7 +438,7 @@ Item {
                             Rectangle {
                                 anchors.fill: parent
                                 radius: width / 2
-                                color: nextMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.16) : "transparent"
+                                color: nextMouse.containsMouse ? bodyRoot.pillBg : "transparent"
                                 border.width: 0
                                 Behavior on color { ColorAnimation { duration: 140 } }
                             }
@@ -429,8 +448,8 @@ Item {
                                 text: "󰒭"
                                 font.family: "JetBrainsMono Nerd Font"
                                 font.pixelSize: bodyRoot.isCompactPlayer ? 15 : 18
-                                color: "#ffffff"
-                                opacity: nextMouse.containsMouse ? 1.0 : 0.85
+                                color: bodyRoot.inkPrimary
+                                opacity: nextMouse.containsMouse ? 1.0 : 0.90
                                 Behavior on opacity { NumberAnimation { duration: 140 } }
                             }
 
@@ -456,7 +475,7 @@ Item {
                         Rectangle {
                             anchors.fill: parent
                             radius: width / 2
-                            color: micMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.18) : "transparent"
+                            color: micMouse.containsMouse ? bodyRoot.pillHoverBg : "transparent"
                             border.width: 0
                             Behavior on color { ColorAnimation { duration: 140 } }
                         }
@@ -466,8 +485,8 @@ Item {
                             text: "󰍬"
                             font.family: "JetBrainsMono Nerd Font"
                             font.pixelSize: bodyRoot.isCompactPlayer ? 12 : 13
-                            color: "#ffffff"
-                            opacity: micMouse.containsMouse ? 1.0 : 0.82
+                            color: bodyRoot.inkPrimary
+                            opacity: micMouse.containsMouse ? 1.0 : 0.90
                         }
 
                         MouseArea {
@@ -542,8 +561,8 @@ Item {
                         text: "󰓇"
                         font.family: "JetBrainsMono Nerd Font"
                         font.pixelSize: lyricsFocusView.isTightHeight ? 11 : 13
-                        color: "#ffffff"
-                        opacity: 0.85
+                        color: bodyRoot.inkPrimary
+                        opacity: 0.90
                         visible: miniArtImg.status !== Image.Ready
                     }
                 }
@@ -560,7 +579,7 @@ Item {
                         font.family: "JetBrainsMono Nerd Font"
                         font.pixelSize: 10
                         font.bold: true
-                        color: Theme.fg
+                        color: bodyRoot.inkPrimary
                         elide: Text.ElideRight
                     }
 
@@ -570,7 +589,7 @@ Item {
                         font.family: "JetBrainsMono Nerd Font"
                         font.weight: Font.Medium
                         font.pixelSize: 9
-                        color: Theme.muted
+                        color: bodyRoot.inkSecondary
                         elide: Text.ElideRight
                     }
                 }
@@ -584,7 +603,7 @@ Item {
                     font.family: "JetBrainsMono Nerd Font"
                     font.pixelSize: 10
                     font.bold: true
-                    color: Theme.fg
+                    color: bodyRoot.inkPrimary
                     elide: Text.ElideRight
                 }
             }
@@ -607,7 +626,7 @@ Item {
                     width: (bodyRoot.mediaLengthMs > 0)
                         ? Math.min(parent.width, Math.max(0, parent.width * (bodyRoot.mediaPosMs / bodyRoot.mediaLengthMs)))
                         : 0
-                    color: "#ffffff"
+                    color: Theme.accent
                     border.width: 0
                 }
 
@@ -668,7 +687,7 @@ Item {
                     text: I18n.t("fetchingLyrics")
                     font.family: "JetBrainsMono Nerd Font"
                     font.pixelSize: 10
-                    color: Theme.muted
+                    color: bodyRoot.inkSecondary
                 }
             }
 
@@ -690,7 +709,7 @@ Item {
                     text: I18n.t("fetchingLyrics")
                     font.family: "JetBrainsMono Nerd Font"
                     font.pixelSize: 10
-                    color: Theme.muted
+                    color: bodyRoot.inkSecondary
                 }
             }
 
@@ -705,7 +724,7 @@ Item {
                     text: I18n.t("noLyrics")
                     font.family: "JetBrainsMono Nerd Font"
                     font.pixelSize: 9
-                    color: Theme.muted
+                    color: bodyRoot.inkSecondary
                     width: Math.min(implicitWidth, Math.max(80, lyricsStage.width - 76))
                     elide: Text.ElideRight
                 }
@@ -715,7 +734,7 @@ Item {
                     width: compactRetryText.implicitWidth + 12
                     height: 20
                     radius: 10
-                    color: compactRetryMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.24) : Qt.rgba(1, 1, 1, 0.12)
+                    color: compactRetryMouse.containsMouse ? bodyRoot.pillSoftHoverBg : bodyRoot.pillSoftBg
                     border.width: 0
 
                     Text {
@@ -725,7 +744,7 @@ Item {
                         font.family: "JetBrainsMono Nerd Font"
                         font.pixelSize: 9
                         font.bold: true
-                        color: "#ffffff"
+                        color: bodyRoot.inkPrimary
                     }
 
                     MouseArea {
@@ -748,7 +767,7 @@ Item {
                     text: "󰓇"
                     font.family: "JetBrainsMono Nerd Font"
                     font.pixelSize: 20
-                    color: Theme.muted
+                    color: bodyRoot.inkSecondary
                 }
 
                 Text {
@@ -756,7 +775,7 @@ Item {
                     text: I18n.t("noLyrics")
                     font.family: "JetBrainsMono Nerd Font"
                     font.pixelSize: 10
-                    color: Theme.muted
+                    color: bodyRoot.inkSecondary
                     width: Math.max(80, lyricsStage.width - 16)
                     wrapMode: Text.Wrap
                     horizontalAlignment: Text.AlignHCenter
@@ -767,7 +786,7 @@ Item {
                     width: retryText.implicitWidth + 14
                     height: 22
                     radius: 11
-                    color: retryMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.24) : Qt.rgba(1, 1, 1, 0.12)
+                    color: retryMouse.containsMouse ? bodyRoot.pillSoftHoverBg : bodyRoot.pillSoftBg
                     border.width: 0
 
                     Text {
@@ -777,7 +796,7 @@ Item {
                         font.family: "JetBrainsMono Nerd Font"
                         font.pixelSize: 10
                         font.bold: true
-                        color: "#ffffff"
+                        color: bodyRoot.inkPrimary
                     }
 
                     MouseArea {
@@ -826,7 +845,7 @@ Item {
                         font.family: "JetBrainsMono Nerd Font"
                         font.weight: lyItem.isCurrent ? Font.Bold : Font.Medium
                         font.pixelSize: lyItem.isCurrent ? (lyricsStage.isSingleLineMode ? 12 : 13) : 11
-                        color: lyItem.isCurrent ? Theme.accent : (lyHover.hovered ? Theme.fg : Theme.muted)
+                        color: lyItem.isCurrent ? Theme.accent : (lyHover.hovered ? bodyRoot.inkPrimary : bodyRoot.inkSecondary)
                         opacity: (lyricsStage.isSingleLineMode && !lyItem.isCurrent) ? 0.0 : 1.0
                         wrapMode: Text.Wrap
                         horizontalAlignment: Text.AlignHCenter
@@ -874,7 +893,7 @@ Item {
                 width: lyricsBarRow.implicitWidth + 14
                 height: lyricsStage.isSingleLineMode ? 26 : 30
                 radius: height / 2
-                color: Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, 0.78)
+                color: Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, Theme.isDark ? 0.78 : 0.90)
                 border.width: 0
 
                 opacity: bodyRoot.isLyricsControlsShown ? 1.0 : 0.0
@@ -899,7 +918,7 @@ Item {
                         height: width
                         radius: width / 2
                         anchors.verticalCenter: parent.verticalCenter
-                        color: lyPrevMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.16) : "transparent"
+                        color: lyPrevMouse.containsMouse ? bodyRoot.pillBg : "transparent"
                         border.width: 0
                         Behavior on color { ColorAnimation { duration: 150 } }
 
@@ -908,8 +927,8 @@ Item {
                             text: "󰒮"
                             font.family: "JetBrainsMono Nerd Font"
                             font.pixelSize: lyricsStage.isSingleLineMode ? 12 : 13
-                            color: "#ffffff"
-                            opacity: lyPrevMouse.containsMouse ? 1.0 : 0.85
+                            color: bodyRoot.inkPrimary
+                            opacity: lyPrevMouse.containsMouse ? 1.0 : 0.90
                         }
 
                         MouseArea {
@@ -927,7 +946,7 @@ Item {
                         height: width
                         radius: width / 2
                         anchors.verticalCenter: parent.verticalCenter
-                        color: lyPlayMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.28) : Qt.rgba(1, 1, 1, 0.16)
+                        color: lyPlayMouse.containsMouse ? bodyRoot.pillHoverBg : bodyRoot.pillBg
                         border.width: 0
                         Behavior on color { ColorAnimation { duration: 150 } }
 
@@ -936,7 +955,7 @@ Item {
                             text: bodyRoot.isMediaPlaying ? "󰏤" : "󰐊"
                             font.family: "JetBrainsMono Nerd Font"
                             font.pixelSize: lyricsStage.isSingleLineMode ? 12 : 13
-                            color: "#ffffff"
+                            color: bodyRoot.inkPrimary
                             opacity: bodyRoot.isMediaPlaying ? 1.0 : 0.55
                             Behavior on opacity { NumberAnimation { duration: 150 } }
                         }
@@ -956,7 +975,7 @@ Item {
                         height: width
                         radius: width / 2
                         anchors.verticalCenter: parent.verticalCenter
-                        color: lyNextMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.16) : "transparent"
+                        color: lyNextMouse.containsMouse ? bodyRoot.pillBg : "transparent"
                         border.width: 0
                         Behavior on color { ColorAnimation { duration: 150 } }
 
@@ -965,8 +984,8 @@ Item {
                             text: "󰒭"
                             font.family: "JetBrainsMono Nerd Font"
                             font.pixelSize: lyricsStage.isSingleLineMode ? 12 : 13
-                            color: "#ffffff"
-                            opacity: lyNextMouse.containsMouse ? 1.0 : 0.85
+                            color: bodyRoot.inkPrimary
+                            opacity: lyNextMouse.containsMouse ? 1.0 : 0.90
                         }
 
                         MouseArea {
@@ -984,7 +1003,7 @@ Item {
                         height: width
                         radius: width / 2
                         anchors.verticalCenter: parent.verticalCenter
-                        color: lyExitMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.24) : Qt.rgba(1, 1, 1, 0.14)
+                        color: lyExitMouse.containsMouse ? bodyRoot.pillHoverBg : bodyRoot.pillSoftBg
                         border.width: 0
                         Behavior on color { ColorAnimation { duration: 150 } }
 
@@ -993,7 +1012,7 @@ Item {
                             text: "󰍬"
                             font.family: "JetBrainsMono Nerd Font"
                             font.pixelSize: lyricsStage.isSingleLineMode ? 11 : 12
-                            color: "#ffffff"
+                            color: bodyRoot.inkPrimary
                         }
 
                         MouseArea {

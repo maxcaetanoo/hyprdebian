@@ -137,7 +137,7 @@ function M.setup(ctx)
         name    = "qs-quick-access-lightweight",
         match   = { namespace = "^qs-quick-access$" },
         no_anim = true,
-        no_blur = true,
+        blur    = false,
     })
 
     hl.layer_rule({
@@ -176,10 +176,16 @@ function M.setup(ctx)
         no_anim = true,
     })
 
+    hl.layer_rule({
+        name    = "qs-osd-no-anim",
+        match   = { namespace = "^qs-osd$" },
+        no_anim = true,
+    })
+
     local glassIgnoreAlpha = ctx.isLightMode and 0.05 or 0.06
     hl.layer_rule({
         name         = "qs-glass-surfaces-blur",
-        match        = { namespace = "^(qs-dynamicbar|qs-notification|qs-osd|qs-polkit)$" },
+        match        = { namespace = "^(qs-dynamicbar|qs-notification|qs-osd|qs-polkit|qs-widget)$" },
         blur         = ctx.isTranslucentMode,
         ignore_alpha = glassIgnoreAlpha,
     })
@@ -187,15 +193,7 @@ function M.setup(ctx)
     hl.layer_rule({
         name         = "qs-gamebar-blur",
         match        = { namespace = "^qs-gamebar$" },
-        blur         = true,
-        ignore_alpha = glassIgnoreAlpha,
-    })
-
-    hl.layer_rule({
-        name         = "qs-widget-blur",
-        match        = { namespace = "^qs-widget$" },
         blur         = ctx.isTranslucentMode,
-        xray         = true,
         ignore_alpha = glassIgnoreAlpha,
     })
 

@@ -2657,8 +2657,11 @@ Item {
                         enabled: !root.isEditMode
                         onClicked: root.triggerSubmenuNotice(I18n.t("display"))
                         onWheel: wheel => {
-                            let step = (wheel.angleDelta.y > 0) ? 5 : -5;
-                            root.brightnessPct = Math.max(5, Math.min(100, root.brightnessPct + step));
+                            let cur = root.brightnessPct;
+                            let next = (wheel.angleDelta.y > 0)
+                                ? ((cur % 5 === 0) ? (cur + 5) : (Math.floor(cur / 5) + 1) * 5)
+                                : ((cur % 5 === 0) ? (cur - 5) : Math.floor(cur / 5) * 5);
+                            root.brightnessPct = Math.max(0, Math.min(100, next));
                             actionProc.command = ["qs-control", "set-brightness", String(root.brightnessPct)];
                             actionProc.running = true;
                         }
@@ -2693,8 +2696,8 @@ Item {
                                 anchors.fill: parent; cursorShape: Qt.PointingHandCursor
                                 enabled: !root.isEditMode
                                 function updateFromMouse(mouseX) {
-                                    let ratio = Math.max(0.05, Math.min(1.0, mouseX / width));
-                                    let pct = Math.round(ratio * 100);
+                                    let ratio = Math.max(0.0, Math.min(1.0, mouseX / width));
+                                    let pct = Math.round((ratio * 100) / 5) * 5;
                                     root.brightnessPct = pct;
                                     actionProc.command = ["qs-control", "set-brightness", String(pct)];
                                     actionProc.running = true;
@@ -2742,8 +2745,8 @@ Item {
                                 anchors.fill: parent; cursorShape: Qt.PointingHandCursor
                                 enabled: !root.isEditMode
                                 function updateFromMouse(mouseX) {
-                                    let ratio = Math.max(0.05, Math.min(1.0, mouseX / width));
-                                    let pct = Math.round(ratio * 100);
+                                    let ratio = Math.max(0.0, Math.min(1.0, mouseX / width));
+                                    let pct = Math.round((ratio * 100) / 5) * 5;
                                     root.brightnessPct = pct;
                                     actionProc.command = ["qs-control", "set-brightness", String(pct)];
                                     actionProc.running = true;
@@ -2796,8 +2799,8 @@ Item {
                                 anchors.fill: parent; cursorShape: Qt.PointingHandCursor
                                 enabled: !root.isEditMode
                                 function updateFromMouse(mouseX) {
-                                    let ratio = Math.max(0.05, Math.min(1.0, mouseX / width));
-                                    let pct = Math.round(ratio * 100);
+                                    let ratio = Math.max(0.0, Math.min(1.0, mouseX / width));
+                                    let pct = Math.round((ratio * 100) / 5) * 5;
                                     root.brightnessPct = pct;
                                     actionProc.command = ["qs-control", "set-brightness", String(pct)];
                                     actionProc.running = true;
@@ -2934,9 +2937,12 @@ Item {
                         enabled: !root.isEditMode
                         onClicked: root.activeView = "audio"
                         onWheel: wheel => {
-                            let step = (wheel.angleDelta.y > 0) ? 5 : -5;
-                            root.volumePct = Math.max(0, Math.min(100, root.volumePct + step));
-                            if (root.volumeMuted && step > 0) root.volumeMuted = false;
+                            let cur = root.volumePct;
+                            let next = (wheel.angleDelta.y > 0)
+                                ? ((cur % 5 === 0) ? (cur + 5) : (Math.floor(cur / 5) + 1) * 5)
+                                : ((cur % 5 === 0) ? (cur - 5) : Math.floor(cur / 5) * 5);
+                            root.volumePct = Math.max(0, Math.min(100, next));
+                            if (root.volumeMuted && wheel.angleDelta.y > 0 && root.volumePct > 0) root.volumeMuted = false;
                             actionProc.command = ["qs-control", "set-volume", String(root.volumePct)];
                             actionProc.running = true;
                         }
@@ -3046,7 +3052,7 @@ Item {
                                 enabled: !root.isEditMode
                                 function updateFromMouse(mouseX) {
                                     let ratio = Math.max(0.0, Math.min(1.0, mouseX / width));
-                                    let pct = Math.round(ratio * 100);
+                                    let pct = Math.round((ratio * 100) / 5) * 5;
                                     root.volumePct = pct;
                                     if (root.volumeMuted && pct > 0) root.volumeMuted = false;
                                     actionProc.command = ["qs-control", "set-volume", String(pct)];
@@ -3159,7 +3165,7 @@ Item {
                                 enabled: !root.isEditMode
                                 function updateFromMouse(mouseX) {
                                     let ratio = Math.max(0.0, Math.min(1.0, mouseX / width));
-                                    let pct = Math.round(ratio * 100);
+                                    let pct = Math.round((ratio * 100) / 5) * 5;
                                     root.volumePct = pct;
                                     if (root.volumeMuted && pct > 0) root.volumeMuted = false;
                                     actionProc.command = ["qs-control", "set-volume", String(pct)];
@@ -3263,7 +3269,7 @@ Item {
                                 enabled: !root.isEditMode
                                 function updateFromMouse(mouseX) {
                                     let ratio = Math.max(0.0, Math.min(1.0, mouseX / width));
-                                    let pct = Math.round(ratio * 100);
+                                    let pct = Math.round((ratio * 100) / 5) * 5;
                                     root.volumePct = pct;
                                     if (root.volumeMuted && pct > 0) root.volumeMuted = false;
                                     actionProc.command = ["qs-control", "set-volume", String(pct)];

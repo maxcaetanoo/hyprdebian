@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="bgGrad" x1="32" y1="4" x2="32" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3e4250"/>
+      <stop offset="1" stop-color="#1e2029"/>
+    </linearGradient>
+    <linearGradient id="barGrad" x1="32" y1="36" x2="32" y2="45" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffc145"/>
+      <stop offset="1" stop-color="#f59e0b"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="56" height="56" rx="13" fill="url(#bgGrad)"/>
+  <rect x="4.5" y="4.5" width="55" height="55" rx="12.5" fill="none" stroke="#ffffff" stroke-opacity="0.18" stroke-width="1"/>
+  <rect x="26.5" y="13.5" width="11" height="3.2" rx="1.6" fill="#ffffff" fill-opacity="0.88"/>
+  <rect x="21" y="18" width="22" height="31" rx="4.5" fill="none" stroke="#ffffff" stroke-opacity="0.90" stroke-width="2.6"/>
+  <rect x="24.5" y="21.5" width="15" height="5.5" rx="1.4" fill="#ffffff" fill-opacity="0.14"/>
+  <rect x="24.5" y="29" width="15" height="5.5" rx="1.4" fill="#ffffff" fill-opacity="0.14"/>
+  <rect x="24.5" y="36.5" width="15" height="9" rx="1.8" fill="url(#barGrad)"/>
+</svg>

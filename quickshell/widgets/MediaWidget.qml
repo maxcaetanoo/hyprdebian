@@ -548,7 +548,7 @@ PanelWindow {
             SmoothRect {
                 anchors.fill: parent
                 radius: cardContainer.radius
-                color: Theme.isBarTranslucent ? "transparent" : ((cardContainer.isPointerOverWidget || root.isEditMode) ? Theme.surfaceSolid : Theme.surface)
+                color: Theme.isBarTranslucent ? "transparent" : Theme.bg
                 borderWidth: root.isEditMode ? 1.5 : 0
                 borderColor: (root.isEditMode || root.isDragging || root.isResizing) ? Theme.accent : "transparent"
                 z: -2
@@ -699,7 +699,9 @@ PanelWindow {
                     width: 20
                     height: 20
                     radius: 10
-                    color: root.isPinned ? Qt.rgba(1, 1, 1, 0.22) : (pinMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.14) : "transparent")
+                    color: root.isPinned
+                        ? (Theme.isDark ? Qt.rgba(1, 1, 1, 0.22) : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.16))
+                        : (pinMouse.containsMouse ? (Theme.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.10)) : "transparent")
                     border.width: 0
                     Behavior on color { ColorAnimation { duration: 150 } }
                 }
@@ -709,7 +711,7 @@ PanelWindow {
                     text: root.isPinned ? "󰐃" : "󰤱"
                     font.family: "JetBrainsMono Nerd Font"
                     font.pixelSize: 11
-                    color: "#ffffff"
+                    color: Theme.fg
                     opacity: root.isPinned ? 1.0 : (pinMouse.containsMouse ? 0.90 : 0.65)
                     Behavior on opacity { NumberAnimation { duration: 150 } }
                 }
@@ -742,7 +744,9 @@ PanelWindow {
                     width: 20
                     height: 20
                     radius: 10
-                    color: root.isEditMode ? Qt.rgba(1, 1, 1, 0.22) : (editMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.14) : "transparent")
+                    color: root.isEditMode
+                        ? (Theme.isDark ? Qt.rgba(1, 1, 1, 0.22) : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.16))
+                        : (editMouse.containsMouse ? (Theme.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.10)) : "transparent")
                     border.width: 0
                 }
 
@@ -751,7 +755,7 @@ PanelWindow {
                     text: root.isEditMode ? "󰄬" : "󰏫"
                     font.family: "JetBrainsMono Nerd Font"
                     font.pixelSize: 10
-                    color: "#ffffff"
+                    color: Theme.fg
                     opacity: (root.isEditMode || editMouse.containsMouse) ? 1.0 : 0.78
                 }
 

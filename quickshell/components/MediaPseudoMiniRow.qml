@@ -18,23 +18,20 @@ RowLayout {
     spacing: 10
 
     Rectangle {
-        Layout.preferredWidth: 36
-        Layout.preferredHeight: 36
-        implicitWidth: 36
-        implicitHeight: 36
-        width: 36
-        height: 36
-        radius: 10
-        color: Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, Theme.isDark ? 0.08 : 0.06)
-        border.width: 1
-        border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.07) : Qt.rgba(0, 0, 0, 0.05)
+        Layout.preferredWidth: 44
+        Layout.preferredHeight: 44
+        implicitWidth: 44
+        implicitHeight: 44
+        width: 44
+        height: 44
+        radius: 11
+        color: Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, Theme.isDark ? 0.08 : 0.07)
         Layout.alignment: Qt.AlignVCenter
 
         RoundedImage {
             id: albumArt
             anchors.fill: parent
-            anchors.margins: 1
-            radius: 9
+            radius: 11
             source: (miniRow.available && miniRow.artUrl.length > 0) ? miniRow.artUrl : ""
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
@@ -47,8 +44,9 @@ RowLayout {
             visible: !miniRow.available || albumArt.status !== Image.Ready
             text: "󰓇"
             font.family: "JetBrainsMono Nerd Font"
-            font.pixelSize: 17
-            color: Theme.muted
+            font.pixelSize: 18
+            color: Theme.fg
+            opacity: 0.90
         }
     }
 
@@ -101,7 +99,8 @@ RowLayout {
             visible: text.length > 0
             font.family: "JetBrainsMono Nerd Font"
             font.pixelSize: 10
-            color: Theme.muted
+            font.weight: Font.Medium
+            color: Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.90)
             elide: Text.ElideRight
         }
     }

@@ -15,6 +15,7 @@ Item {
     property real iconOpacity: 1.0
     property bool isPulseActive: false
     property bool isSelected: false
+    property bool isTranslucent: Theme.isBarTranslucent
     property bool isHovered: circleMouse.containsMouse
     property bool isPressed: circleMouse.pressed
     property bool dragEnabled: false
@@ -50,6 +51,18 @@ Item {
         }
     }
 
+    readonly property color pureWhite: Qt.rgba(1.0, 1.0, 1.0, 1.0)
+
+    function mixWithAlpha(baseCol, tintCol, weight, alphaVal): color {
+        let w = Math.max(0.0, Math.min(1.0, weight));
+        return Qt.rgba(
+            baseCol.r + (tintCol.r - baseCol.r) * w,
+            baseCol.g + (tintCol.g - baseCol.g) * w,
+            baseCol.b + (tintCol.b - baseCol.b) * w,
+            alphaVal
+        );
+    }
+
     Item {
         id: bodyShell
 
@@ -58,9 +71,62 @@ Item {
         anchors.fill: parent
         scale: root.visualScale
 
-        // Fundo circular com gradiente radial: sólido no centro atrás do ícone e suave transparência nas bordas
+        // Sombra vetorial suave no modo sólido (CurveRenderer sem serrilhado ao escalar)
         Shape {
-            id: radialBgShape
+            id: solidShadowShape
+
+            x: -6
+            y: -2
+            width: bodyShell.width + 12
+            height: bodyShell.height + 12
+            preferredRendererType: Shape.CurveRenderer
+            antialiasing: true
+            enabled: false
+            visible: !root.isTranslucent && width > 0 && height > 0
+
+            ShapePath {
+                strokeColor: "transparent"
+                strokeWidth: 0
+
+                fillGradient: RadialGradient {
+                    centerX: solidShadowShape.width * 0.5
+                    centerY: solidShadowShape.height * 0.5
+                    centerRadius: solidShadowShape.width * 0.5
+                    focalX: solidShadowShape.width * 0.5
+                    focalY: solidShadowShape.height * 0.5
+
+                    GradientStop { position: 0.00; color: Qt.rgba(0, 0, 0, Theme.isDark ? 0.36 : 0.24) }
+                    GradientStop { position: 0.72; color: Qt.rgba(0, 0, 0, Theme.isDark ? 0.24 : 0.16) }
+                    GradientStop { position: 0.88; color: Qt.rgba(0, 0, 0, Theme.isDark ? 0.09 : 0.06) }
+                    GradientStop { position: 1.00; color: Qt.rgba(0, 0, 0, 0.00) }
+                }
+
+                startX: solidShadowShape.width * 0.5
+                startY: 0
+
+                PathArc {
+                    x: solidShadowShape.width * 0.5
+                    y: solidShadowShape.height
+                    radiusX: solidShadowShape.width * 0.5
+                    radiusY: solidShadowShape.height * 0.5
+                    direction: PathArc.Clockwise
+                    useLargeArc: true
+                }
+
+                PathArc {
+                    x: solidShadowShape.width * 0.5
+                    y: 0
+                    radiusX: solidShadowShape.width * 0.5
+                    radiusY: solidShadowShape.height * 0.5
+                    direction: PathArc.Clockwise
+                    useLargeArc: true
+                }
+            }
+        }
+
+        // Fundo circular contínuo 360° via CurveRenderer com degradê vertical especular estilo DynamicBar (zero serrilhado)
+        Shape {
+            id: glassCircleShape
 
             anchors.fill: parent
             preferredRendererType: Shape.CurveRenderer
@@ -72,35 +138,57 @@ Item {
                 strokeColor: "transparent"
                 strokeWidth: 0
 
-                fillGradient: RadialGradient {
-                    centerX: radialBgShape.width * 0.5
-                    centerY: radialBgShape.height * 0.5
-                    centerRadius: radialBgShape.width * 0.5
-                    focalX: radialBgShape.width * 0.5
-                    focalY: radialBgShape.height * 0.5
+                fillGradient: LinearGradient {
+                    x1: 0
+                    y1: 0
+                    x2: 0
+                    y2: glassCircleShape.height
 
                     GradientStop {
                         position: 0.00
-                        color: Qt.rgba(root.solidBaseColor.r, root.solidBaseColor.g, root.solidBaseColor.b, root.centerFillOpacity)
+                        color: root.isTranslucent
+                            ? root.mixWithAlpha(Theme.bg, root.pureWhite, Theme.isDark ? 0.42 : 0.88, Theme.isDark ? 0.56 : 0.68)
+                            : Theme.bg
                     }
                     GradientStop {
-                        position: 0.48
-                        color: Qt.rgba(root.solidBaseColor.r, root.solidBaseColor.g, root.solidBaseColor.b, root.centerFillOpacity * 0.94)
+                        position: 0.16
+                        color: root.isTranslucent
+                            ? root.mixWithAlpha(Theme.bg, root.pureWhite, Theme.isDark ? 0.22 : 0.55, Theme.isDark ? 0.48 : 0.56)
+                            : Theme.bg
                     }
                     GradientStop {
-                        position: 0.78
-                        color: Qt.rgba(root.solidBaseColor.r, root.solidBaseColor.g, root.solidBaseColor.b, (root.centerFillOpacity + root.edgeFillOpacity) * 0.5)
+                        position: 0.55
+                        color: root.isTranslucent
+                            ? Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, Theme.isDark ? 0.40 : 0.44)
+                            : Theme.bg
                     }
                     GradientStop {
                         position: 1.00
-                        color: Qt.rgba(root.solidBaseColor.r, root.solidBaseColor.g, root.solidBaseColor.b, root.edgeFillOpacity)
+                        color: root.isTranslucent
+                            ? Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, Theme.isDark ? 0.30 : 0.34)
+                            : Theme.bg
                     }
                 }
 
-                PathRectangle {
-                    width: radialBgShape.width
-                    height: radialBgShape.height
-                    radius: bodyShell.radius
+                startX: glassCircleShape.width * 0.5
+                startY: 0
+
+                PathArc {
+                    x: glassCircleShape.width * 0.5
+                    y: glassCircleShape.height
+                    radiusX: glassCircleShape.width * 0.5
+                    radiusY: glassCircleShape.height * 0.5
+                    direction: PathArc.Clockwise
+                    useLargeArc: true
+                }
+
+                PathArc {
+                    x: glassCircleShape.width * 0.5
+                    y: 0
+                    radiusX: glassCircleShape.width * 0.5
+                    radiusY: glassCircleShape.height * 0.5
+                    direction: PathArc.Clockwise
+                    useLargeArc: true
                 }
             }
         }
@@ -143,10 +231,25 @@ Item {
                     }
                 }
 
-                PathRectangle {
-                    width: selectionGlowShape.width
-                    height: selectionGlowShape.height
-                    radius: bodyShell.radius
+                startX: selectionGlowShape.width * 0.5
+                startY: 0
+
+                PathArc {
+                    x: selectionGlowShape.width * 0.5
+                    y: selectionGlowShape.height
+                    radiusX: selectionGlowShape.width * 0.5
+                    radiusY: selectionGlowShape.height * 0.5
+                    direction: PathArc.Clockwise
+                    useLargeArc: true
+                }
+
+                PathArc {
+                    x: selectionGlowShape.width * 0.5
+                    y: 0
+                    radiusX: selectionGlowShape.width * 0.5
+                    radiusY: selectionGlowShape.height * 0.5
+                    direction: PathArc.Clockwise
+                    useLargeArc: true
                 }
             }
         }

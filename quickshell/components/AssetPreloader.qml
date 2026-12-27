@@ -44,7 +44,37 @@ Item {
         } catch (e) {}
     }
 
-    // Aguarda 2.5s após o boot para não disputar CPU/IO com a inicialização do Quickshell
+    readonly property var osdVectorFiles: [
+        "osd-volume.svg", "osd-volume-light.svg",
+        "osd-brightness.svg",
+        "osd-microphone.svg", "osd-microphone-light.svg",
+        "osd-bluetooth.svg", "osd-headset.svg", "osd-headset-light.svg",
+        "osd-wifi.svg", "osd-wifi-light.svg",
+        "osd-theme-dark.svg", "osd-theme-light.svg",
+        "osd-glass.svg", "osd-glass-light.svg",
+        "osd-solid.svg", "osd-solid-light.svg",
+        "osd-display-extended.svg", "osd-display-extended-light.svg",
+        "osd-display-clone.svg", "osd-display-clone-light.svg",
+        "osd-magic.svg", "osd-magic-light.svg",
+        "osd-media.svg"
+    ]
+
+    Component.onCompleted: {
+        root.syncMediaArt(WidgetManager.lastMediaJson);
+    }
+
+    // Garante pré-aquecimento da capa de mídia dentro da janela inicial de 2s (independente das miniaturas pesadas)
+    Timer {
+        id: osdMediaWarmTimer
+        interval: 800
+        repeat: false
+        running: true
+        onTriggered: {
+            root.syncMediaArt(WidgetManager.lastMediaJson);
+        }
+    }
+
+    // Aguarda 2.5s após o boot para pré-carregar imagens maiores (wallpapers/capas/clipboard) sem disputar IO
     Timer {
         id: bootDelayTimer
         interval: 2500
@@ -176,10 +206,27 @@ Item {
     Image {
         visible: false
         source: root.currentMediaArtUrl
-        sourceSize.width: 128
-        sourceSize.height: 128
+        sourceSize.width: 64
+        sourceSize.height: 64
         asynchronous: true
         cache: true
+    }
+
+    // Pré-aquecimento imediato dos 23 vetores leves do OSD (30x30px = cache hit 1:1 no OsdGlassBadge)
+    Repeater {
+        model: root.osdVectorFiles
+
+        Image {
+            required property string modelData
+            visible: false
+            source: String(Qt.resolvedUrl("../assets/icons/" + modelData))
+            sourceSize.width: 30
+            sourceSize.height: 30
+            asynchronous: true
+            cache: true
+            smooth: true
+            mipmap: false
+        }
     }
 
     // Pool residente de miniaturas locais já decodificadas (visible: false = 0 custo de SceneGraph/renderização)

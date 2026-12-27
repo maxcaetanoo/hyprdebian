@@ -122,6 +122,60 @@ ensure_user_config() {
         printf '1' > "${QS_CACHE_DIR}/bar_translucent"
     fi
 
+    # 1b. Brilho e som alinhados por padrão em múltiplos fechados de base 5 (0..100, passo 5)
+    if [[ ! -f "${QS_CACHE_DIR}/brightness" ]]; then
+        local init_bright=50
+        local bl_dir=""
+        for d in /sys/class/backlight/*; do
+            if [[ -r "${d}/actual_brightness" && -r "${d}/max_brightness" ]]; then
+                bl_dir="$d"
+                break
+            fi
+        done
+        if [[ -n "$bl_dir" ]]; then
+            local act max raw_pct aligned_pct
+            act=$(tr -d ' \r\n' < "${bl_dir}/actual_brightness" 2>/dev/null || echo "")
+            max=$(tr -d ' \r\n' < "${bl_dir}/max_brightness" 2>/dev/null || echo "")
+            if [[ "$act" =~ ^[0-9]+$ && "$max" =~ ^[0-9]+$ && "$max" -gt 0 ]]; then
+                raw_pct=$(( (act * 100 + max / 2) / max ))
+                aligned_pct=$(( ((raw_pct + 2) / 5) * 5 ))
+                (( aligned_pct < 0 )) && aligned_pct=0
+                (( aligned_pct > 100 )) && aligned_pct=100
+                init_bright="$aligned_pct"
+            fi
+        fi
+        printf '%d\n' "$init_bright" > "${QS_CACHE_DIR}/brightness"
+        if [[ -x "${BIN_DIR}/qs-control" ]]; then
+            "${BIN_DIR}/qs-control" set-brightness "$init_bright" >/dev/null 2>&1 || true
+        fi
+    else
+        local cur_b
+        cur_b=$(tr -d ' \r\n' < "${QS_CACHE_DIR}/brightness" 2>/dev/null || echo "")
+        if [[ "$cur_b" =~ ^[0-9]+$ ]] && (( cur_b % 5 != 0 )); then
+            local snapped_b=$(( (cur_b / 5) * 5 ))
+            (( snapped_b < 0 )) && snapped_b=0
+            (( snapped_b > 100 )) && snapped_b=100
+            printf '%d\n' "$snapped_b" > "${QS_CACHE_DIR}/brightness"
+            if [[ -x "${BIN_DIR}/qs-control" ]]; then
+                "${BIN_DIR}/qs-control" set-brightness "$snapped_b" >/dev/null 2>&1 || true
+            fi
+        fi
+    fi
+
+    if [[ ! -f "${QS_CACHE_DIR}/volume" ]]; then
+        printf '50\n' > "${QS_CACHE_DIR}/volume"
+    fi
+    if [[ -x "${BIN_DIR}/qs-control" ]] && command -v pactl >/dev/null 2>&1 && pactl info >/dev/null 2>&1; then
+        local cur_v
+        cur_v=$(pactl get-sink-volume @DEFAULT_SINK@ 2>/dev/null | sed -n 's/.*\/\s*\([0-9]\+\)%.*/\1/p' | head -n 1 || true)
+        if [[ "$cur_v" =~ ^[0-9]+$ ]] && (( cur_v % 5 != 0 )); then
+            local snapped_v=$(( (cur_v / 5) * 5 ))
+            (( snapped_v < 0 )) && snapped_v=0
+            (( snapped_v > 100 )) && snapped_v=100
+            "${BIN_DIR}/qs-control" set-volume "$snapped_v" >/dev/null 2>&1 || true
+        fi
+    fi
+
     # 2. Templates do Pywal (kdeglobals com Kitty + seleção branca, e colors-hyprland.lua)
     if [[ -f "${ASSETS_DIR}/wal/kdeglobals" ]]; then
         cp -f "${ASSETS_DIR}/wal/kdeglobals" "${HOME}/.config/wal/templates/kdeglobals"

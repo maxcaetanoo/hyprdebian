@@ -4,6 +4,7 @@ import QtQuick.Effects
 import QtQuick.Layouts
 import QtQuick.Shapes
 import QtQuick.VirtualKeyboard
+import Qt5Compat.GraphicalEffects as GE
 
 Item {
     id: root
@@ -40,6 +41,7 @@ Item {
     readonly property int maxFingerprintFailures: 4
     property bool currentRoundSawMismatch: false
     property bool currentRoundTimedOut: false
+    property bool currentRoundUnavailable: false
     property bool pendingPasswordSubmit: false
     property bool hasSessionLoggedIn: false
     property bool isUserMenuOpen: false
@@ -188,6 +190,7 @@ Item {
         root.fingerprintFailCount = 0;
         root.currentRoundSawMismatch = false;
         root.currentRoundTimedOut = false;
+        root.currentRoundUnavailable = false;
         root.isUserMenuOpen = false;
         root.isSessionMenuOpen = false;
         hiddenInput.forceActiveFocus();
@@ -228,6 +231,7 @@ Item {
         }
         root.currentRoundSawMismatch = false;
         root.currentRoundTimedOut = false;
+        root.currentRoundUnavailable = false;
         root.isError = false;
         root.isFingerprintError = false;
         root.isAutoBootListen = isAuto;
@@ -388,7 +392,11 @@ Item {
         function onInformationMessage(message) {
             if (!root.isFingerprintListening || root.pendingPasswordSubmit || !message) return;
             let low = String(message).toLowerCase();
-            if (low.includes("timed out") || low.includes("tempo esgotado") || low.includes("timeout")) {
+            if (low.includes("recognized") || low.includes("reconhecida")) {
+                root.triggerBiometricSuccess();
+            } else if (low.includes("unavailable") || low.includes("indisponível") || low.includes("indisponivel")) {
+                root.currentRoundUnavailable = true;
+            } else if (low.includes("timed out") || low.includes("tempo esgotado") || low.includes("timeout")) {
                 root.currentRoundTimedOut = true;
             } else if (low.includes("failed") || low.includes("not recognized") || low.includes("não reconhecida") || low.includes("mismatch") || low.includes("no match")) {
                 root.currentRoundSawMismatch = true;
@@ -399,12 +407,6 @@ Item {
                 root.triggerBiometricFeedback(true);
             } else if (low.includes("again") || low.includes("novamente") || low.includes("too fast") || low.includes("too short") || low.includes("not centered") || low.includes("remove your finger")) {
                 root.triggerBiometricFeedback(false);
-            } else if (low.includes("place") || low.includes("swipe") || low.includes("scan") || low.includes("verif") || low.includes("coloque") || low.includes("encoste")) {
-                if (root.biometricStage === "idle" && hiddenInput.text.length === 0) {
-                    root.biometricOutcome = "none";
-                    root.biometricRingProgress = 0.0;
-                    root.biometricStage = "expanding";
-                }
             }
         }
 
@@ -424,7 +426,8 @@ Item {
                 root.pendingPasswordSubmit = false;
                 root.isAuthenticating = false;
 
-                if (root.currentRoundTimedOut && !root.currentRoundSawMismatch && hiddenInput.text.length === 0) {
+                if ((root.currentRoundTimedOut || root.currentRoundUnavailable) && !root.currentRoundSawMismatch && hiddenInput.text.length === 0) {
+                    bootFprintRearmTimer.interval = root.currentRoundUnavailable ? 1500 : 350;
                     bootFprintRearmTimer.restart();
                     hiddenInput.forceActiveFocus();
                     return;
@@ -759,7 +762,7 @@ Item {
             )
         }
 
-        // Liquid Glass estilo macOS/iOS via QtQuick.Effects MultiEffect (0 dependências Qt5Compat)
+        // Liquid Glass estilo macOS/iOS 1:1 com GlassTimeGlyph.qml via OpacityMask
         Loader {
             anchors.fill: solidGlyphLbl
             active: glyphRoot.isGlassMode && glyphRoot.width > 4 && glyphRoot.height > 4
@@ -786,7 +789,6 @@ Item {
                     id: mainMaskItem
                     anchors.fill: parent
                     visible: false
-                    layer.enabled: true
                     text: glyphRoot.text
                     font.family: glyphRoot.fontFamily
                     font.pixelSize: glyphRoot.fontSize
@@ -800,7 +802,6 @@ Item {
                     id: bodyGradSrc
                     anchors.fill: parent
                     visible: false
-                    layer.enabled: true
                     gradient: Gradient {
                         GradientStop { position: 0.00; color: Qt.rgba(glyphRoot.tintColor.r, glyphRoot.tintColor.g, glyphRoot.tintColor.b, Math.min(0.92, glassGlyphHost.alphaBase * 1.12 + 0.04)) }
                         GradientStop { position: 0.28; color: Qt.rgba(glyphRoot.tintColor.r, glyphRoot.tintColor.g, glyphRoot.tintColor.b, glassGlyphHost.alphaBase * 0.42) }
@@ -809,20 +810,17 @@ Item {
                     }
                 }
 
-                MultiEffect {
+                GE.OpacityMask {
                     anchors.fill: parent
                     source: bodyGradSrc
-                    maskEnabled: true
                     maskSource: mainMaskItem
-                    maskThresholdMin: 0.0
-                    maskSpreadAtMin: 1.0
+                    smooth: true
                 }
 
                 Item {
                     id: shiftedDownMask
                     anchors.fill: parent
                     visible: false
-                    layer.enabled: true
                     Text {
                         x: 1.2
                         y: 2.2
@@ -842,7 +840,6 @@ Item {
                     id: topBevelSrc
                     anchors.fill: parent
                     visible: false
-                    layer.enabled: true
                     gradient: Gradient {
                         GradientStop { position: 0.00; color: Qt.rgba(glassGlyphHost.specHighlight.r, glassGlyphHost.specHighlight.g, glassGlyphHost.specHighlight.b, 0.90) }
                         GradientStop { position: 0.45; color: Qt.rgba(glassGlyphHost.specHighlight.r, glassGlyphHost.specHighlight.g, glassGlyphHost.specHighlight.b, 0.55) }
@@ -850,33 +847,74 @@ Item {
                     }
                 }
 
-                MultiEffect {
+                GE.OpacityMask {
                     id: topBevelCut
                     anchors.fill: parent
                     visible: false
-                    layer.enabled: true
                     source: topBevelSrc
-                    maskEnabled: true
                     maskSource: shiftedDownMask
-                    maskInverted: true
-                    maskThresholdMin: 0.0
-                    maskSpreadAtMin: 1.0
+                    invert: true
+                    smooth: true
                 }
 
-                MultiEffect {
+                GE.OpacityMask {
                     anchors.fill: parent
                     source: topBevelCut
-                    maskEnabled: true
                     maskSource: mainMaskItem
-                    maskThresholdMin: 0.0
-                    maskSpreadAtMin: 1.0
+                    smooth: true
+                }
+
+                Item {
+                    id: shiftedUpMask
+                    anchors.fill: parent
+                    visible: false
+                    Text {
+                        x: -1.0
+                        y: -1.6
+                        width: parent.width
+                        height: parent.height
+                        text: glyphRoot.text
+                        font.family: glyphRoot.fontFamily
+                        font.pixelSize: glyphRoot.fontSize
+                        font.weight: glyphRoot.fontWeight
+                        font.letterSpacing: glyphRoot.letterSpacing
+                        renderType: Text.CurveRendering
+                        color: "#ffffff"
+                    }
+                }
+
+                Rectangle {
+                    id: bottomBevelSrc
+                    anchors.fill: parent
+                    visible: false
+                    gradient: Gradient {
+                        GradientStop { position: 0.00; color: Qt.rgba(1.0, 1.0, 1.0, 0.10) }
+                        GradientStop { position: 0.60; color: Qt.rgba(1.0, 1.0, 1.0, 0.26) }
+                        GradientStop { position: 1.00; color: Qt.rgba(glyphRoot.tintColor.r, glyphRoot.tintColor.g, glyphRoot.tintColor.b, 0.56) }
+                    }
+                }
+
+                GE.OpacityMask {
+                    id: bottomBevelCut
+                    anchors.fill: parent
+                    visible: false
+                    source: bottomBevelSrc
+                    maskSource: shiftedUpMask
+                    invert: true
+                    smooth: true
+                }
+
+                GE.OpacityMask {
+                    anchors.fill: parent
+                    source: bottomBevelCut
+                    maskSource: mainMaskItem
+                    smooth: true
                 }
 
                 Text {
                     id: rimOutlineMask
                     anchors.fill: parent
                     visible: false
-                    layer.enabled: true
                     text: glyphRoot.text
                     font.family: glyphRoot.fontFamily
                     font.pixelSize: glyphRoot.fontSize
@@ -892,7 +930,6 @@ Item {
                     id: rimGradSrc
                     anchors.fill: parent
                     visible: false
-                    layer.enabled: true
                     gradient: Gradient {
                         GradientStop { position: 0.00; color: Qt.rgba(glassGlyphHost.rimHue.r, glassGlyphHost.rimHue.g, glassGlyphHost.rimHue.b, 0.80) }
                         GradientStop { position: 0.42; color: Qt.rgba(glassGlyphHost.rimHue.r, glassGlyphHost.rimHue.g, glassGlyphHost.rimHue.b, 0.34) }
@@ -901,13 +938,11 @@ Item {
                     }
                 }
 
-                MultiEffect {
+                GE.OpacityMask {
                     anchors.fill: parent
                     source: rimGradSrc
-                    maskEnabled: true
                     maskSource: rimOutlineMask
-                    maskThresholdMin: 0.0
-                    maskSpreadAtMin: 1.0
+                    smooth: true
                 }
             }
         }

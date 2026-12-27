@@ -322,19 +322,20 @@ Item {
                     }
                 }
 
-                // Miniatura frontal idêntica ao card condensado de NotificationMenuScreen.qml
+                // Miniatura frontal com imagem/ícone à esquerda e título + conteúdo à direita
                 Rectangle {
                     id: frontMiniCard
                     readonly property var entry: lockedStackContainer.topEntry
                     readonly property bool isCritical: NotificationHistory.isCriticalNotification(entry)
                     readonly property string resolvedIcon: NotificationHistory.resolveAppIcon(entry)
+                    readonly property string resolvedImage: NotificationHistory.resolveAttachedImage(entry)
                     readonly property string appGlyph: NotificationHistory.getAppGlyph(entry ? entry.appName : "", entry ? (entry.appIcon || entry.desktopEntry) : "", entry ? entry.summary : "")
                     readonly property string displayAppName: NotificationHistory.getDisplayAppName(entry)
 
                     anchors.horizontalCenter: parent.horizontalCenter
                     y: 0
                     width: parent.width
-                    height: 60
+                    height: 64
                     radius: 15
                     color: "transparent"
                     border.width: isCritical ? 1.5 : 1
@@ -356,7 +357,7 @@ Item {
                     MediaPseudoMiniRow {
                         visible: lockedStackContainer.frontIsMedia
                         anchors.fill: parent
-                        anchors.leftMargin: 12
+                        anchors.leftMargin: 10
                         anchors.rightMargin: 12
                         available: true
                         title: WidgetManager.lockScreenMediaTitle
@@ -368,45 +369,21 @@ Item {
                     RowLayout {
                         visible: !lockedStackContainer.frontIsMedia
                         anchors.fill: parent
-                        anchors.leftMargin: 12
+                        anchors.leftMargin: 10
                         anchors.rightMargin: 12
                         spacing: 10
 
-                        Rectangle {
-                            Layout.preferredWidth: 36
-                            Layout.preferredHeight: 36
-                            implicitWidth: 36
-                            implicitHeight: 36
-                            width: 36
-                            height: 36
-                            radius: 10
-                            color: frontMiniCard.isCritical
-                                ? Qt.rgba(Theme.powerOff.r, Theme.powerOff.g, Theme.powerOff.b, 0.18)
-                                : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, Theme.isDark ? 0.08 : 0.06)
-                            border.width: 1
-                            border.color: Theme.isDark ? Qt.rgba(1, 1, 1, 0.07) : Qt.rgba(0, 0, 0, 0.05)
+                        NotifArtTile {
+                            Layout.preferredWidth: 44
+                            Layout.preferredHeight: 44
                             Layout.alignment: Qt.AlignVCenter
-
-                            Image {
-                                id: miniIconImg
-                                anchors.centerIn: parent
-                                width: 22
-                                height: 22
-                                source: frontMiniCard.resolvedIcon
-                                visible: status === Image.Ready
-                                fillMode: Image.PreserveAspectFit
-                                asynchronous: true
-                                smooth: true
-                            }
-
-                            Text {
-                                anchors.centerIn: parent
-                                visible: !miniIconImg.visible
-                                text: frontMiniCard.appGlyph
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: 16
-                                color: frontMiniCard.isCritical ? Theme.powerOff : Theme.accent
-                            }
+                            tileRadius: 11
+                            iconSize: 26
+                            glyphSize: 18
+                            isCritical: frontMiniCard.isCritical
+                            imageSource: frontMiniCard.resolvedImage
+                            iconSource: frontMiniCard.resolvedIcon
+                            fallbackGlyph: frontMiniCard.appGlyph
                         }
 
                         ColumnLayout {
@@ -418,16 +395,15 @@ Item {
                                 Layout.fillWidth: true
                                 spacing: 6
 
-                                Text {
+                                MarqueeTitle {
                                     Layout.fillWidth: true
                                     text: (frontMiniCard.entry && frontMiniCard.entry.summary)
                                         ? frontMiniCard.entry.summary
                                         : frontMiniCard.displayAppName
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: 12
-                                    font.bold: true
+                                    pixelSize: 12
+                                    fontWeight: Font.Bold
                                     color: Theme.fg
-                                    elide: Text.ElideRight
+                                    externalHovered: miniCardHover.hovered
                                 }
 
                                 Rectangle {
@@ -450,61 +426,19 @@ Item {
                                         color: Theme.accent
                                     }
                                 }
-
-                                Text {
-                                    text: frontMiniCard.entry ? I18n.formatRelativeTime(frontMiniCard.entry.timestamp) : ""
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: 9
-                                    color: Theme.muted
-                                    Layout.alignment: Qt.AlignVCenter
-                                }
                             }
 
                             Text {
                                 Layout.fillWidth: true
-                                text: {
-                                    let b = (frontMiniCard.entry && frontMiniCard.entry.body)
-                                        ? String(frontMiniCard.entry.body).replace(/\n/g, " ").trim()
-                                        : "";
-                                    if (b.length > 0) return b;
-                                    return frontMiniCard.displayAppName;
-                                }
+                                text: (frontMiniCard.entry && frontMiniCard.entry.body)
+                                    ? String(frontMiniCard.entry.body).replace(/\n/g, " ").trim()
+                                    : ""
                                 font.family: "JetBrainsMono Nerd Font"
                                 font.pixelSize: 10
-                                color: Theme.muted
+                                font.weight: Font.Medium
+                                color: Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.90)
                                 elide: Text.ElideRight
                                 visible: text.length > 0
-                            }
-                        }
-
-                        Rectangle {
-                            visible: miniThumbImg.status === Image.Ready
-                            Layout.preferredWidth: 36
-                            Layout.preferredHeight: 36
-                            Layout.minimumWidth: 36
-                            Layout.minimumHeight: 36
-                            implicitWidth: 36
-                            implicitHeight: 36
-                            width: 36
-                            height: 36
-                            radius: 9
-                            color: "#000000"
-                            border.width: 1
-                            border.color: Qt.rgba(255, 255, 255, 0.10)
-                            clip: true
-                            Layout.alignment: Qt.AlignVCenter
-
-                            Image {
-                                id: miniThumbImg
-                                anchors.fill: parent
-                                anchors.margins: 2
-                                source: (frontMiniCard.entry && frontMiniCard.entry.image) ? frontMiniCard.entry.image : ""
-                                sourceSize.width: 72
-                                sourceSize.height: 72
-                                fillMode: Image.PreserveAspectFit
-                                asynchronous: true
-                                cache: true
-                                smooth: true
                             }
                         }
                     }
@@ -628,7 +562,7 @@ Item {
                     Repeater {
                         model: rootPanel.isUnlocked ? rootPanel.notifications : []
 
-                        delegate: Rectangle {
+                        delegate: Item {
                             id: cardDelegate
                             required property var modelData
 
@@ -642,28 +576,20 @@ Item {
                             readonly property string alarmId: (entry && entry.alarmId) ? String(entry.alarmId).trim() : ""
                             readonly property string displayAppName: NotificationHistory.getDisplayAppName(entry)
                             readonly property string resolvedIcon: NotificationHistory.resolveAppIcon(entry)
+                            readonly property string resolvedImage: NotificationHistory.resolveAttachedImage(entry)
                             readonly property string appGlyph: NotificationHistory.getAppGlyph(entry ? entry.appName : "", entry ? (entry.appIcon || entry.desktopEntry) : "", entry ? entry.summary : "")
                             readonly property var actionsList: {
                                 let _rev = NotificationHistory.liveRevision;
                                 return NotificationHistory.getLiveActions(entry, _rev);
                             }
                             readonly property bool hasButtons: isFinalTimer || isAlarm || (actionsList && actionsList.length > 0)
+                            readonly property real radius: 15
 
                             width: unlockedListCol.width
-                            implicitHeight: isExpanded ? (expandedInnerCol.implicitHeight + 24) : 60
+                            implicitHeight: isExpanded ? Math.ceil(Math.max(102, expandedInnerRow.implicitHeight + 24)) : 64
                             height: implicitHeight
-                            radius: 15
-                            color: "transparent"
-                            border.width: isCritical ? 1.5 : 1
-                            border.color: isCritical
-                                ? Theme.powerOff
-                                : (cardDelHover.hovered
-                                    ? Theme.accent
-                                    : (Theme.isDark ? Qt.rgba(1, 1, 1, 0.22) : Qt.rgba(1, 1, 1, 0.54)))
-                            clip: true
 
                             Behavior on height { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-                            Behavior on border.color { ColorAnimation { duration: 150 } }
 
                             LockGlassSurface {
                                 backdropSource: rootPanel.backdropSource
@@ -674,48 +600,43 @@ Item {
                                 showLiquidRim: !cardDelegate.isCritical && !cardDelHover.hovered
                             }
 
-                            // Miniatura condensada
+                            SmoothRect {
+                                anchors.fill: parent
+                                z: 3
+                                radius: cardDelegate.radius
+                                color: "transparent"
+                                borderWidth: cardDelegate.isCritical ? 1.5 : 1
+                                borderColor: cardDelegate.isCritical
+                                    ? Theme.powerOff
+                                    : (cardDelHover.hovered
+                                        ? Theme.accent
+                                        : (Theme.isDark ? Qt.rgba(1, 1, 1, 0.22) : Qt.rgba(1, 1, 1, 0.54)))
+
+                                Behavior on borderColor { ColorAnimation { duration: 150 } }
+                            }
+
+                            // Miniatura condensada (imagem/ícone à esquerda + título e conteúdo à direita)
                             Item {
                                 anchors.fill: parent
                                 visible: !cardDelegate.isExpanded
 
                                 RowLayout {
                                     anchors.fill: parent
-                                    anchors.leftMargin: 12
+                                    anchors.leftMargin: 10
                                     anchors.rightMargin: 12
                                     spacing: 10
 
-                                    Rectangle {
-                                        Layout.preferredWidth: 36
-                                        Layout.preferredHeight: 36
-                                        width: 36
-                                        height: 36
-                                        radius: 10
-                                        color: cardDelegate.isCritical
-                                            ? Qt.rgba(Theme.powerOff.r, Theme.powerOff.g, Theme.powerOff.b, 0.18)
-                                            : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, Theme.isDark ? 0.08 : 0.06)
+                                    NotifArtTile {
+                                        Layout.preferredWidth: 44
+                                        Layout.preferredHeight: 44
                                         Layout.alignment: Qt.AlignVCenter
-
-                                        Image {
-                                            id: delMiniIconImg
-                                            anchors.centerIn: parent
-                                            width: 22
-                                            height: 22
-                                            source: cardDelegate.resolvedIcon
-                                            visible: status === Image.Ready
-                                            fillMode: Image.PreserveAspectFit
-                                            asynchronous: true
-                                            smooth: true
-                                        }
-
-                                        Text {
-                                            anchors.centerIn: parent
-                                            visible: !delMiniIconImg.visible
-                                            text: cardDelegate.appGlyph
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: 16
-                                            color: cardDelegate.isCritical ? Theme.powerOff : Theme.accent
-                                        }
+                                        tileRadius: 11
+                                        iconSize: 26
+                                        glyphSize: 18
+                                        isCritical: cardDelegate.isCritical
+                                        imageSource: cardDelegate.resolvedImage
+                                        iconSource: cardDelegate.resolvedIcon
+                                        fallbackGlyph: cardDelegate.appGlyph
                                     }
 
                                     ColumnLayout {
@@ -727,16 +648,15 @@ Item {
                                             Layout.fillWidth: true
                                             spacing: 6
 
-                                            Text {
+                                            MarqueeTitle {
                                                 Layout.fillWidth: true
                                                 text: (cardDelegate.entry && cardDelegate.entry.summary)
                                                     ? cardDelegate.entry.summary
                                                     : cardDelegate.displayAppName
-                                                font.family: "JetBrainsMono Nerd Font"
-                                                font.pixelSize: 12
-                                                font.bold: true
+                                                pixelSize: 12
+                                                fontWeight: Font.Bold
                                                 color: Theme.fg
-                                                elide: Text.ElideRight
+                                                externalHovered: cardDelHover.hovered
                                             }
 
                                             Rectangle {
@@ -747,28 +667,17 @@ Item {
                                                 color: cardDelegate.isCritical ? Theme.powerOff : Theme.accent
                                                 Layout.alignment: Qt.AlignVCenter
                                             }
-
-                                            Text {
-                                                text: cardDelegate.entry ? I18n.formatRelativeTime(cardDelegate.entry.timestamp) : ""
-                                                font.family: "JetBrainsMono Nerd Font"
-                                                font.pixelSize: 9
-                                                color: Theme.muted
-                                                Layout.alignment: Qt.AlignVCenter
-                                            }
                                         }
 
                                         Text {
                                             Layout.fillWidth: true
-                                            text: {
-                                                let b = (cardDelegate.entry && cardDelegate.entry.body)
-                                                    ? String(cardDelegate.entry.body).replace(/\n/g, " ").trim()
-                                                    : "";
-                                                if (b.length > 0) return b;
-                                                return cardDelegate.displayAppName;
-                                            }
+                                            text: (cardDelegate.entry && cardDelegate.entry.body)
+                                                ? String(cardDelegate.entry.body).replace(/\n/g, " ").trim()
+                                                : ""
                                             font.family: "JetBrainsMono Nerd Font"
                                             font.pixelSize: 10
-                                            color: Theme.muted
+                                            font.weight: Font.Medium
+                                            color: Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.90)
                                             elide: Text.ElideRight
                                             visible: text.length > 0
                                         }
@@ -776,265 +685,192 @@ Item {
                                 }
                             }
 
-                            // Card expandido completo (com corpo, data, imagem, ações e exclusão)
-                            ColumnLayout {
-                                id: expandedInnerCol
-                                visible: cardDelegate.isExpanded
+                            // Card expandido completo (estética MediaWidget: imagem/ícone grande à esquerda + título, corpo e botões à direita)
+                            RowLayout {
+                                id: expandedInnerRow
+                                visible: cardDelegate.isExpanded && cardDelegate.height > 84
                                 z: 2
                                 anchors.top: parent.top
                                 anchors.left: parent.left
                                 anchors.right: parent.right
                                 anchors.margins: 12
-                                spacing: 8
+                                spacing: 12
 
-                                RowLayout {
+                                NotifArtTile {
+                                    Layout.preferredWidth: 78
+                                    Layout.preferredHeight: 78
+                                    Layout.alignment: Qt.AlignVCenter
+                                    tileRadius: 14
+                                    iconSize: 46
+                                    glyphSize: 32
+                                    isCritical: cardDelegate.isCritical
+                                    imageSource: cardDelegate.resolvedImage
+                                    iconSource: cardDelegate.resolvedIcon
+                                    fallbackGlyph: cardDelegate.appGlyph
+                                }
+
+                                ColumnLayout {
                                     Layout.fillWidth: true
-                                    spacing: 8
+                                    Layout.alignment: Qt.AlignVCenter
+                                    spacing: 6
 
-                                    Rectangle {
-                                        Layout.preferredWidth: 22
-                                        Layout.preferredHeight: 22
-                                        width: 22
-                                        height: 22
-                                        radius: 6
-                                        color: cardDelegate.isCritical
-                                            ? Qt.rgba(Theme.powerOff.r, Theme.powerOff.g, Theme.powerOff.b, 0.18)
-                                            : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, Theme.isDark ? 0.09 : 0.07)
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 6
 
-                                        Image {
-                                            id: delExpIconImg
-                                            anchors.centerIn: parent
-                                            width: 14
-                                            height: 14
-                                            source: cardDelegate.resolvedIcon
-                                            visible: status === Image.Ready
-                                            fillMode: Image.PreserveAspectFit
-                                            asynchronous: true
-                                            smooth: true
+                                        MarqueeTitle {
+                                            Layout.fillWidth: true
+                                            text: {
+                                                let sum = (cardDelegate.entry && cardDelegate.entry.summary) ? String(cardDelegate.entry.summary).trim() : "";
+                                                if (sum.length > 0) return sum;
+                                                return cardDelegate.displayAppName.length > 0 ? cardDelegate.displayAppName : I18n.t("notification");
+                                            }
+                                            pixelSize: 13
+                                            fontWeight: Font.Bold
+                                            color: Theme.fg
+                                            externalHovered: cardDelHover.hovered
                                         }
 
-                                        Text {
-                                            anchors.centerIn: parent
-                                            visible: !delExpIconImg.visible
-                                            text: cardDelegate.appGlyph
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: 12
-                                            color: cardDelegate.isCritical ? Theme.powerOff : Theme.accent
+                                        Item {
+                                            Layout.preferredWidth: 26
+                                            Layout.preferredHeight: 26
+                                            width: 26
+                                            height: 26
+                                            Layout.alignment: Qt.AlignTop
+
+                                            SmoothRect {
+                                                anchors.fill: parent
+                                                radius: 13
+                                                color: delCardMouse.containsMouse
+                                                    ? Theme.dangerRed
+                                                    : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, Theme.isDark ? 0.10 : 0.07)
+                                                borderWidth: 1
+                                                borderColor: delCardMouse.containsMouse
+                                                    ? Theme.dangerRed
+                                                    : (Theme.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.10))
+                                                Behavior on color { ColorAnimation { duration: 120 } }
+                                                Behavior on borderColor { ColorAnimation { duration: 120 } }
+                                            }
+
+                                            Text {
+                                                anchors.centerIn: parent
+                                                text: "󰆴"
+                                                font.family: "JetBrainsMono Nerd Font"
+                                                font.pixelSize: 11
+                                                color: delCardMouse.containsMouse ? Theme.dangerRedInk : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.90)
+                                                Behavior on color { ColorAnimation { duration: 120 } }
+                                            }
+
+                                            MouseArea {
+                                                id: delCardMouse
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: {
+                                                    rootPanel.interactionDetected();
+                                                    NotificationHistory.removeNotification(cardDelegate.entryId);
+                                                }
+                                            }
                                         }
                                     }
 
                                     Text {
                                         Layout.fillWidth: true
-                                        text: cardDelegate.displayAppName.length > 0 ? cardDelegate.displayAppName : I18n.t("notification")
+                                        text: (cardDelegate.entry && cardDelegate.entry.body) ? cardDelegate.entry.body : ""
                                         font.family: "JetBrainsMono Nerd Font"
                                         font.pixelSize: 11
-                                        font.bold: true
-                                        color: cardDelegate.isCritical ? Theme.powerOff : Theme.accent
-                                        elide: Text.ElideRight
+                                        font.weight: Font.Medium
+                                        color: Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.90)
+                                        wrapMode: Text.WrapAnywhere
+                                        lineHeight: 1.2
+                                        visible: text.length > 0
                                     }
 
-                                    Rectangle {
-                                        Layout.preferredWidth: 24
-                                        Layout.preferredHeight: 24
-                                        width: 24
-                                        height: 24
-                                        radius: 12
-                                        color: delCardMouse.containsMouse
-                                            ? Qt.rgba(Theme.dangerRed.r, Theme.dangerRed.g, Theme.dangerRed.b, 0.20)
-                                            : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, Theme.isDark ? 0.06 : 0.05)
+                                    Flow {
+                                        Layout.fillWidth: true
+                                        Layout.topMargin: 3
+                                        spacing: 8
+                                        visible: cardDelegate.hasButtons
 
-                                        Text {
-                                            anchors.centerIn: parent
-                                            text: "󰆴"
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: 11
-                                            color: delCardMouse.containsMouse ? Theme.dangerRed : Theme.muted
-                                        }
-
-                                        MouseArea {
-                                            id: delCardMouse
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
+                                        NotifActionButton {
+                                            visible: cardDelegate.isFinalTimer
+                                            fixedWidth: Math.floor((parent.width - 8) / 2)
+                                            variant: "primary"
+                                            iconGlyph: "󰑐"
+                                            text: I18n.t("repeatTimer")
+                                            fontSize: 10
                                             onClicked: {
                                                 rootPanel.interactionDetected();
+                                                let tid = cardDelegate.timerId;
+                                                NotificationHistory.runTimerAction(tid.length > 0 ? ["reset", tid] : ["reset"]);
                                                 NotificationHistory.removeNotification(cardDelegate.entryId);
                                             }
                                         }
-                                    }
-                                }
 
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 10
-
-                                    Rectangle {
-                                        visible: expThumbImg.status === Image.Ready
-                                        Layout.preferredWidth: 56
-                                        Layout.preferredHeight: 56
-                                        width: 56
-                                        height: 56
-                                        radius: 10
-                                        color: "#000000"
-                                        clip: true
-                                        Layout.alignment: Qt.AlignTop
-
-                                        Image {
-                                            id: expThumbImg
-                                            anchors.fill: parent
-                                            anchors.margins: 2
-                                            source: (cardDelegate.entry && cardDelegate.entry.image) ? cardDelegate.entry.image : ""
-                                            sourceSize.width: 112
-                                            sourceSize.height: 112
-                                            fillMode: Image.PreserveAspectFit
-                                            asynchronous: true
-                                            smooth: true
-                                        }
-                                    }
-
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 4
-
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: (cardDelegate.entry && cardDelegate.entry.summary) ? cardDelegate.entry.summary : ""
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: 13
-                                            font.bold: true
-                                            color: Theme.fg
-                                            wrapMode: Text.WrapAnywhere
-                                            visible: text.length > 0
-                                        }
-
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: (cardDelegate.entry && cardDelegate.entry.body) ? cardDelegate.entry.body : ""
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: 11
-                                            color: Theme.muted
-                                            wrapMode: Text.WrapAnywhere
-                                            lineHeight: 1.2
-                                            visible: text.length > 0
-                                        }
-
-                                        Text {
-                                            text: cardDelegate.entry ? I18n.formatFullDateTime(cardDelegate.entry.timestamp) : ""
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: 9
-                                            color: Theme.muted
-                                            opacity: 0.85
-                                        }
-
-                                        Flow {
-                                            Layout.fillWidth: true
-                                            Layout.topMargin: 2
-                                            spacing: 8
-                                            visible: cardDelegate.hasButtons
-
-                                            Rectangle {
-                                                visible: cardDelegate.isFinalTimer
-                                                height: visible ? 30 : 0
-                                                width: visible ? Math.floor((parent.width - 8) / 2) : 0
-                                                radius: 10
-                                                color: lockRepeatMouse.containsMouse ? Theme.accent : Theme.accentSurface
-
-                                                Text {
-                                                    anchors.centerIn: parent
-                                                    text: "󰑐 " + I18n.t("repeatTimer")
-                                                    font.family: "JetBrainsMono Nerd Font"
-                                                    font.pixelSize: 10
-                                                    font.bold: true
-                                                    color: lockRepeatMouse.containsMouse ? Theme.bg : Theme.accent
-                                                }
-
-                                                MouseArea {
-                                                    id: lockRepeatMouse
-                                                    anchors.fill: parent
-                                                    hoverEnabled: true
-                                                    cursorShape: Qt.PointingHandCursor
-                                                    onClicked: {
-                                                        rootPanel.interactionDetected();
-                                                        let tid = cardDelegate.timerId;
-                                                        NotificationHistory.runTimerAction(tid.length > 0 ? ["reset", tid] : ["reset"]);
-                                                        NotificationHistory.removeNotification(cardDelegate.entryId);
-                                                    }
-                                                }
+                                        NotifActionButton {
+                                            visible: cardDelegate.isFinalTimer
+                                            fixedWidth: Math.floor((parent.width - 8) / 2)
+                                            variant: "alert"
+                                            iconGlyph: "󰓛"
+                                            text: I18n.t("finishTimer")
+                                            fontSize: 10
+                                            onClicked: {
+                                                rootPanel.interactionDetected();
+                                                let tid = cardDelegate.timerId;
+                                                NotificationHistory.runTimerAction(tid.length > 0 ? ["stop", tid] : ["stop"]);
+                                                NotificationHistory.removeNotification(cardDelegate.entryId);
                                             }
+                                        }
 
-                                            Rectangle {
-                                                visible: cardDelegate.isFinalTimer
-                                                height: visible ? 30 : 0
-                                                width: visible ? Math.floor((parent.width - 8) / 2) : 0
-                                                radius: 10
-                                                color: lockFinishMouse.containsMouse
-                                                    ? Qt.rgba(Theme.powerOff.r, Theme.powerOff.g, Theme.powerOff.b, 0.24)
-                                                    : (Theme.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.06))
-
-                                                Text {
-                                                    anchors.centerIn: parent
-                                                    text: "󰓛 " + I18n.t("finishTimer")
-                                                    font.family: "JetBrainsMono Nerd Font"
-                                                    font.pixelSize: 10
-                                                    font.bold: true
-                                                    color: lockFinishMouse.containsMouse ? Theme.powerOff : Theme.fg
-                                                }
-
-                                                MouseArea {
-                                                    id: lockFinishMouse
-                                                    anchors.fill: parent
-                                                    hoverEnabled: true
-                                                    cursorShape: Qt.PointingHandCursor
-                                                    onClicked: {
-                                                        rootPanel.interactionDetected();
-                                                        let tid = cardDelegate.timerId;
-                                                        NotificationHistory.runTimerAction(tid.length > 0 ? ["stop", tid] : ["stop"]);
-                                                        NotificationHistory.removeNotification(cardDelegate.entryId);
-                                                    }
-                                                }
+                                        NotifActionButton {
+                                            visible: cardDelegate.isAlarm
+                                            fixedWidth: Math.floor((parent.width - 8) / 2)
+                                            variant: "primary"
+                                            iconGlyph: "󰒲"
+                                            text: I18n.t("snoozeAlarm")
+                                            fontSize: 10
+                                            onClicked: {
+                                                rootPanel.interactionDetected();
+                                                let aid = cardDelegate.alarmId;
+                                                NotificationHistory.runTimerAction(aid.length > 0 ? ["alarm-snooze", aid] : ["alarm-snooze"]);
+                                                NotificationHistory.removeNotification(cardDelegate.entryId);
                                             }
+                                        }
 
-                                            Repeater {
-                                                model: (!cardDelegate.isFinalTimer && !cardDelegate.isAlarm) ? cardDelegate.actionsList : []
+                                        NotifActionButton {
+                                            visible: cardDelegate.isAlarm
+                                            fixedWidth: Math.floor((parent.width - 8) / 2)
+                                            variant: "alert"
+                                            iconGlyph: "󰓛"
+                                            text: I18n.t("dismissAlarm")
+                                            fontSize: 10
+                                            onClicked: {
+                                                rootPanel.interactionDetected();
+                                                let aid = cardDelegate.alarmId;
+                                                NotificationHistory.runTimerAction(aid.length > 0 ? ["alarm-stop", aid] : ["alarm-stop"]);
+                                                NotificationHistory.removeNotification(cardDelegate.entryId);
+                                            }
+                                        }
 
-                                                delegate: Rectangle {
-                                                    id: lockActBtn
-                                                    readonly property string labelText: {
-                                                        let txt = (modelData && modelData.text) ? String(modelData.text).trim() : "";
-                                                        if (txt.length > 0) return txt;
-                                                        if (modelData && modelData.identifier === "default") return I18n.t("openAction");
-                                                        return (modelData && modelData.identifier) ? String(modelData.identifier) : "";
-                                                    }
-                                                    visible: labelText.length > 0
-                                                    height: visible ? 30 : 0
-                                                    width: visible ? Math.min(parent.width, lockActTxt.implicitWidth + 20) : 0
-                                                    radius: 10
-                                                    color: lockActMouse.containsMouse
-                                                        ? Theme.accentSurface
-                                                        : (Theme.isDark ? Qt.rgba(1, 1, 1, 0.09) : Qt.rgba(0, 0, 0, 0.06))
+                                        Repeater {
+                                            model: (!cardDelegate.isFinalTimer && !cardDelegate.isAlarm) ? cardDelegate.actionsList : []
 
-                                                    Text {
-                                                        id: lockActTxt
-                                                        anchors.centerIn: parent
-                                                        text: lockActBtn.labelText
-                                                        font.family: "JetBrainsMono Nerd Font"
-                                                        font.pixelSize: 10
-                                                        font.bold: true
-                                                        color: lockActMouse.containsMouse ? Theme.accent : Theme.fg
-                                                    }
-
-                                                    MouseArea {
-                                                        id: lockActMouse
-                                                        anchors.fill: parent
-                                                        hoverEnabled: true
-                                                        cursorShape: Qt.PointingHandCursor
-                                                        onClicked: {
-                                                            rootPanel.interactionDetected();
-                                                            if (modelData) {
-                                                                NotificationHistory.markCriticalInteracted(cardDelegate.entryId);
-                                                                NotificationHistory.invokeAction(cardDelegate.entryId, modelData.identifier);
-                                                            }
-                                                        }
+                                            delegate: NotifActionButton {
+                                                readonly property string labelText: {
+                                                    let txt = (modelData && modelData.text) ? String(modelData.text).trim() : "";
+                                                    if (txt.length > 0) return txt;
+                                                    if (modelData && modelData.identifier === "default") return I18n.t("openAction");
+                                                    return (modelData && modelData.identifier) ? String(modelData.identifier) : "";
+                                                }
+                                                visible: labelText.length > 0
+                                                maxPillWidth: parent.width
+                                                variant: "neutral"
+                                                text: labelText
+                                                fontSize: 10
+                                                onClicked: {
+                                                    rootPanel.interactionDetected();
+                                                    if (modelData) {
+                                                        NotificationHistory.invokeNotificationAction(cardDelegate.entry, modelData.identifier, labelText);
                                                     }
                                                 }
                                             }
