@@ -56,8 +56,22 @@ Item {
 
     readonly property var metricKeys: ["cpu", "gpu", "ram", "disk"]
 
-    readonly property int outerPad: (width < 310 || height < 190) ? 9 : 12
-    readonly property int topPad: 14
+    readonly property color inkPrimary: (Theme.isBarTranslucent || Theme.isDark) ? "#ffffff" : Theme.fg
+    readonly property color inkSecondary: (Theme.isBarTranslucent || Theme.isDark)
+        ? Qt.rgba(1.0, 1.0, 1.0, 0.66)
+        : Theme.fgMuted
+    readonly property color glassTileBg: (Theme.isBarTranslucent || Theme.isDark)
+        ? Qt.rgba(1.0, 1.0, 1.0, 0.075)
+        : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.045)
+    readonly property color glassTileHover: (Theme.isBarTranslucent || Theme.isDark)
+        ? Qt.rgba(1.0, 1.0, 1.0, 0.115)
+        : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.08)
+    readonly property color trackBg: (Theme.isBarTranslucent || Theme.isDark)
+        ? Qt.rgba(1.0, 1.0, 1.0, 0.16)
+        : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.12)
+
+    readonly property int outerPad: (width < 310 || height < 190) ? 8 : 12
+    readonly property int topPad: (width < 310 || height < 190) ? 10 : 12
     readonly property int gridGap: (width < 310 || height < 190) ? 6 : 8
 
     readonly property int gridCols: {
@@ -74,15 +88,15 @@ Item {
     readonly property real tileW: Math.floor((innerW - (gridCols - 1) * gridGap) / gridCols)
     readonly property real tileH: Math.floor((innerH - (gridRows - 1) * gridGap) / gridRows)
 
-    function metricLoadColor(baseColor, pct, tempC): color {
-        if (pct >= 90 || tempC >= 92) return Theme.powerOff;
-        if (pct >= 75 || tempC >= 80) return Theme.lock;
-        return baseColor;
-    }
-
     function isTileFlipped(key): bool {
         let _v = bodyRoot.flippedVersion;
         return Boolean(bodyRoot.flippedMap && bodyRoot.flippedMap[key]);
+    }
+
+    function usageStatusColor(pct): color {
+        if (pct >= 85) return Theme.dangerRed;
+        if (pct >= 60) return (Theme.isBarTranslucent || Theme.isDark) ? "#facc15" : "#ca8a04";
+        return (Theme.isBarTranslucent || Theme.isDark) ? "#30d158" : "#16a34a";
     }
 
     function paintSparkline(canvas, samples, strokeCol, compactMode): void {
@@ -94,7 +108,7 @@ Item {
         ctx.clearRect(0, 0, w, h);
 
         if (!compactMode) {
-            ctx.strokeStyle = Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.08);
+            ctx.strokeStyle = Qt.rgba(strokeCol.r, strokeCol.g, strokeCol.b, 0.09);
             ctx.lineWidth = 1;
             ctx.beginPath();
             ctx.moveTo(0, h * 0.5);
@@ -105,7 +119,7 @@ Item {
         if (!samples || samples.length === 0) return;
 
         let pts = samples.length === 1 ? [samples[0], samples[0]] : samples;
-        let padY = 2.0;
+        let padY = 2.5;
         let usableH = Math.max(2.0, h - padY * 2);
         let stepX = w / Math.max(1, pts.length - 1);
 
@@ -114,11 +128,7 @@ Item {
             return h - padY - (clamped / 100.0) * usableH;
         }
 
-        let grad = ctx.createLinearGradient(0, 0, 0, h);
-        grad.addColorStop(0, Qt.rgba(strokeCol.r, strokeCol.g, strokeCol.b, 0.30));
-        grad.addColorStop(1, Qt.rgba(strokeCol.r, strokeCol.g, strokeCol.b, 0.02));
-
-        ctx.fillStyle = grad;
+        ctx.fillStyle = Qt.rgba(strokeCol.r, strokeCol.g, strokeCol.b, 0.09);
         ctx.beginPath();
         ctx.moveTo(0, h);
         for (let i = 0; i < pts.length; i++) {
@@ -128,8 +138,8 @@ Item {
         ctx.closePath();
         ctx.fill();
 
-        ctx.strokeStyle = strokeCol;
-        ctx.lineWidth = compactMode ? 1.3 : 1.75;
+        ctx.strokeStyle = Qt.rgba(strokeCol.r, strokeCol.g, strokeCol.b, 0.92);
+        ctx.lineWidth = compactMode ? 1.35 : 1.7;
         ctx.lineJoin = "round";
         ctx.lineCap = "round";
         ctx.beginPath();
@@ -145,7 +155,7 @@ Item {
         let lastY = yFor(pts[pts.length - 1]);
         ctx.fillStyle = strokeCol;
         ctx.beginPath();
-        ctx.arc(Math.min(w - 2.5, lastX), lastY, compactMode ? 1.6 : 2.3, 0, Math.PI * 2);
+        ctx.arc(Math.min(w - 2.5, lastX), lastY, compactMode ? 1.6 : 2.2, 0, Math.PI * 2);
         ctx.fill();
     }
 
@@ -174,8 +184,9 @@ Item {
                 readonly property bool isWideShort: width >= 176 && height < 86
                 readonly property bool isShort: height < 76
                 readonly property bool isNarrow: width < 142
-                readonly property int tilePad: isShort ? 6 : 9
-                readonly property real radius: tileRect.isShort ? 10 : 12
+                readonly property int tilePad: isShort ? 7 : 10
+                readonly property real radius: tileRect.isShort ? 12 : 14
+                readonly property color statusColor: bodyRoot.usageStatusColor(itemData.pct)
 
                 readonly property var itemData: {
                     if (metricKey === "cpu") {
@@ -189,7 +200,7 @@ Item {
                             subText: bodyRoot.cpuFreqGhz.toFixed(1) + " GHz · " + Math.round(bodyRoot.cpuTempC) + "°C",
                             extraText: bodyRoot.cpuCores + " " + I18n.t("sysmonCores"),
                             detailTitle: bodyRoot.cpuModel,
-                            color: bodyRoot.metricLoadColor(Theme.accent, bodyRoot.cpuPct, bodyRoot.cpuTempC),
+                            color: bodyRoot.inkPrimary,
                             history: bodyRoot.cpuHistory
                         };
                     }
@@ -204,7 +215,7 @@ Item {
                             subText: bodyRoot.gpuFreqMhz + " MHz",
                             extraText: bodyRoot.gpuName + " · " + bodyRoot.gpuMaxFreqMhz + "MHz",
                             detailTitle: bodyRoot.gpuName,
-                            color: bodyRoot.metricLoadColor(Theme.color5, bodyRoot.gpuPct, 0),
+                            color: bodyRoot.inkPrimary,
                             history: bodyRoot.gpuHistory
                         };
                     }
@@ -219,7 +230,7 @@ Item {
                             subText: bodyRoot.ramUsedGb.toFixed(1) + " / " + bodyRoot.ramTotalGb.toFixed(1) + " GiB",
                             extraText: I18n.t("sysmonSwap") + " " + bodyRoot.swapUsedGb.toFixed(1) + " / " + bodyRoot.swapTotalGb.toFixed(1) + " GiB",
                             detailTitle: I18n.t("sysmonRam") + " & " + I18n.t("sysmonSwap"),
-                            color: bodyRoot.metricLoadColor(Theme.color2, bodyRoot.ramPct, 0),
+                            color: bodyRoot.inkPrimary,
                             history: bodyRoot.ramHistory
                         };
                     }
@@ -233,7 +244,7 @@ Item {
                         subText: bodyRoot.diskUsedGb.toFixed(0) + " / " + bodyRoot.diskTotalGb.toFixed(0) + " GiB" + (bodyRoot.diskTempC > 0 ? " · " + Math.round(bodyRoot.diskTempC) + "°C" : ""),
                         extraText: I18n.t("sysmonIo") + " R " + bodyRoot.diskReadMbps.toFixed(1) + " · W " + bodyRoot.diskWriteMbps.toFixed(1) + " MB/s",
                         detailTitle: bodyRoot.diskIsNvme ? "NVMe SSD" : bodyRoot.diskType,
-                        color: Theme.color6,
+                        color: bodyRoot.inkPrimary,
                         history: bodyRoot.diskIoHistory
                     };
                 }
@@ -246,7 +257,8 @@ Item {
                 SmoothRect {
                     anchors.fill: parent
                     radius: tileRect.radius
-                    color: Theme.isBarTranslucent ? Theme.barGlassCard : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, Theme.isDark ? 0.048 : 0.042)
+                    color: tileMouse.containsMouse ? bodyRoot.glassTileHover : bodyRoot.glassTileBg
+                    Behavior on color { ColorAnimation { duration: 150 } }
                 }
 
                 Behavior on x {
@@ -289,30 +301,23 @@ Item {
                         anchors.top: parent.top
                         anchors.left: parent.left
                         anchors.right: tileRect.isWideShort ? mWideSparkBox.left : parent.right
-                        anchors.rightMargin: tileRect.isWideShort ? 6 : 0
-                        height: tileRect.isShort ? 15 : 18
+                        anchors.rightMargin: tileRect.isWideShort ? 8 : 0
+                        height: tileRect.isShort ? 16 : 20
 
                         Row {
                             anchors.left: parent.left
                             anchors.right: mPctText.left
                             anchors.rightMargin: 4
                             anchors.verticalCenter: parent.verticalCenter
-                            spacing: tileRect.isShort ? 4 : 5
+                            spacing: tileRect.isShort ? 4 : 6
 
-                            Rectangle {
-                                width: tileRect.isShort ? 14 : 16
-                                height: tileRect.isShort ? 14 : 16
-                                radius: width / 2
-                                color: Qt.rgba(tileRect.itemData.color.r, tileRect.itemData.color.g, tileRect.itemData.color.b, 0.18)
+                            Text {
                                 anchors.verticalCenter: parent.verticalCenter
-
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: tileRect.itemData.icon
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: tileRect.isShort ? 10 : 11
-                                    color: tileRect.itemData.color
-                                }
+                                text: tileRect.itemData.icon
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: tileRect.isShort ? 11.5 : 13
+                                color: bodyRoot.inkPrimary
+                                opacity: 0.88
                             }
 
                             Text {
@@ -320,9 +325,9 @@ Item {
                                 font.family: "JetBrainsMono Nerd Font"
                                 font.bold: true
                                 font.pixelSize: tileRect.isShort ? 10 : 11
-                                color: Theme.fg
+                                color: bodyRoot.inkPrimary
                                 elide: Text.ElideRight
-                                width: Math.max(20, parent.width - (tileRect.isShort ? 18 : 21))
+                                width: Math.max(20, parent.width - (tileRect.isShort ? 16 : 20))
                                 anchors.verticalCenter: parent.verticalCenter
                             }
                         }
@@ -334,8 +339,9 @@ Item {
                             text: Math.round(tileRect.itemData.pct) + "%"
                             font.family: "JetBrainsMono Nerd Font"
                             font.bold: true
-                            font.pixelSize: tileRect.isShort ? 11 : 13
-                            color: tileRect.itemData.color
+                            font.pixelSize: tileRect.isShort ? 12 : 15
+                            color: tileRect.statusColor
+                            Behavior on color { ColorAnimation { duration: 220 } }
                         }
                     }
 
@@ -345,12 +351,12 @@ Item {
                         anchors.topMargin: tileRect.isShort ? 1 : 2
                         anchors.left: parent.left
                         anchors.right: tileRect.isWideShort ? mWideSparkBox.left : parent.right
-                        anchors.rightMargin: tileRect.isWideShort ? 6 : 0
+                        anchors.rightMargin: tileRect.isWideShort ? 8 : 0
                         text: tileRect.itemData.subText
                         font.family: "JetBrainsMono Nerd Font"
                         font.weight: Font.Medium
                         font.pixelSize: tileRect.isShort ? 9 : 10
-                        color: Theme.fgMuted
+                        color: bodyRoot.inkSecondary
                         elide: Text.ElideRight
                     }
 
@@ -358,30 +364,30 @@ Item {
                         id: mBarTrack
                         anchors.left: parent.left
                         anchors.right: tileRect.isWideShort ? mWideSparkBox.left : parent.right
-                        anchors.rightMargin: tileRect.isWideShort ? 6 : 0
+                        anchors.rightMargin: tileRect.isWideShort ? 8 : 0
                         anchors.bottom: parent.bottom
-                        height: tileRect.isShort ? 3.5 : 4.5
+                        height: tileRect.isShort ? 3 : 4
                         radius: height / 2
-                        color: Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.11)
+                        color: bodyRoot.trackBg
 
                         Rectangle {
                             height: parent.height
                             radius: parent.radius
                             width: Math.max(parent.height, parent.width * Math.max(0.0, Math.min(1.0, tileRect.itemData.barRatio)))
-                            color: tileRect.itemData.color
+                            color: tileRect.statusColor
+                            Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                            Behavior on color { ColorAnimation { duration: 220 } }
                         }
                     }
 
                     // Sparkline na lateral direita para tiles largos e baixos (1x4 curto)
-                    Rectangle {
+                    Item {
                         id: mWideSparkBox
                         visible: tileRect.isWideShort
                         anchors.top: parent.top
                         anchors.bottom: parent.bottom
                         anchors.right: parent.right
                         width: Math.max(54, Math.round(parent.width * 0.42))
-                        radius: 6
-                        color: Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, Theme.isDark ? 0.34 : 0.22)
 
                         Canvas {
                             id: mWideSparkCanvas
@@ -392,7 +398,7 @@ Item {
 
                             property int repaintStamp: bodyRoot.historyTick
                             property color lineCol: tileRect.itemData.color
-                            property color themeRefCol: Theme.fg
+                            property color themeRefCol: bodyRoot.inkPrimary
                             onRepaintStampChanged: if (visible && bodyRoot.cardContainer.visible && bodyRoot.isWidgetVisible) requestPaint()
                             onLineColChanged: if (visible && bodyRoot.cardContainer.visible && bodyRoot.isWidgetVisible) requestPaint()
                             onThemeRefColChanged: if (visible && bodyRoot.cardContainer.visible && bodyRoot.isWidgetVisible) requestPaint()
@@ -404,28 +410,26 @@ Item {
                         }
                     }
 
-                    // Sparkline empilhado entre o subtexto e a barra de progresso
-                    Rectangle {
+                    // Sparkline empilhado flutuando limpo sobre o vidro entre o subtexto e a barra de progresso
+                    Item {
                         visible: !tileRect.isWideShort
                         anchors.top: mSubText.bottom
-                        anchors.topMargin: tileRect.isShort ? 2 : 4
+                        anchors.topMargin: tileRect.isShort ? 2 : 5
                         anchors.bottom: mBarTrack.top
                         anchors.bottomMargin: tileRect.isShort ? 2 : 5
                         anchors.left: parent.left
                         anchors.right: parent.right
-                        radius: tileRect.isShort ? 4 : 6
-                        color: Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, Theme.isDark ? 0.34 : 0.22)
 
                         Canvas {
                             id: mSparkCanvas
                             anchors.fill: parent
-                            anchors.margins: tileRect.isShort ? 1.5 : 3
+                            anchors.margins: tileRect.isShort ? 1 : 2
                             renderTarget: Canvas.Image
                             antialiasing: true
 
                             property int repaintStamp: bodyRoot.historyTick
                             property color lineCol: tileRect.itemData.color
-                            property color themeRefCol: Theme.fg
+                            property color themeRefCol: bodyRoot.inkPrimary
                             onRepaintStampChanged: if (visible && bodyRoot.cardContainer.visible && bodyRoot.isWidgetVisible) requestPaint()
                             onLineColChanged: if (visible && bodyRoot.cardContainer.visible && bodyRoot.isWidgetVisible) requestPaint()
                             onThemeRefColChanged: if (visible && bodyRoot.cardContainer.visible && bodyRoot.isWidgetVisible) requestPaint()
@@ -465,22 +469,15 @@ Item {
                                 anchors.right: bFlipHint.left
                                 anchors.rightMargin: 4
                                 anchors.verticalCenter: parent.verticalCenter
-                                spacing: 5
+                                spacing: 6
 
-                                Rectangle {
-                                    width: tileRect.isShort ? 14 : 16
-                                    height: tileRect.isShort ? 14 : 16
-                                    radius: width / 2
-                                    color: Qt.rgba(tileRect.itemData.color.r, tileRect.itemData.color.g, tileRect.itemData.color.b, 0.18)
+                                Text {
                                     anchors.verticalCenter: parent.verticalCenter
-
-                                    Text {
-                                        anchors.centerIn: parent
-                                        text: tileRect.itemData.icon
-                                        font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: tileRect.isShort ? 10 : 11
-                                        color: tileRect.itemData.color
-                                    }
+                                    text: tileRect.itemData.icon
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: tileRect.isShort ? 11.5 : 13
+                                    color: bodyRoot.inkPrimary
+                                    opacity: 0.88
                                 }
 
                                 Text {
@@ -488,9 +485,10 @@ Item {
                                     font.family: "JetBrainsMono Nerd Font"
                                     font.bold: true
                                     font.pixelSize: tileRect.isShort ? 10 : 11
-                                    color: Theme.fg
+                                    color: bodyRoot.inkPrimary
                                     elide: Text.ElideRight
-                                    width: Math.max(20, parent.width - (tileRect.isShort ? 19 : 21))
+                                    width: Math.max(20, parent.width - (tileRect.isShort ? 16 : 20))
+                                    anchors.verticalCenter: parent.verticalCenter
                                 }
                             }
 
@@ -501,25 +499,25 @@ Item {
                                 text: "󰑐"
                                 font.family: "JetBrainsMono Nerd Font"
                                 font.pixelSize: 11
-                                color: Theme.muted
+                                color: bodyRoot.inkSecondary
                             }
                         }
 
                         Column {
                             anchors.top: bTopRow.bottom
-                            anchors.topMargin: tileRect.isShort ? 2 : 4
+                            anchors.topMargin: tileRect.isShort ? 3 : 5
                             anchors.bottom: parent.bottom
                             anchors.left: parent.left
                             anchors.right: parent.right
-                            spacing: tileRect.isShort ? 1 : 3
+                            spacing: tileRect.isShort ? 2 : 3
 
                             Text {
                                 width: parent.width
                                 text: tileRect.itemData.detailTitle
                                 font.family: "JetBrainsMono Nerd Font"
                                 font.bold: true
-                                font.pixelSize: tileRect.isShort ? 9 : 10
-                                color: Theme.fg
+                                font.pixelSize: tileRect.isShort ? 9.5 : 10.5
+                                color: bodyRoot.inkPrimary
                                 elide: Text.ElideRight
                             }
 
@@ -529,7 +527,7 @@ Item {
                                 font.family: "JetBrainsMono Nerd Font"
                                 font.weight: Font.Medium
                                 font.pixelSize: tileRect.isShort ? 9 : 10
-                                color: Theme.fgMuted
+                                color: bodyRoot.inkSecondary
                                 elide: Text.ElideRight
                             }
 
@@ -539,7 +537,8 @@ Item {
                                 font.family: "JetBrainsMono Nerd Font"
                                 font.weight: Font.Medium
                                 font.pixelSize: tileRect.isShort ? 9 : 10
-                                color: tileRect.itemData.color
+                                color: bodyRoot.inkPrimary
+                                opacity: 0.90
                                 elide: Text.ElideRight
                             }
                         }
