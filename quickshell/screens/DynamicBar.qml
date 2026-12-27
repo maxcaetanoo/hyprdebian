@@ -1727,7 +1727,7 @@ PanelWindow {
                                     : (window.isOverviewWorkspacesActive
                                         ? window.boundaryWidth(overviewWorkspacesBoundary, 786)
                                         : (window.isWallpaperActive
-                                            ? window.boundaryWidth(wallpaperBoundary, 880)
+                                            ? window.boundaryWidth(wallpaperBoundary, 1536)
                                             : (window.isTimerActive
                                                 ? window.boundaryWidth(timerBoundary, 420)
                                                 : (window.isNotificationActive
@@ -1757,7 +1757,7 @@ PanelWindow {
                                     : (window.isOverviewWorkspacesActive
                                         ? window.boundaryHeight(overviewWorkspacesBoundary, 310)
                                         : (window.isWallpaperActive
-                                            ? window.boundaryHeight(wallpaperBoundary, 220)
+                                            ? window.boundaryHeight(wallpaperBoundary, 230)
                                             : (window.isTimerActive
                                                 ? window.boundaryHeight(timerBoundary, 380)
                                                 : (window.isNotificationActive
@@ -1871,13 +1871,13 @@ PanelWindow {
             }
         }
 
-        // 5. Menu de Papel de Parede (WallpaperMenuScreen — 2046 linhas: síncrono evita atraso do incubador)
+        // 5. Menu de Papel de Parede (WallpaperMenuScreen: síncrono evita atraso do incubador)
         ErrorBoundary {
             id: wallpaperBoundary
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.top: parent.top
-            width: window.boundaryWidth(wallpaperBoundary, 880)
-            height: window.boundaryHeight(wallpaperBoundary, 220)
+            width: window.boundaryWidth(wallpaperBoundary, 1536)
+            height: window.boundaryHeight(wallpaperBoundary, 230)
             clip: true
             sourceFile: Qt.resolvedUrl("WallpaperMenuScreen.qml")
             asyncLoad: false
