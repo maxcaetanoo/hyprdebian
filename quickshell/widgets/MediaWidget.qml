@@ -699,7 +699,7 @@ PanelWindow {
                     width: 20
                     height: 20
                     radius: 10
-                    color: root.isPinned ? Theme.accentSurface : (pinMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceSolid)
+                    color: root.isPinned ? Qt.rgba(1, 1, 1, 0.22) : (pinMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.14) : "transparent")
                     border.width: 0
                     Behavior on color { ColorAnimation { duration: 150 } }
                 }
@@ -709,8 +709,9 @@ PanelWindow {
                     text: root.isPinned ? "󰐃" : "󰤱"
                     font.family: "JetBrainsMono Nerd Font"
                     font.pixelSize: 11
-                    color: root.isPinned ? Theme.accent : (pinMouse.containsMouse ? Theme.fg : Theme.muted)
-                    Behavior on color { ColorAnimation { duration: 150 } }
+                    color: "#ffffff"
+                    opacity: root.isPinned ? 1.0 : (pinMouse.containsMouse ? 0.90 : 0.65)
+                    Behavior on opacity { NumberAnimation { duration: 150 } }
                 }
 
                 MouseArea {
@@ -741,7 +742,7 @@ PanelWindow {
                     width: 20
                     height: 20
                     radius: 10
-                    color: root.isEditMode ? Theme.accentSurface : (editMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceSolid)
+                    color: root.isEditMode ? Qt.rgba(1, 1, 1, 0.22) : (editMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.14) : "transparent")
                     border.width: 0
                 }
 
@@ -750,7 +751,8 @@ PanelWindow {
                     text: root.isEditMode ? "󰄬" : "󰏫"
                     font.family: "JetBrainsMono Nerd Font"
                     font.pixelSize: 10
-                    color: root.isEditMode ? Theme.accent : (editMouse.containsMouse ? Theme.fg : Theme.muted)
+                    color: "#ffffff"
+                    opacity: (root.isEditMode || editMouse.containsMouse) ? 1.0 : 0.78
                 }
 
                 MouseArea {
