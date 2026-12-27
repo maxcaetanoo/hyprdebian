@@ -973,7 +973,7 @@
   }
   .desktop-widgets-layer.pinned-reveal .desktop-widget:not(.is-pinned) { opacity: 0 !important; pointer-events: none !important; }
 
-  /* OSD Capsule (256x56 / 296x56) */
+  /* OSD Capsule (46x46 circle -> 600ms expand -> 2s hold -> 600ms reverse collapse -> circle fade) */
   .osd-capsule {
     position: absolute;
     bottom: 40px;
@@ -981,20 +981,33 @@
     transform: translateX(-50%) scale(0.86);
     z-index: 65;
     height: 46px;
-    width: 242px;
+    width: 46px;
     border-radius: 23px;
     border: 0 !important;
-    padding: 0 14px 0 8px;
+    padding: 0 8px;
     display: flex;
     align-items: center;
     gap: 10px;
+    overflow: hidden;
     opacity: 0;
     pointer-events: none;
-    transition: opacity 0.18s ease, transform 0.22s var(--jelly), width 0.16s ease;
+    transition: opacity 0.13s ease, transform 0.15s var(--jelly), width 0.6s cubic-bezier(0.22, 1, 0.36, 1), padding 0.6s cubic-bezier(0.22, 1, 0.36, 1);
   }
-  .osd-capsule.status-pill { width: 236px; }
-  .osd-capsule.media-wide { width: 292px; }
+  .osd-capsule.expanded { width: 242px; padding: 0 14px 0 8px; }
+  .osd-capsule.expanded.status-pill { width: 236px; }
+  .osd-capsule.expanded.media-wide { width: 292px; }
   .osd-capsule.visible { opacity: 1; transform: translateX(-50%) scale(1); }
+  .osd-capsule.no-anim,
+  .osd-capsule.no-anim *,
+  .osd-capsule.no-anim > :not(.osd-circle) { transition: none !important; }
+  .osd-capsule > :not(.osd-circle) {
+    opacity: 0;
+    transition: opacity 0.22s ease;
+  }
+  .osd-capsule.expanded > :not(.osd-circle) {
+    opacity: 1;
+    transition: opacity 0.28s ease 0.20s;
+  }
   .osd-circle {
     width: 30px; height: 30px; border-radius: 15px;
     background: rgba(var(--fg-rgb), 0.09); color: var(--fg);
@@ -1012,7 +1025,7 @@
     background: linear-gradient(180deg, rgba(255, 255, 255, 0.30) 0%, rgba(255, 255, 255, 0.18) 24%, rgba(255, 255, 255, 0.10) 64%, rgba(255, 255, 255, 0.15) 100%) !important;
     box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.28), 0 2px 6px rgba(17, 20, 35, 0.08);
   }
-  .osd-circle.svg-squircle svg { width: 28px; height: 28px; display: block; }
+  .osd-circle.svg-squircle svg { width: 22px; height: 22px; display: block; }
   .osd-circle.ws-squircle {
     width: 30px; height: 30px; border-radius: 15px;
     border: 0;
@@ -3510,9 +3523,11 @@
   }
 
   let osdTimer = null;
+  let osdExpandTimer = null;
   function showOsd(kind, textOrVal) {
     if (state.isLocked) { triggerLockStatusCard(kind, textOrVal); return; }
     const osd = $("osdCapsule");
+    const wasVisible = osd.classList.contains("visible");
     const levelRow = $("osdLevelRow");
     const textCol = $("osdTextCol");
     const sub = $("osdSub");
@@ -3604,11 +3619,27 @@
       if (dotEl) dotEl.style.display = "block";
     }
 
-    osd.classList.add("visible");
+    clearTimeout(osdExpandTimer);
     clearTimeout(osdTimer);
     const keepOsdOpen = TUTORIAL_STEPS[state.tutorialStep]?.id === "osd";
+    if (!wasVisible) {
+      osd.classList.remove("no-anim", "expanded");
+      void osd.offsetWidth;
+      osd.classList.add("visible");
+      osdExpandTimer = setTimeout(() => osd.classList.add("expanded"), 200);
+    } else {
+      osd.classList.add("no-anim", "visible", "expanded");
+      void osd.offsetWidth;
+      requestAnimationFrame(() => osd.classList.remove("no-anim"));
+    }
     if (keepOsdOpen) return;
-    osdTimer = setTimeout(() => osd.classList.remove("visible"), kind === "media" ? 2400 : 1800);
+    const holdDelayMs = wasVisible ? 2000 : (200 + 600 + 2000);
+    osdTimer = setTimeout(() => {
+      osd.classList.remove("expanded");
+      osdTimer = setTimeout(() => {
+        osd.classList.remove("visible");
+      }, 600);
+    }, holdDelayMs);
   }
 
   let lockCardTimer = null;
@@ -3685,7 +3716,8 @@
 
   function scheduleSettledThemeOsd(subtitle) {
     clearTimeout(osdThemeSettleTimer);
-    if ($("osdCapsule")) $("osdCapsule").classList.remove("visible");
+    clearTimeout(osdExpandTimer);
+    if ($("osdCapsule")) $("osdCapsule").classList.remove("visible", "expanded");
     osdThemeSettleTimer = setTimeout(() => {
       showOsd("theme", subtitle);
     }, 2000);
@@ -3992,7 +4024,8 @@
   function setLocked(locked) {
     if (!locked) { exitLockClean(); renderBarState(); return; }
     clearTimeout(osdTimer);
-    $("osdCapsule").classList.remove("visible");
+    clearTimeout(osdExpandTimer);
+    $("osdCapsule").classList.remove("visible", "expanded");
     state.isLocked = true;
     state.lockViewMode = "password";
     state.activePanel = null;
@@ -6332,7 +6365,8 @@
     state.tourIdx = 0;
     state.tutorialStep = idx;
     clearTimeout(osdTimer);
-    $("osdCapsule").classList.remove("visible");
+    clearTimeout(osdExpandTimer);
+    $("osdCapsule").classList.remove("visible", "expanded");
     const step = TUTORIAL_STEPS[idx];
     if (step && typeof step.enterScene === "function") step.enterScene();
     renderAll();
