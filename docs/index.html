@@ -754,14 +754,14 @@
   }
   .widget-corner-btn {
     width: 20px; height: 20px; border-radius: 10px; border: 0;
-    background: transparent; color: #ffffff;
+    background: transparent; color: var(--fg);
     display: grid; place-items: center; cursor: pointer;
     opacity: 0; transition: opacity 0.15s ease, background 0.15s ease, color 0.15s ease;
   }
   .desktop-widget:hover .widget-corner-btn,
   .desktop-widget.edit-mode .widget-corner-btn { opacity: 0.72; }
-  .widget-corner-btn:hover { opacity: 1 !important; background: rgba(255,255,255,0.14); color: #ffffff; }
-  .widget-corner-btn.active { opacity: 1 !important; background: rgba(255,255,255,0.22); color: #ffffff; }
+  .widget-corner-btn:hover { opacity: 1 !important; background: rgba(var(--fg-rgb), 0.14); color: var(--fg); }
+  .widget-corner-btn.active { opacity: 1 !important; background: rgba(var(--fg-rgb), 0.22); color: var(--fg); }
 
   /* WidgetResizeCorner.qml (4 curved resize handles) */
   .resize-corner {
@@ -795,45 +795,45 @@
   .sysmon-tile-card.flipped { transform: rotateY(180deg); }
   .sysmon-face {
     position: absolute; inset: 0; border-radius: 14px; padding: 9px 10px;
-    background: rgba(255,255,255,0.075);
+    background: rgba(var(--fg-rgb), 0.065);
     backface-visibility: hidden; -webkit-backface-visibility: hidden;
     display: flex; flex-direction: column; justify-content: space-between; overflow: hidden;
     transition: background 0.15s ease;
   }
-  .sysmon-tile-wrap:hover .sysmon-face { background: rgba(255,255,255,0.115); }
+  .sysmon-tile-wrap:hover .sysmon-face { background: rgba(var(--fg-rgb), 0.105); }
   .sysmon-face.back { transform: rotateY(180deg); justify-content: flex-start; gap: 3px; }
   .sysmon-top-row { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
   .sysmon-lbl-grp { display: flex; align-items: center; gap: 6px; min-width: 0; }
   .sysmon-icon-glyph { color: var(--accent); flex-shrink: 0; display: inline-flex; align-items: center; filter: drop-shadow(0 1px 1.5px rgba(0,0,0,0.28)); }
-  .sysmon-name { font-size: 12.5px; font-weight: 700; color: #ffffff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .sysmon-pct { font-size: 14px; font-weight: 800; color: #ffffff; flex-shrink: 0; }
-  .sysmon-sub { font-size: 9.5px; color: rgba(255,255,255,0.90); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sysmon-name { font-size: 12.5px; font-weight: 700; color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sysmon-pct { font-size: 14px; font-weight: 800; color: var(--fg); flex-shrink: 0; }
+  .sysmon-sub { font-size: 9.5px; color: rgba(var(--fg-rgb), 0.90); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sysmon-spark-box { flex: 1; min-height: 16px; background: transparent; margin: 4px 0; overflow: hidden; position: relative; }
   .sysmon-spark-svg { width: 100%; height: 100%; display: block; }
-  .sysmon-bar { height: 4px; border-radius: 2px; background: rgba(255,255,255,0.16); overflow: hidden; flex-shrink: 0; }
-  .sysmon-fill { height: 100%; border-radius: 2px; background: #ffffff; transition: width 0.25s ease; }
+  .sysmon-bar { height: 4px; border-radius: 2px; background: rgba(var(--fg-rgb), 0.15); overflow: hidden; flex-shrink: 0; }
+  .sysmon-fill { height: 100%; border-radius: 2px; background: var(--fg); transition: width 0.25s ease; }
 
-  /* MediaWidget (Large Side Album Art + Synced Lyrics Mode + Flat White Controls) */
+  /* MediaWidget (Large Side Album Art + Synced Lyrics Mode + Adaptive Liquid Glass Controls) */
   .media-w-inner { position: absolute; inset: 0; padding: 12px; display: flex; flex-direction: row; align-items: stretch; gap: 12px; overflow: hidden; }
   .media-w-inner.compact { padding: 8px; gap: 10px; }
   .media-w-inner.lyrics-mode { flex-direction: column; justify-content: space-between; gap: 0; padding: 10px 12px; }
   .media-w-art {
     width: 118px; height: 100%; border-radius: 15px; flex-shrink: 0;
     display: grid; place-items: center; position: relative; overflow: hidden;
-    background: rgba(255,255,255,0.10); color: #ffffff;
+    background: rgba(var(--fg-rgb), 0.09); color: var(--fg);
   }
   .media-w-inner.compact .media-w-art { width: 88px; border-radius: 12px; }
   .media-w-right { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; }
   .media-w-ctrl-row { position: relative; display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 2px; height: 32px; }
   .mw-btn {
     width: 28px; height: 28px; border-radius: 14px; border: 0; background: transparent;
-    color: #ffffff; display: grid; place-items: center; cursor: pointer; position: relative;
+    color: var(--fg); display: grid; place-items: center; cursor: pointer; position: relative;
     transition: background 0.15s ease, opacity 0.15s ease, transform 0.15s var(--jelly);
   }
-  .mw-btn:hover { background: rgba(255,255,255,0.16); color: #ffffff; transform: scale(1.06); }
-  .mw-btn.play-main { width: 34px; height: 34px; border-radius: 17px; background: rgba(255,255,255,0.16); color: #ffffff; }
+  .mw-btn:hover { background: rgba(var(--fg-rgb), 0.14); color: var(--fg); transform: scale(1.06); }
+  .mw-btn.play-main { width: 34px; height: 34px; border-radius: 17px; background: rgba(var(--fg-rgb), 0.14); color: var(--fg); }
   .mw-btn.play-main.paused { opacity: 0.55; }
-  .mw-btn.play-main:hover { background: rgba(255,255,255,0.28); color: #ffffff; opacity: 1; }
+  .mw-btn.play-main:hover { background: rgba(var(--fg-rgb), 0.24); color: var(--fg); opacity: 1; }
   .mw-btn.mic-auto {
     position: absolute; right: 0; width: 26px; height: 26px; border-radius: 13px;
     opacity: 0; pointer-events: none; transition: opacity 0.16s ease, background 0.14s ease;
@@ -841,7 +841,7 @@
   .media-w-ctrl-row:hover .mw-btn.mic-auto { opacity: 0.92; pointer-events: auto; }
   .mw-lyrics-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; padding: 4px 2px 24px; scrollbar-width: none; }
   .mw-lyrics-list::-webkit-scrollbar { display: none; }
-  .mw-lyric-line { font-size: 11px; color: var(--muted); opacity: 0.58; cursor: pointer; transition: color 0.18s, opacity 0.18s, font-size 0.18s; line-height: 1.35; }
+  .mw-lyric-line { font-size: 11px; color: rgba(var(--fg-rgb), 0.90); opacity: 0.90; cursor: pointer; transition: color 0.18s, opacity 0.18s, font-size 0.18s; line-height: 1.35; }
   .mw-lyric-line.active { font-size: 12.5px; font-weight: 800; color: var(--accent); opacity: 1; }
   .mw-lyrics-float-bar {
     position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%) translateY(6px);
@@ -1026,21 +1026,21 @@
   @keyframes popupEnter { from { opacity: 0; transform: translateX(52px); } to { opacity: 1; transform: translateX(0); } }
   .notif-drain { position: absolute; bottom: 0; left: 0; height: 3px; background: var(--accent); transition: width 0.1s linear; }
 
-  /* Quick Access Hub (1:1 DynamicCircleButton.qml & WidgetGameBar.qml: theme-invariant palette, borderless radial gradient, AssistiveTouch rings, draggable compact & expanded) */
+  /* Quick Access Hub (1:1 DynamicCircleButton.qml & DynamicBar.qml: Liquid Glass vertical gradient + blur + solid Theme.bg fallback) */
   .quick-hub-scene {
     position: absolute; inset: 0; z-index: 50; pointer-events: none; transition: opacity 0.18s ease;
-    --hub-bg: #141620;
-    --hub-bg-rgb: 20, 22, 32;
-    --hub-fg: #f3f5fc;
-    --hub-fg-rgb: 243, 245, 252;
-    --hub-muted: #a6adc8;
-    --hub-accent: #89b4fa;
-    --hub-accent-rgb: 137, 180, 250;
-    --hub-accent-surf: rgba(137, 180, 250, 0.20);
-    --hub-power: #f38ba8;
-    --hub-reboot: #a6e3a1;
-    --hub-lock: #f9e2af;
-    --hub-logout: #89b4fa;
+    --hub-bg: var(--bg);
+    --hub-bg-rgb: var(--bg-rgb);
+    --hub-fg: var(--fg);
+    --hub-fg-rgb: var(--fg-rgb);
+    --hub-muted: var(--muted);
+    --hub-accent: var(--accent);
+    --hub-accent-rgb: var(--accent-rgb);
+    --hub-accent-surf: var(--accent-surf);
+    --hub-power: var(--power-off);
+    --hub-reboot: var(--reboot);
+    --hub-lock: var(--lock);
+    --hub-logout: var(--logout);
   }
   .quick-hub-scene.idle-discreet { opacity: 0.22; }
   .quick-hub-scene.idle-discreet:hover,
@@ -1050,12 +1050,20 @@
     position: absolute; z-index: 20;
     width: 44px; height: 44px; border-radius: 50%; border: 0; padding: 0;
     pointer-events: auto; cursor: grab;
-    background: radial-gradient(circle, rgba(var(--hub-bg-rgb), 1.0) 0%, rgba(var(--hub-bg-rgb), 0.94) 48%, rgba(var(--hub-bg-rgb), 0.74) 78%, rgba(var(--hub-bg-rgb), 0.55) 100%);
+    background: var(--glass-gradient);
+    backdrop-filter: blur(22px) saturate(1.25);
+    -webkit-backdrop-filter: blur(22px) saturate(1.25);
+    box-shadow: var(--shadow-glass);
     display: grid; place-items: center; color: var(--hub-fg);
     transition: transform 0.16s var(--jelly), background 0.15s ease;
   }
-  .quick-hub-scene.open .quick-hub-btn {
-    background: radial-gradient(circle, rgba(var(--hub-bg-rgb), 1.0) 0%, rgba(var(--hub-bg-rgb), 0.96) 55%, rgba(var(--hub-bg-rgb), 0.92) 100%);
+  .solid-mode .quick-hub-btn,
+  .solid-mode .dcircle-sat,
+  .solid-mode .quick-hub-tooltip {
+    background: var(--bg);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    box-shadow: var(--shadow-elev);
   }
   .quick-hub-btn:hover { transform: scale(1.06); }
   .quick-hub-btn:active, .quick-hub-scene.dragging .quick-hub-btn { cursor: grabbing; transform: scale(0.94); }
@@ -1064,18 +1072,21 @@
   .quick-hub-scene.no-anim .quick-hub-tooltip { transition: none !important; }
 
   .hub-rings-wrap { position: relative; width: 28px; height: 28px; display: grid; place-items: center; pointer-events: none; }
-  .hub-ring-outer { position: absolute; width: 26px; height: 26px; border-radius: 50%; background: rgba(var(--hub-fg-rgb), 0.14); transition: width 0.2s var(--jelly), height 0.2s var(--jelly), background 0.15s ease; }
-  .hub-ring-mid { position: absolute; width: 18px; height: 18px; border-radius: 50%; background: rgba(var(--hub-fg-rgb), 0.28); transition: width 0.2s var(--jelly), height 0.2s var(--jelly), background 0.15s ease; }
-  .hub-dot-inner { position: relative; width: 10px; height: 10px; border-radius: 50%; background: var(--hub-fg); opacity: 0.90; transition: width 0.2s var(--jelly), height 0.2s var(--jelly), background 0.15s ease, opacity 0.15s ease; }
+  .hub-ring-outer { position: absolute; width: 26px; height: 26px; border-radius: 50%; background: rgba(255, 255, 255, 0.14); transition: width 0.2s var(--jelly), height 0.2s var(--jelly), background 0.15s ease; }
+  .hub-ring-mid { position: absolute; width: 18px; height: 18px; border-radius: 50%; background: rgba(255, 255, 255, 0.28); transition: width 0.2s var(--jelly), height 0.2s var(--jelly), background 0.15s ease; }
+  .hub-dot-inner { position: relative; width: 10px; height: 10px; border-radius: 50%; background: #ffffff; opacity: 0.90; transition: width 0.2s var(--jelly), height 0.2s var(--jelly), opacity 0.15s ease; }
   .quick-hub-btn:hover .hub-dot-inner,
-  .quick-hub-scene.open .hub-dot-inner { background: var(--hub-accent); opacity: 1; }
-  .quick-hub-scene.open .hub-ring-outer { width: 28px; height: 28px; background: var(--hub-accent-surf); }
-  .quick-hub-scene.open .hub-ring-mid { width: 20px; height: 20px; background: rgba(var(--hub-accent-rgb), 0.36); }
+  .quick-hub-scene.open .hub-dot-inner { background: #ffffff; opacity: 1; }
+  .quick-hub-scene.open .hub-ring-outer { width: 28px; height: 28px; background: rgba(255, 255, 255, 0.20); }
+  .quick-hub-scene.open .hub-ring-mid { width: 20px; height: 20px; background: rgba(255, 255, 255, 0.36); }
   .quick-hub-scene.open .hub-dot-inner { width: 11px; height: 11px; }
 
   .dcircle-sat {
     position: absolute; width: 44px; height: 44px; border-radius: 50%; border: 0; padding: 0;
-    background: radial-gradient(circle, rgba(var(--hub-bg-rgb), 1.0) 0%, rgba(var(--hub-bg-rgb), 0.94) 48%, rgba(var(--hub-bg-rgb), 0.74) 78%, rgba(var(--hub-bg-rgb), 0.48) 100%);
+    background: var(--glass-gradient);
+    backdrop-filter: blur(22px) saturate(1.25);
+    -webkit-backdrop-filter: blur(22px) saturate(1.25);
+    box-shadow: var(--shadow-glass);
     color: var(--hub-fg); cursor: pointer; display: grid; place-items: center;
     pointer-events: auto;
     transition: transform 0.14s var(--jelly), color 0.14s ease;
@@ -1091,7 +1102,11 @@
   .dcircle-sat.pulse .nf { animation: pulseSoft 1.0s infinite ease-in-out; }
   .quick-hub-tooltip {
     position: absolute; height: 28px; padding: 0 12px; border-radius: 14px;
-    background: var(--hub-bg); color: var(--hub-fg);
+    background: var(--glass-gradient);
+    backdrop-filter: blur(22px) saturate(1.25);
+    -webkit-backdrop-filter: blur(22px) saturate(1.25);
+    box-shadow: var(--shadow-glass);
+    color: var(--hub-fg);
     font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center;
     white-space: nowrap; pointer-events: none; z-index: 16;
     opacity: 0; transform: translateX(-50%) scale(0.9);
@@ -3771,7 +3786,7 @@
     wrap.classList.toggle("dragging", state.hubDragging);
 
     btn.innerHTML = isSub
-      ? nf(NF.caretL, 18, `color:${state.hubHoveredIdx===-2?"var(--hub-accent)":"var(--hub-muted)"}`)
+      ? nf(NF.caretL, 18, `color:#ffffff;opacity:${state.hubHoveredIdx===-2?"1":"0.72"}`)
       : `<div class="hub-rings-wrap"><span class="hub-ring-outer"></span><span class="hub-ring-mid"></span><span class="hub-dot-inner"></span></div>`;
 
     const items = getHubItems();
@@ -6293,8 +6308,8 @@
 
   function sysmonStatusColor(pct) {
     if (pct >= 85) return "#ff5f56";
-    if (pct >= 60) return "#facc15";
-    return "#30d158";
+    if (pct >= 60) return state.isDark ? "#facc15" : "#ca8a04";
+    return state.isDark ? "#30d158" : "#16a34a";
   }
 
   function renderSystemMonitorWidget() {
@@ -6345,11 +6360,11 @@
                       <span class="sysmon-icon-glyph">${nf(s.icon, 18)}</span>
                       <span class="sysmon-name">${s.label}</span>
                     </div>
-                    ${nf(NF.reset, 10, "color:rgba(255,255,255,0.90)")}
+                    ${nf(NF.reset, 10, "color:rgba(var(--fg-rgb),0.90)")}
                   </div>
-                  <div style="font-size:10px;font-weight:700;color:#ffffff;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${s.title}</div>
-                  <div style="font-size:9px;color:rgba(255,255,255,0.90);">${s.sub}</div>
-                  <div style="font-size:9px;color:rgba(255,255,255,0.90);margin-top:auto;">${s.extra}</div>
+                  <div style="font-size:10px;font-weight:700;color:var(--fg);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${s.title}</div>
+                  <div style="font-size:9px;color:rgba(var(--fg-rgb),0.90);">${s.sub}</div>
+                  <div style="font-size:9px;color:rgba(var(--fg-rgb),0.90);margin-top:auto;">${s.extra}</div>
                 </div>
               </div>
             </div>`;
@@ -6381,14 +6396,14 @@
           <div class="media-w-art">${nf(NF.spotify, compact?28:38)}</div>
           <div class="media-w-right">
             <div style="padding-right:24px;min-width:0;">
-              <div style="font-size:${compact?11.5:13}px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${trk.title}</div>
-              <div style="font-size:${compact?9.5:11}px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${trk.artist}</div>
+              <div style="font-size:${compact?11.5:13}px;font-weight:800;color:var(--fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${trk.title}</div>
+              <div style="font-size:${compact?9.5:11}px;color:rgba(var(--fg-rgb),0.90);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${trk.artist}</div>
             </div>
             <div>
-              <div id="mwScrub" class="cc-pill-track" style="height:${compact?3:4}px;cursor:pointer;background:rgba(255,255,255,0.16);">
-                <div id="mwScrubFill" style="height:100%;width:${pct}%;background:#ffffff;border-radius:3px;"></div>
+              <div id="mwScrub" class="cc-pill-track" style="height:${compact?3:4}px;cursor:pointer;background:rgba(var(--fg-rgb),0.15);">
+                <div id="mwScrubFill" style="height:100%;width:${pct}%;background:var(--fg);border-radius:3px;"></div>
               </div>
-              <div style="display:flex;justify-content:space-between;font-size:9px;color:rgba(255,255,255,0.68);margin-top:2px;">
+              <div style="display:flex;justify-content:space-between;font-size:${compact?10.5:12}px;font-weight:500;color:rgba(var(--fg-rgb),0.90);margin-top:2px;">
                 <span id="mwPosTxt">${fmtSec(trk.pos)}</span>
                 <span id="mwRemTxt">-${fmtSec(trk.duration - trk.pos)}</span>
               </div>
@@ -6408,13 +6423,13 @@
       el.innerHTML = topActionBtnsHtml("media", w.pinned, w.editMode, false) + `
         <div class="media-w-inner lyrics-mode ${compact?"compact":""}">
           <div style="display:flex;align-items:center;gap:7px;padding-right:24px;">
-            <div style="width:26px;height:26px;border-radius:7px;background:rgba(255,255,255,0.12);color:#ffffff;display:grid;place-items:center;flex-shrink:0;">${nf(NF.spotify, 13)}</div>
+            <div style="width:26px;height:26px;border-radius:7px;background:rgba(var(--fg-rgb),0.10);color:var(--fg);display:grid;place-items:center;flex-shrink:0;">${nf(NF.spotify, 13)}</div>
             <div style="flex:1;min-width:0;">
-              <div style="font-size:10.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${trk.title}</div>
-              <div style="font-size:9px;color:var(--muted);">${trk.artist}</div>
+              <div style="font-size:10.5px;font-weight:800;color:var(--fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${trk.title}</div>
+              <div style="font-size:9px;color:rgba(var(--fg-rgb),0.90);">${trk.artist}</div>
             </div>
           </div>
-          <div class="cc-pill-track" style="height:2px;margin:4px 0;background:rgba(255,255,255,0.14);"><div id="mwScrubFill" style="height:100%;width:${pct}%;background:#ffffff;"></div></div>
+          <div class="cc-pill-track" style="height:2px;margin:4px 0;background:rgba(var(--fg-rgb),0.14);"><div id="mwScrubFill" style="height:100%;width:${pct}%;background:var(--fg);"></div></div>
           <div class="mw-lyrics-list">
             ${ly.map((v, i) => `<div class="mw-lyric-line ${i===actIdx?"active":""}" data-lseek="${v.t}">${v.l}</div>`).join("")}
           </div>
@@ -6422,7 +6437,7 @@
             <button class="mw-btn" id="mwPrev">${nf(NF.prev, 12)}</button>
             <button class="mw-btn play-main ${state.playing?"":"paused"}" style="width:22px;height:22px;" id="mwPlay">${nf(state.playing?NF.pause:NF.play, 11)}</button>
             <button class="mw-btn" id="mwNext">${nf(NF.next, 12)}</button>
-            <button class="mw-btn" style="background:rgba(255,255,255,0.16);" id="mwMic" title="Exit Lyrics">${nf(NF.mic, 11)}</button>
+            <button class="mw-btn" style="background:rgba(var(--fg-rgb),0.14);" id="mwMic" title="Exit Lyrics">${nf(NF.mic, 11)}</button>
           </div>
         </div>` + resizeCornersHtml();
       el.querySelectorAll("[data-lseek]").forEach(ln => ln.onclick = () => { trk.pos = Number(ln.dataset.lseek); renderMediaWidget(); });
