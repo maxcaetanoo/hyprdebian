@@ -852,36 +852,53 @@
   }
   .media-w-inner.lyrics-mode:hover .mw-lyrics-float-bar { opacity: 1; pointer-events: auto; transform: translateX(-50%) translateY(0); }
 
-  /* StickyNotesWidget & Detached Paper Sheet (StickyNoteEditor.qml + StickyNotesStore.qml) */
+  /* StickyNotesWidget & Detached Paper Sheet (iPhone Notes Aesthetic) */
   .sn-card {
     background: var(--sn-paper, #f9e2af) !important;
     color: var(--sn-ink, #11111b) !important;
     backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+    border-radius: 22px !important;
+    border: 0 !important;
     box-shadow: 0 14px 36px rgba(0,0,0,0.42) !important;
     overflow: hidden !important;
   }
+  .solid-mode .sn-card {
+    box-shadow: var(--shadow-elev) !important;
+  }
   .sn-shell { position: absolute; inset: 0; display: flex; flex-direction: column; }
   .sn-header {
-    height: 30px; flex-shrink: 0; background: var(--sn-header, #e2cc9e);
-    border-bottom: 1px solid var(--sn-border, #c7b48b);
-    display: flex; align-items: center; padding: 0 30px 0 8px; gap: 4px; position: relative;
+    height: 34px; flex-shrink: 0; background: var(--sn-header, #e2cc9e);
+    border-bottom: 0;
+    display: flex; align-items: center; padding: 0 32px 0 12px; gap: 4px; position: relative;
   }
   .sn-tabs-scroll { flex: 1; display: flex; align-items: center; gap: 4px; overflow-x: auto; scrollbar-width: none; }
   .sn-tabs-scroll::-webkit-scrollbar { display: none; }
   .sn-tab {
-    height: 22px; flex-shrink: 0; border-radius: 11px; border: 1.5px solid rgba(17,17,27,0.38);
+    height: 22px; flex-shrink: 0; border-radius: 11px; border: 0;
     display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
-    transition: width 0.2s var(--smooth), background 0.15s ease, transform 0.15s ease;
+    transition: width 0.2s var(--smooth), max-width 0.2s var(--smooth), padding 0.2s var(--smooth), background 0.15s ease;
   }
-  .sn-tab.circle { width: 13px; height: 13px; padding: 0; }
-  .sn-tab.circle:hover { width: 15px; height: 15px; border-color: var(--sn-accent); }
+  .sn-tab.circle {
+    width: 22px; height: 22px; max-width: 22px; padding: 0; overflow: hidden; white-space: nowrap;
+    background: rgba(17,17,27,0.065);
+  }
+  .sn-tab-hover-name {
+    font-size: 10.5px; font-weight: 700; color: var(--sn-ink);
+    max-width: 0; opacity: 0; overflow: hidden; text-overflow: ellipsis;
+    transition: max-width 0.2s var(--smooth), opacity 0.13s ease;
+  }
+  .sn-tab.circle:not(.pending-del):hover {
+    width: auto; max-width: 145px; padding: 0 9px;
+    background: rgba(17,17,27,0.105);
+  }
+  .sn-tab.circle:not(.pending-del):hover .sn-tab-hover-name { max-width: 127px; opacity: 1; }
   .sn-tab.active-pill {
-    flex: 1; min-width: 108px; max-width: 210px; padding: 0 7px; gap: 6px; justify-content: flex-start;
-    background: rgba(0,0,0,0.09); border-width: 1px; border-color: rgba(17,17,27,0.16);
+    flex: 1; min-width: 72px; max-width: 210px; padding: 0 9px; gap: 6px; justify-content: flex-start;
+    background: rgba(17,17,27,0.065); border: 0;
   }
-  .sn-tab.pending-del { background: #ff5f56 !important; color: #4d0000 !important; border-color: #d9433b !important; }
-  .sn-tab.circle.pending-del { width: 20px; height: 20px; }
-  .sn-tab-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; border: 1px solid rgba(0,0,0,0.22); }
+  .sn-tab.pending-del { background: #ff5f56 !important; color: #4d0000 !important; }
+  .sn-tab.circle.pending-del { width: 22px; height: 22px; max-width: 22px; }
+  .sn-unsaved-dot { width: 7px; height: 7px; border-radius: 50%; background: #facc15; flex-shrink: 0; }
   .sn-title-input {
     width: 100%; border: 0; background: transparent; outline: none;
     font-size: 11px; font-weight: 700; color: inherit; min-width: 0;
@@ -891,24 +908,28 @@
     width: 18px; height: 18px; border-radius: 9px; border: 0; background: transparent;
     color: var(--sn-muted); display: grid; place-items: center; cursor: pointer; flex-shrink: 0;
   }
-  .sn-add-tab-btn:hover { background: rgba(0,0,0,0.12); color: var(--sn-accent); }
+  .sn-add-tab-btn:hover { background: rgba(0,0,0,0.10); color: var(--sn-accent); }
 
-  .sn-body { flex: 1; min-height: 0; position: relative; padding: 9px 10px 18px; overflow-y: auto; scrollbar-width: none; }
+  .sn-body { flex: 1; min-height: 0; position: relative; padding: 10px 14px 18px; overflow-y: auto; scrollbar-width: none; }
   .sn-body::-webkit-scrollbar { display: none; }
-  .sn-line-row { display: flex; align-items: flex-start; gap: 6px; font-size: 11px; line-height: 1.38; margin-bottom: 3px; cursor: text; }
+  .sn-line-row { display: flex; align-items: flex-start; gap: 7px; font-size: 11px; line-height: 1.42; margin-bottom: 5px; cursor: text; }
   .sn-chk-btn {
-    width: 15px; height: 16px; border: 0; background: transparent; padding: 0; cursor: pointer;
-    color: var(--sn-accent); display: grid; place-items: center; flex-shrink: 0; margin-top: 1px;
+    width: 16px; height: 16px; border-radius: 5px;
+    border: 0; background: var(--sn-header, #e2cc9e); padding: 0; cursor: pointer;
+    color: #ffffff; display: grid; place-items: center; flex-shrink: 0; margin-top: 1px;
+    transition: background 0.14s ease, filter 0.14s ease;
   }
+  .sn-chk-btn:hover { filter: brightness(0.95); }
+  .sn-chk-btn.checked { background: var(--sn-accent); }
   .sn-bullet-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--sn-accent); flex-shrink: 0; margin: 6px 4px 0; }
-  .sn-line-text.checked { text-decoration: line-through; color: var(--sn-muted); }
+  .sn-line-text.checked { text-decoration: line-through; color: var(--sn-muted); opacity: 0.65; }
   .sn-editor-ta {
     width: 100%; height: 100%; min-height: 96px; resize: none; border: 0; outline: none;
-    background: transparent; font-size: 11px; line-height: 1.38; color: var(--sn-ink);
+    background: transparent; font-size: 11px; line-height: 1.42; color: var(--sn-ink);
   }
   .sn-footer {
     height: 0; opacity: 0; overflow: hidden; flex-shrink: 0;
-    background: rgba(0,0,0,0.07); padding: 0 8px;
+    background: var(--sn-header, #e2cc9e); border-top: 0; padding: 0 12px;
     display: flex; align-items: center; justify-content: space-between; gap: 4px;
     transition: height 0.18s var(--smooth), opacity 0.15s ease;
   }
@@ -927,6 +948,7 @@
   .sn-color-popover {
     position: absolute; bottom: 32px; right: 8px; z-index: 35; height: 32px; padding: 0 7px; border-radius: 16px;
     background: rgba(18,19,28,0.92); border: 1px solid rgba(255,255,255,0.16);
+    box-shadow: 0 8px 22px rgba(0,0,0,0.36);
     display: flex; align-items: center; gap: 5px;
   }
   .sn-paper-swatch {
@@ -3029,13 +3051,13 @@
           "**Move & Resize**: Hold on any widget briefly (or hover its top-right corner and click the pencil `󰏫`) to enter Edit Mode. Drag smoothly with alignment guides (dragging into another widget pushes it aside without overlap) or pull any of the 4 curved corners to resize.",
           "**System Monitor**: Clean frosted glass tiles (`CPU`/`GPU`/`RAM`/`SSD`) with transparent white sparklines and semantic green/yellow/red percentage indicators and usage bars; resizes automatically between 2x2, 4x1, and 1x4 grids and flips on click for hardware details.",
           "**Spotify Media**: Larger side cover art, clean progress scrubber, pure white Prev / Play-Pause / Next controls, and a hover-revealed microphone (`󰍬`) for Synced Lyrics.",
-          "**Sticky Notes & Radial Hub**: Click circle tabs to switch pages, right-click a tab to delete, click `[ ]` checkboxes, hover the bottom edge for paper colors, or pull the curled bottom-right corner to detach! Drag the translucent floating circle button anywhere (compact or open) or press `Ctrl` twice to fan out options clockwise with Screenshot, Record, Power & Quick Apps submenus."
+          "**Sticky Notes & Radial Hub**: Borderless iPhone Notes aesthetic (matching top/bottom toolbars), live HTML-style clickable checkboxes converted from `[ ]` / `[x]`, yellow unsaved indicator dot that clears automatically on cursor exit save, circle tabs (right-click to delete), bottom-hover formatting/colors, and corner tear-off! Drag the translucent floating circle button anywhere or press `Ctrl` twice for the radial menu."
         ],
         "pt-BR": [
           "**Mover & Redimensionar**: Segure sobre qualquer widget por meio segundo (ou clique no lápis `󰏫` no canto superior direito) para entrar no Modo Edição. Arraste com guias de alinhamento (empurrando outros widgets sem sobrepor) ou puxe os 4 cantos arredondados para aumentar/diminuir.",
           "**Monitor do Sistema**: Cartões em vidro fosco (`CPU`/`GPU`/`RAM`/`SSD`) com gráficos brancos transparentes e percentuais/barras semânticos em verde, amarelo e vermelho conforme o uso; ajusta a grade automaticamente entre 2x2, 4x1 e 1x4 e vira ao clicar para mostrar detalhes.",
           "**Spotify Media**: Capa grande em destaque à esquerda, barra de tempo, controles limpos em branco (Anterior / Play-Pause / Próxima) e microfone (`󰍬`) revelado ao aproximar o cursor para Letras sincronizadas.",
-          "**Notas Adesivas & Hub Circular**: Troque páginas pelas bolinhas no topo (botão direito exclui), passe no rodapé para trocar cores ou puxe a orelha inferior direita para destacar! Arraste o círculo flutuante para qualquer posição (aberto ou fechado) ou aperte `Ctrl` duas vezes para abrir em sentido horário com submenus de Captura, Gravação, Energia e Apps Rápidos."
+          "**Notas Adesivas & Hub Circular**: Estilo iPhone Notes sem bordas (barras superior e inferior idênticas), checkboxes estilo HTML clicáveis convertidas ao digitar `[ ]` / `[x]`, ponto amarelo de alteração não salva que some ao salvar automaticamente ao tirar o cursor, troca de páginas pelas bolinhas e destaque pela orelha inferior direita! Arraste o círculo flutuante para qualquer posição ou aperte `Ctrl` duas vezes para abrir o menu radial."
         ]
       },
       keys: "Ctrl x2 (Radial Hub) • Arrow Keys + Enter (Navigate) • Super+D (Overlay + Pin) • Alt+Space (Peek Pinned)",
@@ -5949,6 +5971,12 @@
     return "#" + [clamp(r * factor), clamp(g * factor), clamp(b * factor)].map(x => x.toString(16).padStart(2, "0")).join("");
   }
 
+  function mixHex(hexA, hexB, ratio) {
+    const [r1, g1, b1] = hexToRgb(hexA), [r2, g2, b2] = hexToRgb(hexB);
+    const clamp = v => Math.max(0, Math.min(255, Math.round(v)));
+    return "#" + [clamp(r1 + (r2 - r1) * ratio), clamp(g1 + (g2 - g1) * ratio), clamp(b1 + (b2 - b1) * ratio)].map(x => x.toString(16).padStart(2, "0")).join("");
+  }
+
   function getPaperPalette(colorKey) {
     const key = PAPER_BASE[colorKey] ? colorKey : "color3";
     const paper = key === "color4" ? state.accent : PAPER_BASE[key];
@@ -5957,11 +5985,11 @@
     const isLight = lum > 0.45;
     return {
       key, paper,
-      header: isLight ? shadeHex(paper, 0.91) : shadeHex(paper, 1.12),
-      border: isLight ? shadeHex(paper, 0.82) : shadeHex(paper, 1.24),
+      header: isLight ? mixHex(paper, "#ffffff", 0.18) : shadeHex(paper, 1.07),
+      border: isLight ? shadeHex(paper, 0.84) : shadeHex(paper, 1.20),
       ink: isLight ? "#11111b" : "#f8f9fc",
-      muted: isLight ? "#4b4d5e" : "#cfd5ec",
-      accent: isLight ? shadeHex(paper, 0.52) : "#ffffff"
+      muted: isLight ? "#525466" : "#cfd5ec",
+      accent: isLight ? shadeHex(paper, 0.54) : "#ffffff"
     };
   }
 
@@ -6416,7 +6444,7 @@
     const htmlFmt = t => t.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\*(.+?)\*/g, "<i>$1</i>");
     if (rawLine.startsWith("[ ] ") || rawLine.startsWith("[x] ") || rawLine.startsWith("[X] ")) {
       const chk = rawLine[1] === "x" || rawLine[1] === "X";
-      return `<div class="sn-line-row" data-nline="${lineIdx}"><button class="sn-chk-btn" data-nchk="${lineIdx}">${nf(chk?NF.chkOn:NF.chkOff, 13)}</button><span class="sn-line-text ${chk?"checked":""}">${htmlFmt(rawLine.slice(4))}</span></div>`;
+      return `<div class="sn-line-row" data-nline="${lineIdx}"><button class="sn-chk-btn ${chk?"checked":""}" data-nchk="${lineIdx}">${chk?nf(NF.check, 10):""}</button><span class="sn-line-text ${chk?"checked":""}">${htmlFmt(rawLine.slice(4))}</span></div>`;
     }
     if (rawLine.startsWith("• ") || rawLine.startsWith("- ")) {
       return `<div class="sn-line-row" data-nline="${lineIdx}"><span class="sn-bullet-dot"></span><span class="sn-line-text">${htmlFmt(rawLine.slice(2))}</span></div>`;
@@ -6435,7 +6463,7 @@
       <div class="sn-shell ${showPopover?"picker-open":""}" style="--sn-paper:${pal.paper};--sn-header:${pal.header};--sn-border:${pal.border};--sn-ink:${pal.ink};--sn-muted:${pal.muted};--sn-accent:${pal.accent};">
         <div class="sn-header">
           ${isDetached
-            ? `${nf(NF.pin, 11, "color:var(--sn-accent)")} <input class="sn-title-input" data-ntitle="${note.id}" value="${(note.title||"").replace(/"/g,"&quot;")}" placeholder="${tr("stickyHintTitle")}">`
+            ? `${note.unsaved ? `<span class="sn-unsaved-dot"></span>` : ""}${nf(NF.pin, 11, "color:var(--sn-accent)")} <input class="sn-title-input" data-ntitle="${note.id}" value="${(note.title||"").replace(/"/g,"&quot;")}" placeholder="${tr("stickyHintTitle")}">`
             : `<div class="sn-tabs-scroll">
                 ${padPages.map((p, idx) => {
                   const active = idx === st.activePadIdx;
@@ -6443,12 +6471,13 @@
                   const del = st.pendingDeleteId === p.id;
                   if (active) {
                     return `<div class="sn-tab active-pill ${del?"pending-del":""}" data-ntab="${p.id}" data-nidx="${idx}">
-                      ${del ? "" : `<span class="sn-tab-dot" style="background:${tpal.accent}"></span>`}
+                      ${(!del && p.unsaved) ? `<span class="sn-unsaved-dot"></span>` : ""}
                       <input class="sn-title-input" data-ntitle="${p.id}" value="${(p.title||"").replace(/"/g,"&quot;")}" placeholder="${tr("untitledPage")} ${idx+1}" ${del?"readonly":""}>
                       ${del ? `<span data-nconfdel="${p.id}" style="cursor:pointer;display:grid;place-items:center;">${nf(NF.trash, 11)}</span>` : ""}
                     </div>`;
                   }
-                  return `<div class="sn-tab circle ${del?"pending-del":""}" data-ntab="${p.id}" data-nidx="${idx}" style="background:${del?"#ff5f56":tpal.paper}" title="${p.title || tr("untitledPage") + " " + (idx+1)}">${del?nf(NF.trash, 10):""}</div>`;
+                  const tabLabel = (p.title || "").trim() || `${tr("untitledPage")} ${idx+1}`;
+                  return `<div class="sn-tab circle ${del?"pending-del":""}" data-ntab="${p.id}" data-nidx="${idx}" title="${tabLabel.replace(/"/g,"&quot;")}">${del?nf(NF.trash, 10):`<span class="sn-tab-hover-name">${tabLabel.replace(/</g,"&lt;")}</span>`}</div>`;
                 }).join("")}
               </div>
               <button class="sn-add-tab-btn" id="snAddTabBtn" title="New Page">${nf(NF.plus, 11)}</button>`}
@@ -6531,16 +6560,28 @@
       renderStickyAll();
     };
     el.querySelectorAll("[data-ntitle]").forEach(inp => {
-      inp.oninput = () => { note.title = inp.value; };
+      inp.oninput = () => {
+        note.title = inp.value;
+        if (!note.unsaved) {
+          note.unsaved = true;
+          const pill = inp.closest(".active-pill, .sn-header");
+          if (pill && !pill.querySelector(".sn-unsaved-dot")) {
+            const dot = document.createElement("span");
+            dot.className = "sn-unsaved-dot";
+            pill.insertBefore(dot, pill.firstChild);
+          }
+        }
+      };
       inp.onmousedown = e => e.stopPropagation();
     });
     el.querySelectorAll("[data-nchk]").forEach(btn => btn.onclick = e => {
       e.stopPropagation();
       const idx = Number(btn.dataset.nchk);
       const lines = note.content.split("\n");
-      if (lines[idx].startsWith("[ ] ")) lines[idx] = "[x] " + lines[idx].slice(4);
-      else if (lines[idx].startsWith("[x] ") || lines[idx].startsWith("[X] ")) lines[idx] = "[ ] " + lines[idx].slice(4);
+      if (/^\[ \](?: |$)/.test(lines[idx])) lines[idx] = "[x] " + lines[idx].replace(/^\[ \] ?/, "");
+      else if (/^\[[xX]\](?: |$)/.test(lines[idx])) lines[idx] = "[ ] " + lines[idx].replace(/^\[[xX]\] ?/, "");
       note.content = lines.join("\n");
+      note.unsaved = true;
       renderStickyAll();
     });
     el.querySelectorAll("[data-nline]").forEach(row => row.onclick = () => {
@@ -6553,12 +6594,29 @@
     const ta = el.querySelector("#snLiveTa");
     if (ta) {
       ta.onmousedown = e => e.stopPropagation();
-      ta.oninput = () => { note.content = ta.value; };
+      ta.oninput = () => {
+        note.content = ta.value;
+        if (!note.unsaved) {
+          note.unsaved = true;
+          const pill = el.querySelector(".active-pill, .sn-header");
+          if (pill && !pill.querySelector(".sn-unsaved-dot")) {
+            const dot = document.createElement("span");
+            dot.className = "sn-unsaved-dot";
+            pill.insertBefore(dot, pill.firstChild);
+          }
+        }
+      };
       ta.onkeydown = e => {
         if (e.key === "Escape") { st.editingBody = false; renderStickyAll(); }
       };
       ta.onblur = () => { if (st.editingBody === note.id) { st.editingBody = false; renderStickyAll(); } };
     }
+    el.onmouseleave = () => {
+      if (note.unsaved) {
+        note.unsaved = false;
+        renderStickyAll();
+      }
+    };
     el.querySelectorAll("[data-nfmt]").forEach(b => b.onmousedown = e => {
       e.preventDefault(); e.stopPropagation();
       const f = b.dataset.nfmt;
