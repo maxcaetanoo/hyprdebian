@@ -15,8 +15,17 @@ Item {
 
     focus: true
 
-    implicitWidth: 880
-    implicitHeight: 220
+    readonly property int visibleCardCount: 5
+    readonly property int cardWidth: 292
+    readonly property int cardHeight: 172
+    readonly property int cardSpacing: 12
+    readonly property int horizontalPadding: 14
+    readonly property int headerAreaHeight: 46
+    readonly property int bottomPadding: 12
+    readonly property int carouselWidth: (visibleCardCount * cardWidth) + ((visibleCardCount - 1) * cardSpacing)
+
+    implicitWidth: carouselWidth + (horizontalPadding * 2)
+    implicitHeight: headerAreaHeight + cardHeight + bottomPadding
     width: implicitWidth
     height: implicitHeight
 
@@ -39,10 +48,41 @@ Item {
     property bool deleteBackendOk: false
     property bool deleteAnimDone: false
 
-    // Categoria ativa (padrão: "saved" para mostrar imagens baixadas)
-    property string currentCategory: "saved"
-    property string currentAutoria: "all"
+    // Origem da listagem ("saved" = Baixadas, "online" = Online API) e provedor/filtros por site
+    property string sourceMode: "saved"
+    readonly property bool isSavedMode: root.sourceMode === "saved"
+    property string currentSite: "wallhaven"
+
+    // Filtros específicos: Wallhaven
+    property string currentCategory: "all"
+    property string wallhavenTheme: ""
     property string currentSort: "date_added"
+    property string currentTopRange: "1M"
+    property string currentResolution: ""
+    property string currentRatio: ""
+
+    // Filtros específicos: Konachan / Yande.re / Safebooru
+    property string booruCategory: ""
+    property string yandereCategory: ""
+    property string booruOrder: ""
+    property string safebooruSort: ""
+    property string booruResolution: ""
+
+    // Filtros específicos: Picsum
+    property string picsumStyle: ""
+
+    // Contador de páginas vazias consecutivas em filtros restritivos
+    property int sparsePageRetries: 0
+
+    // Filtros específicos: Wikimedia Commons
+    property string wikimediaCategory: "featured"
+    property string wikimediaResolution: ""
+
+    // Filtros específicos: Bing (Pesquisa de Imagens ilimitada + Destaque Diário)
+    property string bingCategory: "all"
+    property string bingMarket: "en-US"
+    property string bingResolution: ""
+
     property string searchQuery: ""
 
     // Nome alvo para reter foco e seleção após renomeação
@@ -54,14 +94,13 @@ Item {
     // Acumulador de delta para rolagem estável com roda do mouse e trackpad
     property real wheelAccumulated: 0
 
-    // Dropdown de filtros expandido: -1 = carrossel, 0 = categoria, 1 = autoria, 2 = ordenação/busca
+    // Filtro focado/expandido: -1 = carrossel, 0..N-1 = filtros online, sourceFilterIndex = botão único Online/Baixadas (no fim)
     property int activeFilterIndex: -1
     property int highlightedOptionIndex: 0
+    readonly property int sourceFilterIndex: root.isSavedMode ? 0 : root.activeOnlineFilterSpecs.length
 
-    // Modo Zen: Barra de filtros oculta por padrão, surge no Tab/hover e se oculta após 3s de inatividade
+    // Barra superior oculta por padrão; surge ao mover o cursor na área superior, pressionar Tab ou digitar
     property bool isFiltersVisible: false
-
-    // Modo Busca: Barra de busca abre no topo SOZINHA ao começar a digitar
     property bool isSearchMode: false
 
     // Modal de salvamento/renomeação permanente com escolha de nome
@@ -83,9 +122,37 @@ Item {
     // Lista visível no carrossel (carregada item a item conforme navegação)
     property var wallpapersList: []
 
+    ListModel {
+        id: wallpapersModel
+    }
+
+    function appendNormalizedItem(it) {
+        if (!it) return;
+        wallpapersModel.append({
+            id: String(it.id || ""),
+            temp_id: String(it.temp_id || ""),
+            name: String(it.name || ""),
+            category: String(it.category || ""),
+            resolution: String(it.resolution || ""),
+            full_url: String(it.full_url || ""),
+            thumb_url: String(it.thumb_url || ""),
+            color: String(it.color || "#1e1e2e"),
+            is_temp: Boolean(it.is_temp),
+            is_current: Boolean(it.is_current)
+        });
+    }
+
+    function rebuildModelFromList(arr) {
+        wallpapersModel.clear();
+        if (!arr) return;
+        for (let i = 0; i < arr.length; i++) {
+            appendNormalizedItem(arr[i]);
+        }
+    }
+
     // Item atualmente selecionado
     readonly property var selectedItem: {
-        if (root.currentCategory === "saved") {
+        if (root.isSavedMode) {
             if (rawSavedPool && rawSavedPool.length > selectedIndex && selectedIndex >= 0) {
                 return rawSavedPool[selectedIndex];
             }
@@ -95,18 +162,43 @@ Item {
             : null;
     }
 
-    readonly property var categoryOptions: [
-        { id: "saved",   label: I18n.t("saved"),   icon: "󰆓" },
-        { id: "general", label: I18n.t("general"), icon: "󰉍" },
-        { id: "anime",   label: I18n.t("anime"),   icon: "󰄛" },
-        { id: "people",  label: I18n.t("people"),  icon: "󰉌" },
-        { id: "all",     label: I18n.t("all"),     icon: "󰋩" }
+    readonly property var siteOptions: [
+        { id: "wallhaven", label: "Wallhaven", icon: "󰖟" },
+        { id: "picsum",    label: "Picsum",    icon: "󰄀" },
+        { id: "konachan",  label: "Konachan",  icon: "󰄛" },
+        { id: "yandere",   label: "Yande.re",  icon: "󰄛" },
+        { id: "safebooru", label: "Safebooru", icon: "󰋩" },
+        { id: "wikimedia", label: "Wikimedia", icon: "󰖬" },
+        { id: "bing",      label: "Bing",      icon: "󰍹" }
     ]
 
-    readonly property var autoriaOptions: [
-        { id: "all",       label: I18n.t("allAuthorship"),   icon: "󰋩" },
-        { id: "creative",  label: I18n.t("authorOriginal"),  icon: "󰏫" },
-        { id: "franchise", label: I18n.t("authorFranchise"), icon: "󰄛" }
+    readonly property var categoryOptions: [
+        { id: "all",           label: I18n.t("all"),          icon: "󰋩" },
+        { id: "general",       label: I18n.t("general"),      icon: "󰉍" },
+        { id: "anime",         label: I18n.t("anime"),        icon: "󰄛" },
+        { id: "people",        label: I18n.t("people"),       icon: "󰉌" },
+        { id: "general_anime", label: I18n.t("generalAnime"), icon: "󰋩" }
+    ]
+
+    readonly property var wallhavenThemeOptions: [
+        { id: "",             label: I18n.t("all"),          icon: "󰋩" },
+        { id: "nature",       label: I18n.t("nature"),       icon: "󰌪" },
+        { id: "space",        label: I18n.t("space"),        icon: "󰖣" },
+        { id: "cyberpunk",    label: I18n.t("cyberpunk"),    icon: "󰚩" },
+        { id: "minimal",      label: I18n.t("minimalist"),   icon: "󰝣" },
+        { id: "abstract",     label: I18n.t("abstract"),     icon: "󰏘" },
+        { id: "cityscape",    label: I18n.t("cityscape"),    icon: "󰳇" },
+        { id: "dark",         label: I18n.t("dark"),         icon: "󰖔" },
+        { id: "fantasy",      label: I18n.t("fantasy"),      icon: "󰓎" },
+        { id: "scifi",        label: I18n.t("scifi"),        icon: "󱓷" },
+        { id: "landscape",    label: I18n.t("mountains"),    icon: "󰋩" },
+        { id: "ocean",        label: I18n.t("ocean"),        icon: "󰖌" },
+        { id: "forest",       label: I18n.t("forest"),       icon: "󰌪" },
+        { id: "sunset",       label: I18n.t("sunset"),       icon: "󰖨" },
+        { id: "architecture", label: I18n.t("architecture"), icon: "󰳇" },
+        { id: "cars",         label: I18n.t("cars"),         icon: "󰄋" },
+        { id: "gaming",       label: I18n.t("gaming"),       icon: "󰊗" },
+        { id: "pixel art",    label: I18n.t("pixelArt"),     icon: "󰊗" }
     ]
 
     readonly property var sortOptions: [
@@ -115,34 +207,365 @@ Item {
         { id: "hot",        label: I18n.t("hot"),       icon: "󰈸" },
         { id: "views",      label: I18n.t("views"),     icon: "󰈈" },
         { id: "favorites",  label: I18n.t("favorites"), icon: "󰓆" },
-        { id: "random",     label: I18n.t("random"),    icon: "󰒝" }
+        { id: "random",     label: I18n.t("random"),    icon: "󰒝" },
+        { id: "relevance",  label: I18n.t("relevance"), icon: "󰍉" }
     ]
 
-    function getActiveCategory() {
-        for (let i = 0; i < categoryOptions.length; i++) {
-            if (categoryOptions[i].id === root.currentCategory) return categoryOptions[i];
+    readonly property var topRangeOptions: [
+        { id: "1d", label: I18n.t("range1d"), icon: "󰅐" },
+        { id: "3d", label: I18n.t("range3d"), icon: "󰅐" },
+        { id: "1w", label: I18n.t("range1w"), icon: "󰅐" },
+        { id: "1M", label: I18n.t("range1M"), icon: "󰅐" },
+        { id: "3M", label: I18n.t("range3M"), icon: "󰅐" },
+        { id: "6M", label: I18n.t("range6M"), icon: "󰅐" },
+        { id: "1y", label: I18n.t("range1y"), icon: "󰅐" }
+    ]
+
+    readonly property var resolutionOptions: [
+        { id: "",          label: I18n.t("any"), icon: "󰍹" },
+        { id: "1920x1080", label: "1080p+",      icon: "󰍹" },
+        { id: "2560x1440", label: "2K+",         icon: "󰍹" },
+        { id: "3840x2160", label: "4K+",         icon: "󰍹" }
+    ]
+
+    readonly property var ratioOptions: [
+        { id: "",      label: I18n.t("any"), icon: "󰩨" },
+        { id: "16x9",  label: "16:9",        icon: "󰩨" },
+        { id: "16x10", label: "16:10",       icon: "󰩨" },
+        { id: "21x9",  label: "21:9",        icon: "󰩨" },
+        { id: "9x16",  label: "9:16",        icon: "󰩨" }
+    ]
+
+    readonly property var booruCategoryOptions: [
+        { id: "",         label: I18n.t("all"),         icon: "󰋩" },
+        { id: "scenery",  label: I18n.t("scenery"),     icon: "󰋩" },
+        { id: "sky",      label: I18n.t("sky"),         icon: "󰖐" },
+        { id: "sunset",   label: I18n.t("sunset"),      icon: "󰖨" },
+        { id: "night",    label: I18n.t("night"),       icon: "󰖔" },
+        { id: "moon",     label: I18n.t("moon"),        icon: "󰖔" },
+        { id: "city",     label: I18n.t("cityscape"),   icon: "󰳇" },
+        { id: "forest",   label: I18n.t("forest"),      icon: "󰌪" },
+        { id: "water",    label: I18n.t("water"),       icon: "󰖌" },
+        { id: "snow",     label: I18n.t("snow"),        icon: "󰖘" },
+        { id: "autumn",   label: I18n.t("autumn"),      icon: "󰌪" },
+        { id: "flowers",  label: I18n.t("flowers"),     icon: "󰉊" },
+        { id: "original", label: I18n.t("originalCat"), icon: "󰏫" },
+        { id: "wings",    label: I18n.t("wings"),       icon: "󰓎" },
+        { id: "weapon",   label: I18n.t("weapon"),      icon: "󰓥" }
+    ]
+
+    readonly property var yandereCategoryOptions: [
+        { id: "",            label: I18n.t("all"),          icon: "󰋩" },
+        { id: "wallpaper",   label: I18n.t("wallpaperCat"), icon: "󰍹" },
+        { id: "landscape",   label: I18n.t("landscapes"),   icon: "󰋩" },
+        { id: "flowers",     label: I18n.t("flowers"),      icon: "󰉊" },
+        { id: "tree",        label: I18n.t("trees"),        icon: "󰌪" },
+        { id: "wings",       label: I18n.t("wings"),        icon: "󰓎" },
+        { id: "dress",       label: I18n.t("dress"),        icon: "󰏫" },
+        { id: "weapon",      label: I18n.t("weapon"),       icon: "󰓥" },
+        { id: "animal_ears", label: I18n.t("animalEars"),   icon: "󰄛" }
+    ]
+
+    readonly property var booruOrderOptions: [
+        { id: "",       label: I18n.t("latest"), icon: "󰄲" },
+        { id: "score",  label: I18n.t("score"),  icon: "󰓅" },
+        { id: "random", label: I18n.t("random"), icon: "󰒝" }
+    ]
+
+    readonly property var safebooruSortOptions: [
+        { id: "",        label: I18n.t("latest"),  icon: "󰄲" },
+        { id: "score",   label: I18n.t("score"),   icon: "󰓅" },
+        { id: "updated", label: I18n.t("updated"), icon: "󰑮" }
+    ]
+
+    readonly property var safebooruResOptions: [
+        { id: "",          label: I18n.t("any"), icon: "󰍹" },
+        { id: "1920x1080", label: "1080p+",      icon: "󰍹" },
+        { id: "2560x1440", label: "2K+",         icon: "󰍹" }
+    ]
+
+    readonly property var wikimediaCategoryOptions: [
+        { id: "featured",     label: I18n.t("featured"),     icon: "󰓎" },
+        { id: "quality",      label: I18n.t("quality"),      icon: "󰄀" },
+        { id: "landscapes",   label: I18n.t("landscapes"),   icon: "󰋩" },
+        { id: "mountains",    label: I18n.t("mountains"),    icon: "󰋩" },
+        { id: "seascapes",    label: I18n.t("seascapes"),    icon: "󰖌" },
+        { id: "forests",      label: I18n.t("forest"),       icon: "󰌪" },
+        { id: "waterfalls",   label: I18n.t("waterfalls"),   icon: "󰖌" },
+        { id: "lakes",        label: I18n.t("lakes"),        icon: "󰖌" },
+        { id: "rivers",       label: I18n.t("rivers"),       icon: "󰖌" },
+        { id: "autumn",       label: I18n.t("autumn"),       icon: "󰌪" },
+        { id: "sunsets",      label: I18n.t("sunsets"),      icon: "󰖨" },
+        { id: "night",        label: I18n.t("nightSky"),     icon: "󰖔" },
+        { id: "space",        label: I18n.t("space"),        icon: "󰖣" },
+        { id: "galaxies",     label: I18n.t("galaxies"),     icon: "󰖣" },
+        { id: "architecture", label: I18n.t("architecture"), icon: "󰳇" }
+    ]
+
+    readonly property var bingCategoryOptions: [
+        { id: "all",          label: I18n.t("all"),          icon: "󰋩" },
+        { id: "nature",       label: I18n.t("nature"),       icon: "󰌪" },
+        { id: "space",        label: I18n.t("space"),        icon: "󰖣" },
+        { id: "cyberpunk",    label: I18n.t("cyberpunk"),    icon: "󰚩" },
+        { id: "minimal",      label: I18n.t("minimalist"),   icon: "󰝣" },
+        { id: "abstract",     label: I18n.t("abstract"),     icon: "󰏘" },
+        { id: "cityscape",    label: I18n.t("cityscape"),    icon: "󰳇" },
+        { id: "dark",         label: I18n.t("dark"),         icon: "󰖔" },
+        { id: "anime",        label: I18n.t("anime"),        icon: "󰄛" },
+        { id: "mountains",    label: I18n.t("mountains"),    icon: "󰋩" },
+        { id: "water",        label: I18n.t("water"),        icon: "󰖌" },
+        { id: "forest",       label: I18n.t("forest"),       icon: "󰌪" },
+        { id: "sunset",       label: I18n.t("sunset"),       icon: "󰖨" },
+        { id: "architecture", label: I18n.t("architecture"), icon: "󰳇" },
+        { id: "cars",         label: I18n.t("cars"),         icon: "󰄋" },
+        { id: "fantasy",      label: I18n.t("fantasy"),      icon: "󰓎" },
+        { id: "neon",         label: I18n.t("neon"),         icon: "󰚩" },
+        { id: "daily",        label: I18n.t("daily"),        icon: "󰍹" }
+    ]
+
+    readonly property var picsumStyleOptions: [
+        { id: "",          label: I18n.t("colorStyle"),     icon: "󰏘" },
+        { id: "grayscale", label: I18n.t("grayscaleStyle"), icon: "󰖔" }
+    ]
+
+    readonly property var bingMarketOptions: [
+        { id: "en-US", label: "Global (en-US)",  icon: "󰖟" },
+        { id: "pt-BR", label: "Brasil (pt-BR)",  icon: "󰖟" },
+        { id: "ja-JP", label: "Japan (ja-JP)",   icon: "󰖟" },
+        { id: "de-DE", label: "Germany (de-DE)", icon: "󰖟" },
+        { id: "fr-FR", label: "France (fr-FR)",  icon: "󰖟" },
+        { id: "zh-CN", label: "China (zh-CN)",   icon: "󰖟" }
+    ]
+
+    readonly property var bingResOptions: [
+        { id: "",          label: I18n.t("any"), icon: "󰍹" },
+        { id: "1920x1080", label: "1080p+",      icon: "󰍹" },
+        { id: "2560x1440", label: "2K+",         icon: "󰍹" },
+        { id: "UHD",       label: "4K UHD",      icon: "󰍹" }
+    ]
+
+    function findOptionById(options, targetId) {
+        for (let i = 0; i < options.length; i++) {
+            if (options[i].id === targetId) return options[i];
         }
-        return categoryOptions[0];
+        return options[0];
     }
 
-    function getActiveAutoria() {
-        for (let i = 0; i < autoriaOptions.length; i++) {
-            if (autoriaOptions[i].id === root.currentAutoria) return autoriaOptions[i];
+    function findOptionIndexById(options, targetId) {
+        for (let i = 0; i < options.length; i++) {
+            if (options[i].id === targetId) return i;
         }
-        return autoriaOptions[0];
+        return 0;
     }
 
-    function getActiveSort() {
-        for (let i = 0; i < sortOptions.length; i++) {
-            if (sortOptions[i].id === root.currentSort) return sortOptions[i];
+    readonly property var activeOnlineFilterSpecs: {
+        if (root.isSavedMode) return [];
+
+        let siteObj = findOptionById(siteOptions, root.currentSite);
+        let specs = [
+            {
+                key: "site",
+                icon: siteObj.icon,
+                prefix: I18n.t("providerSite"),
+                value: siteObj.label,
+                options: siteOptions,
+                currentVal: root.currentSite
+            }
+        ];
+
+        if (root.currentSite === "wallhaven") {
+            specs.push({
+                key: "wh_category",
+                icon: findOptionById(categoryOptions, root.currentCategory).icon,
+                prefix: I18n.t("category"),
+                value: findOptionById(categoryOptions, root.currentCategory).label,
+                options: categoryOptions,
+                currentVal: root.currentCategory
+            });
+            specs.push({
+                key: "wh_theme",
+                icon: findOptionById(wallhavenThemeOptions, root.wallhavenTheme).icon,
+                prefix: I18n.t("theme"),
+                value: findOptionById(wallhavenThemeOptions, root.wallhavenTheme).label,
+                options: wallhavenThemeOptions,
+                currentVal: root.wallhavenTheme
+            });
+            specs.push({
+                key: "wh_sort",
+                icon: findOptionById(sortOptions, root.currentSort).icon,
+                prefix: I18n.t("sorting"),
+                value: findOptionById(sortOptions, root.currentSort).label,
+                options: sortOptions,
+                currentVal: root.currentSort
+            });
+            if (root.currentSort === "toplist") {
+                specs.push({
+                    key: "wh_range",
+                    icon: "󰅐",
+                    prefix: I18n.t("topRange"),
+                    value: findOptionById(topRangeOptions, root.currentTopRange).label,
+                    options: topRangeOptions,
+                    currentVal: root.currentTopRange
+                });
+            }
+            specs.push({
+                key: "wh_res",
+                icon: "󰍹",
+                prefix: I18n.t("resolution"),
+                value: findOptionById(resolutionOptions, root.currentResolution).label,
+                options: resolutionOptions,
+                currentVal: root.currentResolution
+            });
+            specs.push({
+                key: "wh_ratio",
+                icon: "󰩨",
+                prefix: I18n.t("aspectRatio"),
+                value: findOptionById(ratioOptions, root.currentRatio).label,
+                options: ratioOptions,
+                currentVal: root.currentRatio
+            });
+        } else if (root.currentSite === "konachan") {
+            specs.push({
+                key: "booru_cat",
+                icon: findOptionById(booruCategoryOptions, root.booruCategory).icon,
+                prefix: I18n.t("category"),
+                value: findOptionById(booruCategoryOptions, root.booruCategory).label,
+                options: booruCategoryOptions,
+                currentVal: root.booruCategory
+            });
+            specs.push({
+                key: "booru_order",
+                icon: findOptionById(booruOrderOptions, root.booruOrder).icon,
+                prefix: I18n.t("sorting"),
+                value: findOptionById(booruOrderOptions, root.booruOrder).label,
+                options: booruOrderOptions,
+                currentVal: root.booruOrder
+            });
+            specs.push({
+                key: "booru_res",
+                icon: "󰍹",
+                prefix: I18n.t("resolution"),
+                value: findOptionById(resolutionOptions, root.booruResolution).label,
+                options: resolutionOptions,
+                currentVal: root.booruResolution
+            });
+        } else if (root.currentSite === "yandere") {
+            specs.push({
+                key: "yd_cat",
+                icon: findOptionById(yandereCategoryOptions, root.yandereCategory).icon,
+                prefix: I18n.t("category"),
+                value: findOptionById(yandereCategoryOptions, root.yandereCategory).label,
+                options: yandereCategoryOptions,
+                currentVal: root.yandereCategory
+            });
+            specs.push({
+                key: "booru_order",
+                icon: findOptionById(booruOrderOptions, root.booruOrder).icon,
+                prefix: I18n.t("sorting"),
+                value: findOptionById(booruOrderOptions, root.booruOrder).label,
+                options: booruOrderOptions,
+                currentVal: root.booruOrder
+            });
+            specs.push({
+                key: "booru_res",
+                icon: "󰍹",
+                prefix: I18n.t("resolution"),
+                value: findOptionById(resolutionOptions, root.booruResolution).label,
+                options: resolutionOptions,
+                currentVal: root.booruResolution
+            });
+        } else if (root.currentSite === "safebooru") {
+            specs.push({
+                key: "sb_cat",
+                icon: findOptionById(booruCategoryOptions, root.booruCategory).icon,
+                prefix: I18n.t("category"),
+                value: findOptionById(booruCategoryOptions, root.booruCategory).label,
+                options: booruCategoryOptions,
+                currentVal: root.booruCategory
+            });
+            specs.push({
+                key: "sb_sort",
+                icon: findOptionById(safebooruSortOptions, root.safebooruSort).icon,
+                prefix: I18n.t("sorting"),
+                value: findOptionById(safebooruSortOptions, root.safebooruSort).label,
+                options: safebooruSortOptions,
+                currentVal: root.safebooruSort
+            });
+            specs.push({
+                key: "sb_res",
+                icon: "󰍹",
+                prefix: I18n.t("resolution"),
+                value: findOptionById(safebooruResOptions, root.booruResolution).label,
+                options: safebooruResOptions,
+                currentVal: root.booruResolution
+            });
+        } else if (root.currentSite === "wikimedia") {
+            specs.push({
+                key: "wm_cat",
+                icon: findOptionById(wikimediaCategoryOptions, root.wikimediaCategory).icon,
+                prefix: I18n.t("category"),
+                value: findOptionById(wikimediaCategoryOptions, root.wikimediaCategory).label,
+                options: wikimediaCategoryOptions,
+                currentVal: root.wikimediaCategory
+            });
+            specs.push({
+                key: "wm_res",
+                icon: "󰍹",
+                prefix: I18n.t("resolution"),
+                value: findOptionById(resolutionOptions, root.wikimediaResolution).label,
+                options: resolutionOptions,
+                currentVal: root.wikimediaResolution
+            });
+        } else if (root.currentSite === "bing") {
+            specs.push({
+                key: "bing_cat",
+                icon: findOptionById(bingCategoryOptions, root.bingCategory).icon,
+                prefix: I18n.t("category"),
+                value: findOptionById(bingCategoryOptions, root.bingCategory).label,
+                options: bingCategoryOptions,
+                currentVal: root.bingCategory
+            });
+            specs.push({
+                key: "bing_mkt",
+                icon: "󰖟",
+                prefix: I18n.t("region"),
+                value: findOptionById(bingMarketOptions, root.bingMarket).label,
+                options: bingMarketOptions,
+                currentVal: root.bingMarket
+            });
+            specs.push({
+                key: "bing_res",
+                icon: "󰍹",
+                prefix: I18n.t("resolution"),
+                value: findOptionById(bingResOptions, root.bingResolution).label,
+                options: bingResOptions,
+                currentVal: root.bingResolution
+            });
+        } else if (root.currentSite === "picsum") {
+            specs.push({
+                key: "picsum_style",
+                icon: findOptionById(picsumStyleOptions, root.picsumStyle).icon,
+                prefix: I18n.t("style"),
+                value: findOptionById(picsumStyleOptions, root.picsumStyle).label,
+                options: picsumStyleOptions,
+                currentVal: root.picsumStyle
+            });
+            specs.push({
+                key: "booru_res",
+                icon: "󰍹",
+                prefix: I18n.t("resolution"),
+                value: findOptionById(resolutionOptions, root.booruResolution).label,
+                options: resolutionOptions,
+                currentVal: root.booruResolution
+            });
         }
-        return sortOptions[0];
+        return specs;
     }
 
     function handleWheelDelta(dy, dx) {
         let delta = (Math.abs(dx) > Math.abs(dy)) ? dx : -dy;
         root.wheelAccumulated += delta;
-        let threshold = 50;
+        let threshold = 80;
         if (root.wheelAccumulated >= threshold) {
             root.moveSelection(1);
             root.wheelAccumulated = 0;
@@ -179,166 +602,182 @@ Item {
         root.resetAndFocus();
     }
 
-    // Timer para ocultar a barra de filtros após 3 segundos de inatividade
+    // Timer para ocultar a barra superior após 2 segundos de inatividade fora da área superior
     Timer {
         id: filterHideTimer
-        interval: 3000
+        interval: 2000
         repeat: false
         onTriggered: {
-            if (root.activeFilterIndex < 0 && !filterHoverArea.hovered && (!searchInput || !searchInput.activeFocus)) {
+            if (root.activeFilterIndex < 0
+                && !topAreaHover.hovered
+                && !topBarHover.hovered
+                && !dropdownHoverArea.hovered
+                && (!searchInput || !searchInput.activeFocus)) {
                 root.isFiltersVisible = false;
+                root.isSearchMode = false;
+                root.activeFilterIndex = -1;
             }
         }
     }
 
-    function showFiltersTemporarily() {
+    function setSourceMode(mode) {
+        if (root.sourceMode === mode) return;
+        root.sourceMode = mode;
+        root.activeFilterIndex = -1;
         root.isFiltersVisible = true;
-        if (root.activeFilterIndex < 0) {
+        root.searchQuery = "";
+        if (searchInput) searchInput.text = "";
+        root.reloadSearch(1);
+        root.forceActiveFocus();
+        if (!topAreaHover.hovered && !topBarHover.hovered) {
             filterHideTimer.restart();
         }
     }
 
+    function toggleSourceMode() {
+        root.setSourceMode(root.isSavedMode ? "online" : "saved");
+    }
+
+    function totalFilterCount() {
+        return root.isSavedMode ? 1 : (root.activeOnlineFilterSpecs.length + 1);
+    }
+
+    function activeFilterSpec() {
+        if (root.isSavedMode || root.activeFilterIndex < 0) return null;
+        let specs = root.activeOnlineFilterSpecs;
+        return (root.activeFilterIndex >= 0 && root.activeFilterIndex < specs.length)
+            ? specs[root.activeFilterIndex]
+            : null;
+    }
+
     function openFilter(index) {
-        if (root.currentCategory === "saved") {
-            if (index === 0) {
-                root.isSearchMode = false;
-                root.isFiltersVisible = true;
-                filterHideTimer.stop();
-                root.activeFilterIndex = 0;
-                let idx = 0;
-                for (let i = 0; i < categoryOptions.length; i++) {
-                    if (categoryOptions[i].id === root.currentCategory) { idx = i; break; }
-                }
-                root.highlightedOptionIndex = idx;
-                root.forceActiveFocus();
-            } else {
-                root.isFiltersVisible = false;
-                root.isSearchMode = true;
-                root.activeFilterIndex = -1;
-                if (searchInput) searchInput.forceActiveFocus();
-            }
-            return;
-        }
-
-        if (index === 3) {
-            root.isFiltersVisible = false;
-            root.isSearchMode = true;
-            root.activeFilterIndex = -1;
-            if (searchInput) searchInput.forceActiveFocus();
-            return;
-        }
-
-        root.isSearchMode = false;
         root.isFiltersVisible = true;
         filterHideTimer.stop();
-        root.activeFilterIndex = index;
-        if (index === 0) {
-            let idx = 0;
-            for (let i = 0; i < categoryOptions.length; i++) {
-                if (categoryOptions[i].id === root.currentCategory) { idx = i; break; }
-            }
-            root.highlightedOptionIndex = idx;
+
+        if (root.isSavedMode) {
+            root.activeFilterIndex = 0;
             root.forceActiveFocus();
-        } else if (index === 1) {
-            let idx = 0;
-            for (let i = 0; i < autoriaOptions.length; i++) {
-                if (autoriaOptions[i].id === root.currentAutoria) { idx = i; break; }
-            }
-            root.highlightedOptionIndex = idx;
-            root.forceActiveFocus();
-        } else if (index === 2) {
-            let idx = 0;
-            for (let i = 0; i < sortOptions.length; i++) {
-                if (sortOptions[i].id === root.currentSort) { idx = i; break; }
-            }
-            root.highlightedOptionIndex = idx;
-            root.forceActiveFocus();
+            return;
         }
+
+        let specs = root.activeOnlineFilterSpecs;
+        if (index >= specs.length) {
+            root.activeFilterIndex = specs.length;
+            root.forceActiveFocus();
+            return;
+        }
+
+        let specIdx = Math.max(0, index);
+        root.activeFilterIndex = specIdx;
+        let spec = specs[specIdx];
+        root.highlightedOptionIndex = findOptionIndexById(spec.options, spec.currentVal);
+        root.forceActiveFocus();
     }
 
     function cycleFilter(step) {
-        if (root.currentCategory === "saved") {
-            let nextIndex = 0;
-            if (root.activeFilterIndex < 0) {
-                nextIndex = (step > 0) ? 0 : 1;
-            } else {
-                nextIndex = (root.activeFilterIndex === 0) ? 1 : 0;
-            }
-            root.openFilter(nextIndex);
+        let total = root.totalFilterCount();
+        if (total <= 0) return;
+        if (root.activeFilterIndex < 0) {
+            root.openFilter(step > 0 ? 0 : (total - 1));
             return;
         }
-
-        let totalFilters = 4;
-        let nextIndex = 0;
-        if (root.activeFilterIndex < 0) {
-            nextIndex = (step > 0) ? 0 : (totalFilters - 1);
-        } else {
-            nextIndex = (root.activeFilterIndex + step + totalFilters) % totalFilters;
+        let next = Math.max(0, Math.min(total - 1, root.activeFilterIndex + step));
+        if (next !== root.activeFilterIndex) {
+            root.openFilter(next);
         }
-        root.openFilter(nextIndex);
     }
 
     function closeFilters() {
         root.activeFilterIndex = -1;
-        filterHideTimer.restart();
+        if (!topAreaHover.hovered && !topBarHover.hovered && (!searchInput || !searchInput.activeFocus)) {
+            filterHideTimer.restart();
+        }
+        root.forceActiveFocus();
+    }
+
+    function hideTopBar() {
+        filterHideTimer.stop();
+        root.activeFilterIndex = -1;
+        root.isFiltersVisible = false;
+        root.isSearchMode = false;
         root.forceActiveFocus();
     }
 
     function selectHighlightedOption() {
-        if (root.activeFilterIndex === 0) {
-            if (root.highlightedOptionIndex >= 0 && root.highlightedOptionIndex < categoryOptions.length) {
-                let chosenCategory = categoryOptions[root.highlightedOptionIndex].id;
-                root.currentCategory = chosenCategory;
-                if (chosenCategory === "saved") {
-                    root.currentAutoria = "all";
-                }
-                root.searchQuery = "";
-                if (searchInput) searchInput.text = "";
-                root.closeFilters();
-                root.reloadSearch(1);
-            }
-        } else if (root.activeFilterIndex === 1 && root.currentCategory !== "saved") {
-            if (root.highlightedOptionIndex >= 0 && root.highlightedOptionIndex < autoriaOptions.length) {
-                root.currentAutoria = autoriaOptions[root.highlightedOptionIndex].id;
-                root.closeFilters();
-                root.reloadSearch(1);
-            }
-        } else if (root.activeFilterIndex === 2 && root.currentCategory !== "saved") {
-            if (root.highlightedOptionIndex >= 0 && root.highlightedOptionIndex < sortOptions.length) {
-                root.currentSort = sortOptions[root.highlightedOptionIndex].id;
-                root.closeFilters();
-                root.reloadSearch(1);
-            }
+        let spec = root.activeFilterSpec();
+        if (!spec || root.highlightedOptionIndex < 0 || root.highlightedOptionIndex >= spec.options.length) return;
+        let chosenId = spec.options[root.highlightedOptionIndex].id;
+
+        if (spec.key === "site") {
+            root.currentSite = chosenId;
+        } else if (spec.key === "wh_category") {
+            root.currentCategory = chosenId;
+        } else if (spec.key === "wh_theme") {
+            root.wallhavenTheme = chosenId;
+        } else if (spec.key === "wh_sort") {
+            root.currentSort = chosenId;
+        } else if (spec.key === "wh_range") {
+            root.currentTopRange = chosenId;
+        } else if (spec.key === "wh_res") {
+            root.currentResolution = chosenId;
+        } else if (spec.key === "wh_ratio") {
+            root.currentRatio = chosenId;
+        } else if (spec.key === "booru_cat" || spec.key === "sb_cat") {
+            root.booruCategory = chosenId;
+        } else if (spec.key === "yd_cat") {
+            root.yandereCategory = chosenId;
+        } else if (spec.key === "picsum_style") {
+            root.picsumStyle = chosenId;
+        } else if (spec.key === "booru_order") {
+            root.booruOrder = chosenId;
+        } else if (spec.key === "booru_res" || spec.key === "sb_res") {
+            root.booruResolution = chosenId;
+        } else if (spec.key === "sb_sort") {
+            root.safebooruSort = chosenId;
+        } else if (spec.key === "wm_cat") {
+            root.wikimediaCategory = chosenId;
+        } else if (spec.key === "wm_res") {
+            root.wikimediaResolution = chosenId;
+        } else if (spec.key === "bing_cat") {
+            root.bingCategory = chosenId;
+        } else if (spec.key === "bing_mkt") {
+            root.bingMarket = chosenId;
+        } else if (spec.key === "bing_res") {
+            root.bingResolution = chosenId;
         }
+
+        root.closeFilters();
+        root.reloadSearch(1);
     }
 
     function moveFilterOption(dir) {
-        let currentLen = 0;
-        if (root.activeFilterIndex === 0) currentLen = categoryOptions.length;
-        else if (root.activeFilterIndex === 1 && root.currentCategory !== "saved") currentLen = autoriaOptions.length;
-        else if (root.activeFilterIndex === 2 && root.currentCategory !== "saved") currentLen = sortOptions.length;
+        let model = filterDropdownPanel.activeModel;
+        let currentLen = model ? model.length : 0;
         if (currentLen <= 0) return;
 
-        let next = root.highlightedOptionIndex + dir;
-        if (next < 0) next = currentLen - 1;
-        if (next >= currentLen) next = 0;
+        let next = Math.max(0, Math.min(currentLen - 1, root.highlightedOptionIndex + dir));
         root.highlightedOptionIndex = next;
     }
 
     function reloadSearch(page) {
         if (page > 1) {
-            if (root.isLoading) return;
+            if (root.isLoading || searchProc.running) return;
         } else {
             if (searchProc.running) {
                 searchProc.running = false;
             }
         }
+        searchProc.hasStreamFinished = false;
+        searchProc.hasExited = false;
+        searchProc.collectedStdout = "";
         root.isLoading = true;
         if (page === 1) {
             root.currentPage = 1;
+            root.sparsePageRetries = 0;
             root.hasPendingAdvance = false;
             root.wallpapersPool = [];
             root.wallpapersList = [];
+            wallpapersModel.clear();
             root.rawSavedPool = [];
             root.rawSavedCount = 0;
             root.virtualSavedIndex = 0;
@@ -347,14 +786,48 @@ Item {
 
         let cmd = [
             Theme.binDir + "/qs-wallpaper", "search",
-            "--category", root.currentCategory,
-            "--sort", root.currentSort,
-            "--autoria", root.currentAutoria,
             "--page", page.toString()
         ];
+
+        if (root.isSavedMode) {
+            cmd.push("--category", "saved");
+        } else {
+            cmd.push("--site", root.currentSite);
+            if (root.currentSite === "wallhaven") {
+                cmd.push("--category", root.currentCategory);
+                if (root.wallhavenTheme.length > 0) cmd.push("--topic", root.wallhavenTheme);
+                cmd.push("--sort", root.currentSort);
+                if (root.currentSort === "toplist") cmd.push("--top-range", root.currentTopRange);
+                if (root.currentResolution.length > 0) cmd.push("--atleast", root.currentResolution);
+                if (root.currentRatio.length > 0) cmd.push("--ratios", root.currentRatio);
+            } else if (root.currentSite === "konachan") {
+                cmd.push("--category", root.booruCategory.length > 0 ? root.booruCategory : "anime");
+                if (root.booruOrder.length > 0) cmd.push("--sort", root.booruOrder);
+                if (root.booruResolution.length > 0) cmd.push("--atleast", root.booruResolution);
+            } else if (root.currentSite === "yandere") {
+                cmd.push("--category", root.yandereCategory.length > 0 ? root.yandereCategory : "anime");
+                if (root.booruOrder.length > 0) cmd.push("--sort", root.booruOrder);
+                if (root.booruResolution.length > 0) cmd.push("--atleast", root.booruResolution);
+            } else if (root.currentSite === "safebooru") {
+                cmd.push("--category", root.booruCategory.length > 0 ? root.booruCategory : "anime");
+                if (root.safebooruSort.length > 0) cmd.push("--sort", root.safebooruSort);
+                if (root.booruResolution.length > 0) cmd.push("--atleast", root.booruResolution);
+            } else if (root.currentSite === "wikimedia") {
+                cmd.push("--category", root.wikimediaCategory);
+                if (root.wikimediaResolution.length > 0) cmd.push("--atleast", root.wikimediaResolution);
+            } else if (root.currentSite === "bing") {
+                cmd.push("--category", root.bingCategory);
+                cmd.push("--mkt", root.bingMarket);
+                if (root.bingResolution.length > 0) cmd.push("--atleast", root.bingResolution);
+            } else if (root.currentSite === "picsum") {
+                cmd.push("--category", "general");
+                if (root.picsumStyle.length > 0) cmd.push("--topic", root.picsumStyle);
+                if (root.booruResolution.length > 0) cmd.push("--atleast", root.booruResolution);
+            }
+        }
+
         if (root.searchQuery.trim().length > 0) {
-            cmd.push("--query");
-            cmd.push(root.searchQuery.trim());
+            cmd.push("--query", root.searchQuery.trim());
         }
 
         searchProc.command = cmd;
@@ -362,7 +835,7 @@ Item {
     }
 
     function fetchNextPage() {
-        if (root.currentCategory === "saved" || root.isLoading || root.currentPage >= root.lastPage) return;
+        if (root.isSavedMode || root.isLoading || root.currentPage >= root.lastPage) return;
         root.reloadSearch(root.currentPage + 1);
     }
 
@@ -370,7 +843,7 @@ Item {
         if (root.isDeleteAnimating || !root.wallpapersList || root.wallpapersList.length === 0) return;
 
         // 1. Carrossel Contínuo Sem Espaços Vazios para Imagens Baixadas (Saved)
-        if (root.currentCategory === "saved") {
+        if (root.isSavedMode) {
             let rawTotal = root.rawSavedCount;
             if (rawTotal <= 0) return;
             if (rawTotal === 1) {
@@ -429,56 +902,14 @@ Item {
         wallpapersView.currentIndex = newIdx;
         wallpapersView.positionViewAtIndex(newIdx, ListView.Contain);
 
-        // Preload antecipado quando estiver a 25 itens do fim (carrega lote de mais 50)
-        if ((total - root.selectedIndex) <= 25 && root.currentPage < root.lastPage) {
+        // Preload antecipado quando estiver a 20 itens do fim
+        if ((total - root.selectedIndex) <= 20 && root.currentPage < root.lastPage) {
             root.fetchNextPage();
         }
     }
 
-    function nextCategory(dir) {
-        let currentIdx = 0;
-        for (let i = 0; i < categoryOptions.length; i++) {
-            if (categoryOptions[i].id === root.currentCategory) {
-                currentIdx = i;
-                break;
-            }
-        }
-        let nextIdx = (currentIdx + dir + categoryOptions.length) % categoryOptions.length;
-        let chosenCat = categoryOptions[nextIdx].id;
-        root.currentCategory = chosenCat;
-        if (chosenCat === "saved") {
-            root.currentAutoria = "all";
-        }
-        root.searchQuery = "";
-        if (searchInput) searchInput.text = "";
-        root.reloadSearch(1);
-    }
-
-    function nextSort(dir) {
-        let currentIdx = 0;
-        for (let i = 0; i < sortOptions.length; i++) {
-            if (sortOptions[i].id === root.currentSort) {
-                currentIdx = i;
-                break;
-            }
-        }
-        let nextIdx = (currentIdx + dir + sortOptions.length) % sortOptions.length;
-        root.currentSort = sortOptions[nextIdx].id;
-        root.reloadSearch(1);
-    }
-
-    function getItemDisplayName(it) {
-        if (!it) return "";
-        if (it.name && it.name.length > 0) return it.name;
-        if (it.id) {
-            let n = it.id.replace(/\.(jpg|jpeg|png|webp)$/i, "");
-            return n;
-        }
-        return "Wallpaper";
-    }
-
     function openSaveModal(it) {
-        if (!it || (root.currentCategory === "saved" && !Boolean(it.is_temp))) return;
+        if (!it || (root.isSavedMode && !Boolean(it.is_temp))) return;
         root.isRenamingMode = false;
         root.pendingItemToSave = it;
         let url = (it.full_url || "").toLowerCase();
@@ -499,13 +930,13 @@ Item {
     }
 
     function openRenameModal(it) {
-        if (!it || root.currentCategory !== "saved" || Boolean(it.is_temp)) return;
+        if (!it || !root.isSavedMode || Boolean(it.is_temp)) return;
         root.focusCurrentCardRename();
     }
 
     function focusCurrentCardRename() {
-        if (root.currentCategory !== "saved" || !root.selectedItem || Boolean(root.selectedItem.is_temp)) return;
-        let targetIdx = (root.currentCategory === "saved") ? root.virtualSavedIndex : root.selectedIndex;
+        if (!root.isSavedMode || !root.selectedItem || Boolean(root.selectedItem.is_temp)) return;
+        let targetIdx = root.isSavedMode ? root.virtualSavedIndex : root.selectedIndex;
         root.inlineRenameFocusRequested(targetIdx);
     }
 
@@ -516,7 +947,7 @@ Item {
         root.isNamingModalOpen = false;
         root.forceActiveFocus();
 
-        if (root.isRenamingMode && root.currentCategory === "saved") {
+        if (root.isRenamingMode && root.isSavedMode) {
             root.targetSelectionName = chosenName;
             root.renameItem(root.pendingItemToSave, chosenName);
         } else {
@@ -525,7 +956,7 @@ Item {
     }
 
     function renameItem(it, newName) {
-        if (!it || !it.id || root.currentCategory !== "saved" || Boolean(it.is_temp)) return;
+        if (!it || !it.id || !root.isSavedMode || Boolean(it.is_temp)) return;
         let cleaned = String(newName || "").trim();
         if (cleaned.length === 0) return;
         root.targetSelectionName = cleaned;
@@ -537,7 +968,7 @@ Item {
     }
 
     function deleteItem(it, rawIdx, viewIdx) {
-        if (root.isDeleteAnimating || !it || !it.id || root.currentCategory !== "saved" || Boolean(it.is_temp)) return;
+        if (root.isDeleteAnimating || !it || !it.id || !root.isSavedMode || Boolean(it.is_temp)) return;
         let resolvedRaw = (rawIdx !== undefined && rawIdx >= 0) ? rawIdx : root.selectedIndex;
         let resolvedView = (viewIdx !== undefined && viewIdx >= 0) ? viewIdx : wallpapersView.currentIndex;
 
@@ -582,8 +1013,18 @@ Item {
         root.forceActiveFocus();
     }
 
+    function getItemDisplayName(it) {
+        if (!it) return "";
+        if (it.name && it.name.length > 0) return it.name;
+        if (it.id) {
+            let n = it.id.replace(/\.(jpg|jpeg|png|webp)$/i, "");
+            return n;
+        }
+        return "Wallpaper";
+    }
+
     function finalizeDeleteListUpdate(): void {
-        if (root.currentCategory !== "saved") return;
+        if (!root.isSavedMode) return;
         let oldPool = root.rawSavedPool ? root.rawSavedPool.slice() : [];
         let removeIdx = -1;
         for (let i = 0; i < oldPool.length; i++) {
@@ -608,6 +1049,7 @@ Item {
 
         if (nextPool.length === 0) {
             root.wallpapersList = [];
+            wallpapersModel.clear();
             root.selectedIndex = 0;
             root.virtualSavedIndex = 0;
             wallpapersView.currentIndex = 0;
@@ -624,17 +1066,19 @@ Item {
                 circular = circular.concat(nextPool);
             }
             root.wallpapersList = circular;
+            root.rebuildModelFromList(circular);
             root.virtualSavedIndex = 2 * nextPool.length + nextRawIdx;
             let keepVirtualIdx = root.virtualSavedIndex;
             wallpapersView.currentIndex = keepVirtualIdx;
             wallpapersView.positionViewAtIndex(keepVirtualIdx, ListView.Center);
             Qt.callLater(() => {
-                if (root.currentCategory === "saved" && root.virtualSavedIndex === keepVirtualIdx) {
+                if (root.isSavedMode && root.virtualSavedIndex === keepVirtualIdx) {
                     wallpapersView.positionViewAtIndex(keepVirtualIdx, ListView.Center);
                 }
             });
         } else {
             root.wallpapersList = nextPool;
+            root.rebuildModelFromList(nextPool);
             root.virtualSavedIndex = 0;
             wallpapersView.currentIndex = 0;
             wallpapersView.positionViewAtIndex(0, ListView.Center);
@@ -644,7 +1088,7 @@ Item {
     function applySelected(isPermanent, customName) {
         if (root.isDeleteAnimating || !root.selectedItem || !root.selectedItem.full_url) return;
         let it = root.selectedItem;
-        let isPermanentCard = (root.currentCategory === "saved" && !Boolean(it.is_temp));
+        let isPermanentCard = (root.isSavedMode && !Boolean(it.is_temp));
 
         // Se já estiver salva permanentemente em saved/, não cria cópia duplicada
         if (isPermanentCard && isPermanent) {
@@ -683,116 +1127,138 @@ Item {
         }
     }
 
-    // Processo C de busca
-    Process {
-        id: searchProc
-        stdout: SplitParser {
-            onRead: data => {
-                root.isLoading = false;
-                let trimmed = data.trim();
-                if (trimmed.length > 0) {
-                    try {
-                        let parsed = JSON.parse(trimmed);
-                        root.currentPage = parsed.page || root.currentPage;
-                        root.lastPage = parsed.last_page || 1;
-                        let incoming = parsed.wallpapers || [];
+    function handleSearchResponse(rawText) {
+        root.isLoading = false;
+        let trimmed = (rawText || "").trim();
+        if (trimmed.length > 0) {
+            try {
+                let parsed = JSON.parse(trimmed);
+                root.currentPage = parsed.page || root.currentPage;
+                root.lastPage = parsed.last_page || 1;
+                let incoming = parsed.wallpapers || [];
 
-                        if (root.currentPage === 1) {
-                            root.hasPendingAdvance = false;
-                            root.wallpapersPool = incoming;
+                if (root.currentPage === 1) {
+                    root.hasPendingAdvance = false;
+                    root.wallpapersPool = incoming;
 
-                            let targetIdx = 0;
-                            if (root.targetSelectionName && root.targetSelectionName.length > 0) {
-                                for (let i = 0; i < incoming.length; i++) {
-                                    if (incoming[i].name === root.targetSelectionName ||
-                                        incoming[i].id === root.targetSelectionName ||
-                                        incoming[i].id.indexOf(root.targetSelectionName) >= 0) {
-                                        targetIdx = i;
-                                        break;
-                                    }
-                                }
-                                root.targetSelectionName = "";
-                            }
-
-                            if (root.currentCategory === "saved") {
-                                root.rawSavedPool = incoming;
-                                root.rawSavedCount = incoming.length;
-
-                                if (incoming.length >= 2) {
-                                    // 5 repetições para carrossel infinito contínuo sem espaços em branco
-                                    let circular = [];
-                                    for (let r = 0; r < 5; r++) {
-                                        circular = circular.concat(incoming);
-                                    }
-                                    root.wallpapersList = circular;
-                                    root.selectedIndex = (incoming.length > 0) ? Math.min(targetIdx, incoming.length - 1) : 0;
-                                    root.virtualSavedIndex = 2 * incoming.length + root.selectedIndex;
-                                    wallpapersView.currentIndex = root.virtualSavedIndex;
-                                    wallpapersView.positionViewAtIndex(root.virtualSavedIndex, ListView.Center);
-                                } else {
-                                    root.wallpapersList = incoming;
-                                    root.selectedIndex = (incoming.length > 0) ? Math.min(targetIdx, incoming.length - 1) : 0;
-                                    root.virtualSavedIndex = root.selectedIndex;
-                                    wallpapersView.currentIndex = root.selectedIndex;
-                                    wallpapersView.positionViewAtIndex(root.selectedIndex, ListView.Center);
-                                }
-                            } else {
-                                root.rawSavedPool = [];
-                                root.rawSavedCount = 0;
-                                root.wallpapersPool = incoming;
-                                root.wallpapersList = incoming;
-                                root.selectedIndex = 0;
-                                wallpapersView.currentIndex = 0;
-                                wallpapersView.positionViewAtIndex(0, ListView.Beginning);
-                            }
-                        } else {
-                            // Deduplica por id para evitar imagens repetidas ao rolar para novas páginas
-                            let existingIds = {};
-                            for (let i = 0; i < root.wallpapersList.length; i++) {
-                                let it = root.wallpapersList[i];
-                                if (it && it.id) existingIds[it.id] = true;
-                            }
-                            let uniqueNewItems = [];
-                            for (let j = 0; j < incoming.length; j++) {
-                                let it = incoming[j];
-                                if (it && it.id && !existingIds[it.id]) {
-                                    uniqueNewItems.push(it);
-                                    existingIds[it.id] = true;
-                                }
-                            }
-                            if (uniqueNewItems.length > 0) {
-                                let savedIndex = root.selectedIndex;
-                                let merged = root.wallpapersList.concat(uniqueNewItems);
-                                root.wallpapersPool = merged;
-                                root.wallpapersList = merged;
-
-                                // Preserva rigidamente a posição de visualização no item atual
-                                root.selectedIndex = savedIndex;
-                                wallpapersView.currentIndex = savedIndex;
-                                wallpapersView.positionViewAtIndex(savedIndex, ListView.Contain);
-                                Qt.callLater(() => {
-                                    if (root.selectedIndex === savedIndex) {
-                                        wallpapersView.positionViewAtIndex(savedIndex, ListView.Contain);
-                                    }
-                                });
-
-                                if (root.hasPendingAdvance) {
-                                    root.hasPendingAdvance = false;
-                                    root.moveSelection(1);
-                                }
-                            } else {
-                                root.hasPendingAdvance = false;
+                    let targetIdx = 0;
+                    if (root.targetSelectionName && root.targetSelectionName.length > 0) {
+                        for (let i = 0; i < incoming.length; i++) {
+                            if (incoming[i].name === root.targetSelectionName ||
+                                incoming[i].id === root.targetSelectionName ||
+                                incoming[i].id.indexOf(root.targetSelectionName) >= 0) {
+                                targetIdx = i;
+                                break;
                             }
                         }
-                    } catch (e) {
-                        root.isLoading = false;
+                        root.targetSelectionName = "";
+                    }
+
+                    if (root.isSavedMode) {
+                        root.rawSavedPool = incoming;
+                        root.rawSavedCount = incoming.length;
+
+                        if (incoming.length >= 2) {
+                            let circular = [];
+                            for (let r = 0; r < 5; r++) {
+                                circular = circular.concat(incoming);
+                            }
+                            root.wallpapersList = circular;
+                            root.rebuildModelFromList(circular);
+                            root.selectedIndex = (incoming.length > 0) ? Math.min(targetIdx, incoming.length - 1) : 0;
+                            root.virtualSavedIndex = 2 * incoming.length + root.selectedIndex;
+                            wallpapersView.currentIndex = root.virtualSavedIndex;
+                            wallpapersView.positionViewAtIndex(root.virtualSavedIndex, ListView.Center);
+                        } else {
+                            root.wallpapersList = incoming;
+                            root.rebuildModelFromList(incoming);
+                            root.selectedIndex = (incoming.length > 0) ? Math.min(targetIdx, incoming.length - 1) : 0;
+                            root.virtualSavedIndex = root.selectedIndex;
+                            wallpapersView.currentIndex = root.selectedIndex;
+                            wallpapersView.positionViewAtIndex(root.selectedIndex, ListView.Center);
+                        }
+                    } else {
+                        root.rawSavedPool = [];
+                        root.rawSavedCount = 0;
+                        root.wallpapersPool = incoming;
+                        root.wallpapersList = incoming;
+                        root.rebuildModelFromList(incoming);
+                        root.selectedIndex = 0;
+                        wallpapersView.currentIndex = 0;
+                        wallpapersView.positionViewAtIndex(0, ListView.Beginning);
+                    }
+                } else {
+                    // Deduplica por id e anexa incrementalmente ao ListModel sem recriar cards existentes
+                    let existingIds = {};
+                    for (let i = 0; i < root.wallpapersList.length; i++) {
+                        let it = root.wallpapersList[i];
+                        if (it && it.id) existingIds[it.id] = true;
+                    }
+                    let uniqueNewItems = [];
+                    for (let j = 0; j < incoming.length; j++) {
+                        let it = incoming[j];
+                        if (it && it.id && !existingIds[it.id]) {
+                            uniqueNewItems.push(it);
+                            existingIds[it.id] = true;
+                        }
+                    }
+                    if (uniqueNewItems.length > 0) {
+                        root.sparsePageRetries = 0;
+                        let merged = root.wallpapersList.concat(uniqueNewItems);
+                        root.wallpapersPool = merged;
+                        root.wallpapersList = merged;
+                        for (let k = 0; k < uniqueNewItems.length; k++) {
+                            root.appendNormalizedItem(uniqueNewItems[k]);
+                        }
+
+                        if (root.hasPendingAdvance) {
+                            root.hasPendingAdvance = false;
+                            root.moveSelection(1);
+                        }
+                    } else if (root.currentPage < root.lastPage && root.sparsePageRetries < 3) {
+                        root.sparsePageRetries = root.sparsePageRetries + 1;
+                        root.fetchNextPage();
+                    } else {
+                        root.sparsePageRetries = 0;
                         root.hasPendingAdvance = false;
                     }
                 }
-                if (!root.isSearchMode && (!searchInput || !searchInput.activeFocus) && !root.isNamingModalOpen) {
-                    root.forceActiveFocus();
-                }
+            } catch (e) {
+                root.isLoading = false;
+                root.hasPendingAdvance = false;
             }
+        }
+        if (!root.isSearchMode && (!searchInput || !searchInput.activeFocus) && !root.isNamingModalOpen) {
+            root.forceActiveFocus();
+        }
+    }
+
+    function tryFinalizeSearch() {
+        if (!searchProc.hasStreamFinished || !searchProc.hasExited || searchProc.running) return;
+        let payload = searchProc.collectedStdout;
+        searchProc.collectedStdout = "";
+        searchProc.hasStreamFinished = false;
+        searchProc.hasExited = false;
+        root.handleSearchResponse(payload);
+    }
+
+    // Processo C de busca
+    Process {
+        id: searchProc
+        property bool hasStreamFinished: false
+        property bool hasExited: false
+        property string collectedStdout: ""
+
+        stdout: StdioCollector {
+            onStreamFinished: {
+                searchProc.collectedStdout = text;
+                searchProc.hasStreamFinished = true;
+                Qt.callLater(root.tryFinalizeSearch);
+            }
+        }
+        onExited: {
+            searchProc.hasExited = true;
+            Qt.callLater(root.tryFinalizeSearch);
         }
     }
 
@@ -828,7 +1294,7 @@ Item {
                         root.activeWallpaperId = res.wall_id || "";
                         root.isActiveWallpaperTemp = Boolean(res.is_temp);
 
-                        if (res.saved && root.currentCategory === "saved") {
+                        if (res.saved && root.isSavedMode) {
                             root.reloadSearch(1);
                         }
                         if (root.pendingActionTargetKey.length > 0) {
@@ -892,12 +1358,43 @@ Item {
     }
 
     // ==========================================================
-    // 1. Carrossel Horizontal de Imagens (Ocupa toda a largura e altura)
+    // 1. Espaço Superior Dedicado para Filtros e Pesquisa (Vazio até Tab ou Hover)
+    // ==========================================================
+    Item {
+        id: topInteractiveArea
+        anchors.top: root.top
+        anchors.left: root.left
+        anchors.right: root.right
+        height: root.headerAreaHeight
+        z: 75
+
+        HoverHandler {
+            id: topAreaHover
+            onHoveredChanged: {
+                if (hovered) {
+                    filterHideTimer.stop();
+                    if (!root.isSearchMode) {
+                        root.isFiltersVisible = true;
+                    }
+                } else if (root.activeFilterIndex < 0 && !root.isSearchMode) {
+                    filterHideTimer.restart();
+                }
+            }
+        }
+    }
+
+    // ==========================================================
+    // 2. Carrossel Horizontal de Imagens (Sempre 5 imagens visíveis por vez)
     // ==========================================================
     Item {
         id: carouselContainer
-        anchors.fill: parent
-        anchors.margins: 10
+        anchors.top: topInteractiveArea.bottom
+        anchors.left: root.left
+        anchors.right: root.right
+        anchors.bottom: root.bottom
+        anchors.leftMargin: root.horizontalPadding
+        anchors.rightMargin: root.horizontalPadding
+        anchors.bottomMargin: root.bottomPadding
 
         WheelHandler {
             target: null
@@ -923,37 +1420,32 @@ Item {
             id: wallpapersView
             anchors.fill: parent
             orientation: ListView.Horizontal
-            spacing: 12
+            spacing: root.cardSpacing
+            cacheBuffer: 1800
             clip: true
             interactive: false
-            model: root.wallpapersList
-            currentIndex: (root.currentCategory === "saved") ? root.virtualSavedIndex : root.selectedIndex
-            preferredHighlightBegin: (root.currentCategory === "saved") ? (width - 270) / 2 : 0
-            preferredHighlightEnd: (root.currentCategory === "saved") ? (width + 270) / 2 : width
-            highlightRangeMode: (root.currentCategory === "saved") ? ListView.StrictlyEnforceRange : ListView.NoHighlightRange
-
-            WheelHandler {
-                target: null
-                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-                onWheel: event => {
-                    root.handleWheelDelta(event.angleDelta.y, event.angleDelta.x);
-                }
-            }
+            model: wallpapersModel
+            currentIndex: root.isSavedMode ? root.virtualSavedIndex : root.selectedIndex
+            preferredHighlightBegin: root.isSavedMode ? (width - root.cardWidth) / 2 : 0
+            preferredHighlightEnd: root.isSavedMode ? (width + root.cardWidth) / 2 : width
+            highlightRangeMode: root.isSavedMode ? ListView.StrictlyEnforceRange : ListView.NoHighlightRange
 
             delegate: Item {
                 id: cardItem
-                width: 270
+                width: root.cardWidth
                 height: wallpapersView.height
 
+                readonly property var cardData: (index >= 0 && index < root.wallpapersList.length)
+                    ? root.wallpapersList[index]
+                    : model
                 readonly property bool isCurrentCard: (index === wallpapersView.currentIndex)
-                readonly property bool isSavedPermanentCard: (root.currentCategory === "saved") && !Boolean(modelData && modelData.is_temp)
+                readonly property bool isSavedPermanentCard: root.isSavedMode && !Boolean(model.is_temp)
                 readonly property bool isBeingDeleted: crumpleStage.isAnimatingLocal
-                readonly property bool isUnsavedTempCard: (root.currentCategory === "saved")
-                    ? Boolean(modelData && modelData.is_temp === true && root.isActiveWallpaperTemp && modelData.full_url === root.activeWallpaperPath)
+                readonly property bool isUnsavedTempCard: root.isSavedMode
+                    ? Boolean(model.is_temp === true && root.isActiveWallpaperTemp && model.full_url === root.activeWallpaperPath)
                     : Boolean(root.isActiveWallpaperTemp
-                        && modelData
-                        && ((root.activeWallpaperId.length > 0 && modelData.id === root.activeWallpaperId)
-                            || (root.activeWallpaperPath.length > 0 && modelData.full_url === root.activeWallpaperPath)))
+                        && ((root.activeWallpaperId.length > 0 && model.id === root.activeWallpaperId)
+                            || (root.activeWallpaperPath.length > 0 && model.full_url === root.activeWallpaperPath)))
 
                 // Destaque na selecionada
                 opacity: isBeingDeleted ? 1.0 : (isCurrentCard ? 1.0 : 0.38)
@@ -967,7 +1459,7 @@ Item {
                     id: cardShell
                     anchors.fill: parent
                     radius: 14
-                    color: cardItem.isBeingDeleted ? "transparent" : (modelData.color || Theme.surface)
+                    color: cardItem.isBeingDeleted ? "transparent" : (model.color || Theme.surface)
                     border.width: cardItem.isBeingDeleted ? 0 : (isCurrentCard ? 1.5 : 1)
                     border.color: isCurrentCard ? Qt.rgba(1, 1, 1, 0.28) : Qt.rgba(1, 1, 1, 0.10)
 
@@ -978,8 +1470,8 @@ Item {
                         radius: 13
                         visible: !cardItem.isBeingDeleted
                         fillMode: Image.PreserveAspectCrop
-                        source: modelData.thumb_url || ""
-                        sourceSize: Qt.size(280, 170)
+                        source: model.thumb_url || ""
+                        sourceSize: Qt.size(320, 192)
                         asynchronous: true
                         cache: true
                     }
@@ -1042,7 +1534,7 @@ Item {
                         property real badgeOpacity: 0.0
                         property real badgeScale: 0.85
 
-                        readonly property string ownCardKey: String((modelData && (modelData.id || modelData.full_url)) || "")
+                        readonly property string ownCardKey: String(model.id || model.full_url || "")
 
                         onDrawProgressChanged: {
                             if (visible) appliedCheckCanvas.requestPaint();
@@ -1173,11 +1665,8 @@ Item {
                         anchors.fill: parent
                         z: 5
                         cursorShape: Qt.PointingHandCursor
-                        onWheel: event => {
-                            root.handleWheelDelta(event.angleDelta.y, event.angleDelta.x);
-                        }
                         onClicked: {
-                            if (root.currentCategory === "saved") {
+                            if (root.isSavedMode) {
                                 root.virtualSavedIndex = index;
                                 let rawTotal = root.rawSavedCount;
                                 root.selectedIndex = (rawTotal > 0) ? ((index % rawTotal + rawTotal) % rawTotal) : 0;
@@ -1187,6 +1676,9 @@ Item {
                                 root.selectedIndex = index;
                                 wallpapersView.currentIndex = index;
                                 wallpapersView.positionViewAtIndex(index, ListView.Contain);
+                            }
+                            if (root.isSearchMode) {
+                                root.isSearchMode = false;
                             }
                             root.forceActiveFocus();
                             root.applySelected(false);
@@ -1200,7 +1692,7 @@ Item {
                         anchors.right: parent.right
                         anchors.bottom: parent.bottom
                         anchors.margins: 6
-                        height: 32
+                        height: 30
                         radius: 9
                         z: 20
 
@@ -1239,7 +1731,7 @@ Item {
                             anchors.right: sideActionBtn.left
                             anchors.rightMargin: glassActionBar.showSideAction ? 4 : 0
                             anchors.verticalCenter: parent.verticalCenter
-                            height: 24
+                            height: 22
                             radius: 6
                             z: 2
                             color: cardItem.isSavedPermanentCard
@@ -1277,7 +1769,7 @@ Item {
                                 enabled: cardItem.isSavedPermanentCard
                                 readOnly: !cardItem.isSavedPermanentCard
 
-                                readonly property string canonicalDisplayName: root.getItemDisplayName(modelData)
+                                readonly property string canonicalDisplayName: root.getItemDisplayName(cardItem.cardData)
                                 property bool isFocusedSelf: false
                                 property bool wasCanceled: false
 
@@ -1288,13 +1780,13 @@ Item {
                                 }
 
                                 function commitInlineRename(): void {
-                                    if (!cardItem.isSavedPermanentCard || !modelData || !modelData.id) return;
+                                    if (!cardItem.isSavedPermanentCard || !cardItem.cardData || !cardItem.cardData.id) return;
                                     let trimmed = text.trim();
                                     if (trimmed.length === 0 || trimmed === canonicalDisplayName) {
                                         text = canonicalDisplayName;
                                         return;
                                     }
-                                    root.renameItem(modelData, trimmed);
+                                    root.renameItem(cardItem.cardData, trimmed);
                                 }
 
                                 Component.onCompleted: {
@@ -1315,7 +1807,7 @@ Item {
                                     setFocusedTracker(activeFocus);
                                     if (activeFocus) {
                                         wasCanceled = false;
-                                        if (root.currentCategory === "saved") {
+                                        if (root.isSavedMode) {
                                             root.virtualSavedIndex = index;
                                             let rawTotal = root.rawSavedCount;
                                             root.selectedIndex = (rawTotal > 0) ? ((index % rawTotal + rawTotal) % rawTotal) : 0;
@@ -1385,8 +1877,8 @@ Item {
                             anchors.right: parent.right
                             anchors.rightMargin: glassActionBar.showSideAction ? 4 : 0
                             anchors.verticalCenter: parent.verticalCenter
-                            width: glassActionBar.showSideAction ? 24 : 0
-                            height: 24
+                            width: glassActionBar.showSideAction ? 22 : 0
+                            height: 22
                             radius: 6
                             z: 2
                             clip: true
@@ -1421,7 +1913,7 @@ Item {
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: {
                                     let resolvedRawIdx = index;
-                                    if (root.currentCategory === "saved") {
+                                    if (root.isSavedMode) {
                                         root.virtualSavedIndex = index;
                                         let rawTotal = root.rawSavedCount;
                                         resolvedRawIdx = (rawTotal > 0) ? ((index % rawTotal + rawTotal) % rawTotal) : 0;
@@ -1430,9 +1922,9 @@ Item {
                                         root.selectedIndex = index;
                                     }
                                     if (cardItem.isSavedPermanentCard) {
-                                        root.deleteItem(modelData, resolvedRawIdx, index);
+                                        root.deleteItem(cardItem.cardData, resolvedRawIdx, index);
                                     } else {
-                                        root.openSaveModal(modelData);
+                                        root.openSaveModal(cardItem.cardData);
                                     }
                                 }
                             }
@@ -1547,7 +2039,7 @@ Item {
                                     height: crumpleBundle.height
                                     fillMode: Image.PreserveAspectCrop
                                     source: thumbImg.source
-                                    sourceSize: Qt.size(280, 170)
+                                    sourceSize: Qt.size(320, 192)
                                     asynchronous: false
                                     cache: true
                                 }
@@ -1699,7 +2191,7 @@ Item {
                     Connections {
                         target: root
                         function onCardDeleteAnimRequested(targetViewIndex, targetCardId) {
-                            if (index === targetViewIndex && modelData && modelData.id === targetCardId) {
+                            if (index === targetViewIndex && cardItem.cardData && cardItem.cardData.id === targetCardId) {
                                 crumpleStage.isAnimatingLocal = true;
                                 paperCrumpleAnim.restart();
                             }
@@ -1708,38 +2200,27 @@ Item {
                 }
             }
         }
-
-        // Detector de aproximação na borda superior para revelar barra de filtros (hover)
-        MouseArea {
-            anchors.top: parent.top
-            anchors.left: parent.left
-            anchors.right: parent.right
-            height: 22
-            hoverEnabled: true
-            z: 9
-            onEntered: root.showFiltersTemporarily()
-        }
     }
 
     // ==========================================================
-    // 2. Menu de Filtros Flutuante em Vidro Fosco (Centralizado no Topo)
+    // 3. Barra Superior Unificada (Pesquisa antes dos Filtros, ocupando toda a largura)
     // ==========================================================
-    Rectangle {
-        id: floatingFilterBar
-        anchors.top: root.top
-        anchors.topMargin: 8
-        anchors.horizontalCenter: root.horizontalCenter
+    Item {
+        id: topControlBar
+        anchors.verticalCenter: topInteractiveArea.verticalCenter
+        anchors.left: root.left
+        anchors.right: root.right
+        anchors.leftMargin: root.horizontalPadding
+        anchors.rightMargin: root.horizontalPadding
         z: 80
         height: 32
-        width: filterRow.implicitWidth + 20
-        radius: 10
 
-        // Superfície Liquid-Glass fosca perfeitamente centralizada
-        color: Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, 0.90)
-        border.width: 1
-        border.color: Qt.rgba(1, 1, 1, 0.22)
+        readonly property bool isTopBarVisible: root.isFiltersVisible
+            || root.isSearchMode
+            || root.activeFilterIndex >= 0
+            || (searchInput ? searchInput.activeFocus : false)
 
-        opacity: (root.isFiltersVisible && !root.isSearchMode) ? 1.0 : 0.0
+        opacity: isTopBarVisible ? 1.0 : 0.0
         visible: opacity > 0.01
 
         Behavior on opacity {
@@ -1747,391 +2228,315 @@ Item {
         }
 
         HoverHandler {
-            id: filterHoverArea
+            id: topBarHover
             onHoveredChanged: {
                 if (hovered) {
                     filterHideTimer.stop();
-                } else if (root.activeFilterIndex < 0) {
+                } else if (root.activeFilterIndex < 0 && !topAreaHover.hovered && (!searchInput || !searchInput.activeFocus)) {
                     filterHideTimer.restart();
                 }
             }
         }
 
-        Row {
-            id: filterRow
-            anchors.centerIn: parent
+        RowLayout {
+            id: topControlRow
+            anchors.fill: parent
             spacing: 8
 
-            // 1. Dropdown Pill Categoria
+            // 1. Área de Pesquisa (ANTES dos filtros, preenchendo todo o espaço restante)
             Rectangle {
-                id: pillCat
-                width: pillCatRow.implicitWidth + 18
-                height: 24
-                radius: 7
-                color: (root.activeFilterIndex === 0)
-                    ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.28)
-                    : (pillCatHover.hovered ? Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.12) : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.06))
-                border.width: (root.activeFilterIndex === 0) ? 1.2 : 0
-                border.color: Theme.accent
+                id: searchBarBox
+                Layout.fillWidth: true
+                Layout.preferredHeight: 32
+                Layout.minimumWidth: 240
+                radius: 9
+                color: Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, 0.90)
+                border.width: (searchInput && searchInput.activeFocus) ? 1.4 : 1.0
+                border.color: (searchInput && searchInput.activeFocus)
+                    ? Theme.accent
+                    : Qt.rgba(1, 1, 1, 0.22)
 
-                Behavior on color { ColorAnimation { duration: 120 } }
+                Behavior on border.color { ColorAnimation { duration: 150 } }
 
-                Row {
-                    id: pillCatRow
-                    anchors.centerIn: parent
-                    spacing: 5
-
-                    Text {
-                        text: root.getActiveCategory().icon
-                        font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: 9
-                        color: (root.activeFilterIndex === 0) ? Theme.accent : Theme.muted
-                    }
-                    Text {
-                        text: I18n.t("category") + ": " + root.getActiveCategory().label
-                        font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: 8
-                        font.bold: true
-                        color: (root.activeFilterIndex === 0) ? Theme.accent : Theme.fg
-                    }
-                    Text {
-                        text: root.activeFilterIndex === 0 ? "" : ""
-                        font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: 7
-                        color: (root.activeFilterIndex === 0) ? Theme.accent : Theme.muted
-                    }
-                }
-
-                HoverHandler { id: pillCatHover }
-                MouseArea {
+                RowLayout {
                     anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        if (root.activeFilterIndex === 0) root.closeFilters();
-                        else root.openFilter(0);
-                    }
-                }
-            }
-
-            // 2. Dropdown Pill Autoria
-            Rectangle {
-                id: pillAut
-                visible: root.currentCategory !== "saved"
-                width: pillAutRow.implicitWidth + 18
-                height: 24
-                radius: 7
-                color: (root.activeFilterIndex === 1)
-                    ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.28)
-                    : (pillAutHover.hovered ? Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.12) : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.06))
-                border.width: (root.activeFilterIndex === 1) ? 1.2 : 0
-                border.color: Theme.accent
-
-                Behavior on color { ColorAnimation { duration: 120 } }
-
-                Row {
-                    id: pillAutRow
-                    anchors.centerIn: parent
-                    spacing: 5
-
-                    Text {
-                        text: root.getActiveAutoria().icon
-                        font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: 9
-                        color: (root.activeFilterIndex === 1) ? Theme.accent : Theme.muted
-                    }
-                    Text {
-                        text: I18n.t("authorship") + ": " + root.getActiveAutoria().label
-                        font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: 8
-                        font.bold: true
-                        color: (root.activeFilterIndex === 1) ? Theme.accent : Theme.fg
-                    }
-                    Text {
-                        text: root.activeFilterIndex === 1 ? "" : ""
-                        font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: 7
-                        color: (root.activeFilterIndex === 1) ? Theme.accent : Theme.muted
-                    }
-                }
-
-                HoverHandler { id: pillAutHover }
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        if (root.activeFilterIndex === 1) root.closeFilters();
-                        else root.openFilter(1);
-                    }
-                }
-            }
-
-            // 3. Dropdown Pill Ordenação (se online)
-            Rectangle {
-                id: pillSort
-                visible: root.currentCategory !== "saved"
-                width: pillSortRow.implicitWidth + 18
-                height: 24
-                radius: 7
-                color: (root.activeFilterIndex === 2)
-                    ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.28)
-                    : (pillSortHover.hovered ? Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.12) : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.06))
-                border.width: (root.activeFilterIndex === 2) ? 1.2 : 0
-                border.color: Theme.accent
-
-                Behavior on color { ColorAnimation { duration: 120 } }
-
-                Row {
-                    id: pillSortRow
-                    anchors.centerIn: parent
-                    spacing: 5
-
-                    Text {
-                        text: root.getActiveSort().icon
-                        font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: 9
-                        color: (root.activeFilterIndex === 2) ? Theme.accent : Theme.muted
-                    }
-                    Text {
-                        text: I18n.t("sorting") + ": " + root.getActiveSort().label
-                        font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: 8
-                        font.bold: true
-                        color: (root.activeFilterIndex === 2) ? Theme.accent : Theme.fg
-                    }
-                    Text {
-                        text: root.activeFilterIndex === 2 ? "" : ""
-                        font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: 7
-                        color: (root.activeFilterIndex === 2) ? Theme.accent : Theme.muted
-                    }
-                }
-
-                HoverHandler { id: pillSortHover }
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        if (root.activeFilterIndex === 2) root.closeFilters();
-                        else root.openFilter(2);
-                    }
-                }
-            }
-
-            // 4. Botão Pill de Busca
-            Rectangle {
-                id: pillSearch
-                width: pillSearchRow.implicitWidth + 18
-                height: 24
-                radius: 7
-                color: pillSearchHover.hovered ? Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.12) : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.06)
-                border.width: root.searchQuery ? 1.2 : 0
-                border.color: Theme.accent
-
-                Behavior on color { ColorAnimation { duration: 120 } }
-
-                Row {
-                    id: pillSearchRow
-                    anchors.centerIn: parent
-                    spacing: 5
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 10
+                    spacing: 8
 
                     Text {
                         text: "󰍉"
                         font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: 9
-                        color: root.searchQuery ? Theme.accent : Theme.muted
+                        font.pixelSize: 11
+                        color: (searchInput && searchInput.activeFocus) ? Theme.accent : Theme.muted
+                        Layout.alignment: Qt.AlignVCenter
                     }
-                    Text {
-                        text: root.searchQuery ? root.searchQuery : I18n.t("search")
+
+                    TextInput {
+                        id: searchInput
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        verticalAlignment: TextInput.AlignVCenter
+                        color: Theme.fg
                         font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: 8
-                        font.bold: true
-                        color: root.searchQuery ? Theme.accent : Theme.fg
-                        elide: Text.ElideRight
-                        maximumLineCount: 1
-                    }
-                }
+                        font.pixelSize: 10
+                        clip: true
+                        selectByMouse: true
 
-                HoverHandler { id: pillSearchHover }
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        root.isFiltersVisible = false;
-                        root.isSearchMode = true;
-                        if (searchInput) {
-                            searchInput.forceActiveFocus();
+                        Text {
+                            anchors.fill: parent
+                            verticalAlignment: TextInput.AlignVCenter
+                            text: root.isSavedMode
+                                ? I18n.t("wallpaperSearchPlaceholder")
+                                : I18n.t("wallpaperTagSearchPlaceholder")
+                            color: Theme.muted
+                            font.family: "JetBrainsMono Nerd Font"
+                            font.pixelSize: 10
+                            visible: !searchInput.text && !searchInput.activeFocus
+                            elide: Text.ElideRight
+                        }
+
+                        onActiveFocusChanged: {
+                            if (activeFocus) {
+                                filterHideTimer.stop();
+                                root.isFiltersVisible = true;
+                                root.activeFilterIndex = -1;
+                            } else if (!topAreaHover.hovered && !topBarHover.hovered && root.activeFilterIndex < 0 && !root.isSearchMode) {
+                                filterHideTimer.restart();
+                            }
+                        }
+
+                        onTextChanged: {
+                            root.searchQuery = text;
+                            debounceTimer.restart();
+                        }
+
+                        Keys.onReturnPressed: event => {
+                            event.accepted = true;
+                            debounceTimer.stop();
+                            root.searchQuery = searchInput.text.trim();
+                            root.reloadSearch(1);
+                            root.hideTopBar();
+                        }
+                        Keys.onEnterPressed: event => {
+                            event.accepted = true;
+                            debounceTimer.stop();
+                            root.searchQuery = searchInput.text.trim();
+                            root.reloadSearch(1);
+                            root.hideTopBar();
+                        }
+                        Keys.onEscapePressed: event => {
+                            event.accepted = true;
+                            if (searchInput.text.length > 0) {
+                                searchInput.text = "";
+                                root.searchQuery = "";
+                                root.reloadSearch(1);
+                            }
+                            root.hideTopBar();
+                        }
+                        Keys.onDownPressed: event => {
+                            event.accepted = true;
+                            root.hideTopBar();
+                        }
+                        Keys.onTabPressed: event => {
+                            event.accepted = true;
+                            root.isSearchMode = false;
+                            root.openFilter(0);
+                        }
+                        Keys.onBacktabPressed: event => {
+                            event.accepted = true;
+                            root.isSearchMode = false;
+                            root.openFilter(root.totalFilterCount() - 1);
+                        }
+                        Keys.onPressed: event => {
+                            if ((event.modifiers & Qt.ControlModifier) && (event.key === Qt.Key_S)) {
+                                event.accepted = true;
+                                if (root.isSavedMode && root.selectedItem) {
+                                    root.focusCurrentCardRename();
+                                }
+                            }
                         }
                     }
-                }
-            }
-        }
-    }
 
-    // ==========================================================
-    // 3. Barra de Busca Flutuante Dedicada (Abre Sozinha no Topo)
-    // ==========================================================
-    Rectangle {
-        id: floatingSearchBar
-        anchors.top: root.top
-        anchors.topMargin: 8
-        anchors.horizontalCenter: root.horizontalCenter
-        z: 85
-        height: 32
-        width: 380
-        radius: 10
+                    Rectangle {
+                        id: confirmBadge
+                        Layout.alignment: Qt.AlignVCenter
+                        height: 20
+                        width: confirmRow.implicitWidth + 10
+                        radius: 5
+                        color: (searchInput && searchInput.activeFocus)
+                            ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.22)
+                            : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.08)
+                        border.width: 1
+                        border.color: (searchInput && searchInput.activeFocus)
+                            ? Theme.accent
+                            : Qt.rgba(1, 1, 1, 0.15)
+                        visible: searchInput.text.length > 0
 
-        // Superfície Liquid-Glass fosca perfeitamente centralizada
-        color: Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, 0.92)
-        border.width: (searchInput && searchInput.activeFocus) ? 1.4 : 1.0
-        border.color: (searchInput && searchInput.activeFocus)
-            ? Theme.accent
-            : Qt.rgba(1, 1, 1, 0.22)
+                        Row {
+                            id: confirmRow
+                            anchors.centerIn: parent
+                            spacing: 4
+                            Text {
+                                text: "󰌑"
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: 9
+                                color: (searchInput && searchInput.activeFocus) ? Theme.accent : Theme.muted
+                            }
+                            Text {
+                                text: "Enter"
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: 8
+                                font.bold: true
+                                color: (searchInput && searchInput.activeFocus) ? Theme.accent : Theme.muted
+                            }
+                        }
 
-        opacity: root.isSearchMode ? 1.0 : 0.0
-        visible: opacity > 0.01
-
-        Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-        Behavior on border.color { ColorAnimation { duration: 150 } }
-
-        Row {
-            id: searchContentRow
-            anchors.fill: parent
-            anchors.leftMargin: 10
-            anchors.rightMargin: 10
-            spacing: 8
-
-            Text {
-                text: "󰍉"
-                font.family: "JetBrainsMono Nerd Font"
-                font.pixelSize: 11
-                color: (searchInput && searchInput.activeFocus) ? Theme.accent : Theme.muted
-                anchors.verticalCenter: parent.verticalCenter
-            }
-
-            TextInput {
-                id: searchInput
-                height: parent.height
-                width: parent.width - 24 - (confirmBadge.visible ? confirmBadge.width + 6 : 0)
-                verticalAlignment: TextInput.AlignVCenter
-                color: Theme.fg
-                font.family: "JetBrainsMono Nerd Font"
-                font.pixelSize: 9
-                clip: true
-                selectByMouse: true
-
-                Text {
-                    anchors.fill: parent
-                    verticalAlignment: Text.AlignVCenter
-                    text: (root.currentCategory === "saved")
-                        ? I18n.t("wallpaperSearchPlaceholder")
-                        : I18n.t("wallpaperTagSearchPlaceholder")
-                    color: Theme.muted
-                    font.family: "JetBrainsMono Nerd Font"
-                    font.pixelSize: 9
-                    visible: !searchInput.text && !searchInput.activeFocus
-                    elide: Text.ElideRight
-                }
-
-                onTextChanged: {
-                    root.searchQuery = text;
-                    debounceTimer.restart();
-                }
-
-                Keys.onReturnPressed: event => {
-                    event.accepted = true;
-                    debounceTimer.stop();
-                    root.searchQuery = searchInput.text.trim();
-                    root.isSearchMode = false;
-                    root.reloadSearch(1);
-                    root.forceActiveFocus();
-                }
-                Keys.onEnterPressed: event => {
-                    event.accepted = true;
-                    debounceTimer.stop();
-                    root.searchQuery = searchInput.text.trim();
-                    root.isSearchMode = false;
-                    root.reloadSearch(1);
-                    root.forceActiveFocus();
-                }
-                Keys.onEscapePressed: event => {
-                    event.accepted = true;
-                    if (searchInput.text.length > 0) {
-                        searchInput.text = "";
-                        root.searchQuery = "";
-                        root.reloadSearch(1);
-                    }
-                    root.isSearchMode = false;
-                    root.forceActiveFocus();
-                }
-                Keys.onDownPressed: event => {
-                    event.accepted = true;
-                    root.isSearchMode = false;
-                    root.forceActiveFocus();
-                }
-                Keys.onTabPressed: event => {
-                    event.accepted = true;
-                    root.isSearchMode = false;
-                    root.openFilter(0);
-                }
-                Keys.onBacktabPressed: event => {
-                    event.accepted = true;
-                    root.isSearchMode = false;
-                    root.openFilter(root.currentCategory === "saved" ? 0 : 2);
-                }
-                Keys.onPressed: event => {
-                    if ((event.modifiers & Qt.ControlModifier) && (event.key === Qt.Key_S)) {
-                        event.accepted = true;
-                        if (root.currentCategory === "saved" && root.selectedItem) {
-                            root.focusCurrentCardRename();
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                debounceTimer.stop();
+                                root.searchQuery = searchInput.text.trim();
+                                root.reloadSearch(1);
+                                root.hideTopBar();
+                            }
                         }
                     }
                 }
             }
 
+            // 2. Site + Filtros Específicos do Site Selecionado (ANTES do botão de alternância Online/Baixadas)
             Rectangle {
-                id: confirmBadge
-                anchors.verticalCenter: parent.verticalCenter
-                height: 18
-                width: confirmRow.implicitWidth + 8
-                radius: 4
-                color: (searchInput && searchInput.activeFocus)
-                    ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.22)
-                    : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.08)
+                id: onlineFiltersContainer
+                visible: !root.isSavedMode
+                Layout.preferredWidth: onlineFiltersRow.implicitWidth + 10
+                Layout.preferredHeight: 32
+                radius: 9
+                color: Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, 0.90)
                 border.width: 1
-                border.color: (searchInput && searchInput.activeFocus)
-                    ? Theme.accent
-                    : Qt.rgba(1, 1, 1, 0.15)
-                visible: searchInput.text.length > 0
+                border.color: Qt.rgba(1, 1, 1, 0.22)
 
                 Row {
-                    id: confirmRow
+                    id: onlineFiltersRow
                     anchors.centerIn: parent
-                    spacing: 3
+                    spacing: 6
+
+                    Repeater {
+                        id: onlineFiltersRepeater
+                        model: root.activeOnlineFilterSpecs
+
+                        delegate: Rectangle {
+                            required property int index
+                            required property var modelData
+                            width: pillInnerRow.implicitWidth + 16
+                            height: 24
+                            radius: 6
+
+                            readonly property int filterIdx: index
+                            readonly property bool isOpen: (root.activeFilterIndex === filterIdx)
+                            color: isOpen
+                                ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.28)
+                                : (pillHover.hovered ? Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.12) : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.06))
+                            border.width: isOpen ? 1.2 : 0
+                            border.color: Theme.accent
+
+                            Behavior on color { ColorAnimation { duration: 120 } }
+
+                            Row {
+                                id: pillInnerRow
+                                anchors.centerIn: parent
+                                spacing: 5
+
+                                Text {
+                                    text: modelData.icon
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: 9
+                                    color: isOpen ? Theme.accent : Theme.muted
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
+                                Text {
+                                    text: modelData.prefix + ": " + modelData.value
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: 9
+                                    font.bold: true
+                                    color: isOpen ? Theme.accent : Theme.fg
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
+                                Text {
+                                    text: isOpen ? "" : ""
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: 7
+                                    color: isOpen ? Theme.accent : Theme.muted
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
+                            }
+
+                            HoverHandler { id: pillHover }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    if (isOpen) root.closeFilters();
+                                    else root.openFilter(filterIdx);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. Botão Único de Alternância (Online <-> Baixadas) no fim da área de filtros
+            Rectangle {
+                id: sourceTogglePill
+                readonly property bool isSourceFocused: (root.activeFilterIndex === root.sourceFilterIndex)
+                Layout.preferredWidth: sourceSingleRow.implicitWidth + 20
+                Layout.preferredHeight: 32
+                radius: 9
+                color: !root.isSavedMode
+                    ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, sourceSingleHover.hovered ? 0.30 : 0.22)
+                    : (sourceSingleHover.hovered ? Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.14) : Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, 0.90))
+                border.width: isSourceFocused ? 1.4 : 1.0
+                border.color: (isSourceFocused || !root.isSavedMode) ? Theme.accent : Qt.rgba(1, 1, 1, 0.22)
+
+                Behavior on color { ColorAnimation { duration: 120 } }
+                Behavior on border.color { ColorAnimation { duration: 120 } }
+
+                Row {
+                    id: sourceSingleRow
+                    anchors.centerIn: parent
+                    spacing: 6
+
                     Text {
-                        text: "󰌑"
+                        text: root.isSavedMode ? "󰆓" : "󰖟"
                         font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: 8
-                        color: (searchInput && searchInput.activeFocus) ? Theme.accent : Theme.muted
+                        font.pixelSize: 10
+                        color: !root.isSavedMode || sourceTogglePill.isSourceFocused ? Theme.accent : Theme.muted
+                        anchors.verticalCenter: parent.verticalCenter
                     }
                     Text {
-                        text: "Enter"
+                        text: root.isSavedMode ? I18n.t("saved") : I18n.t("online")
                         font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: 7
+                        font.pixelSize: 9
                         font.bold: true
-                        color: (searchInput && searchInput.activeFocus) ? Theme.accent : Theme.muted
+                        color: !root.isSavedMode || sourceTogglePill.isSourceFocused ? Theme.accent : Theme.fg
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    Text {
+                        text: "󰓡"
+                        font.family: "JetBrainsMono Nerd Font"
+                        font.pixelSize: 9
+                        color: !root.isSavedMode || sourceTogglePill.isSourceFocused ? Theme.accent : Theme.muted
+                        opacity: 0.78
+                        anchors.verticalCenter: parent.verticalCenter
                     }
                 }
 
+                HoverHandler { id: sourceSingleHover }
                 MouseArea {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        debounceTimer.stop();
-                        root.searchQuery = searchInput.text.trim();
-                        root.isSearchMode = false;
-                        root.reloadSearch(1);
-                        root.forceActiveFocus();
-                    }
+                    onClicked: root.toggleSourceMode()
                 }
             }
         }
@@ -2149,23 +2554,28 @@ Item {
     Rectangle {
         id: filterDropdownPanel
         z: 90
-        anchors.top: floatingFilterBar.bottom
+        anchors.top: topControlBar.bottom
         anchors.topMargin: 4
         width: 220
-        height: Math.min(150, activeItemCount * 25 + 10)
+        height: Math.min(170, activeItemCount * 25 + 10)
         radius: 10
+
+        HoverHandler {
+            id: dropdownHoverArea
+        }
 
         x: {
             let targetPill = null;
-            if (root.activeFilterIndex === 0) targetPill = pillCat;
-            else if (root.activeFilterIndex === 1 && root.currentCategory !== "saved") targetPill = pillAut;
-            else if (root.activeFilterIndex === 2 && root.currentCategory !== "saved") targetPill = pillSort;
+            let specIdx = root.activeFilterIndex;
+            if (!root.isSavedMode && specIdx >= 0 && specIdx < onlineFiltersRepeater.count) {
+                targetPill = onlineFiltersRepeater.itemAt(specIdx);
+            }
 
             if (targetPill) {
                 try {
                     let mapped = targetPill.mapToItem(root, 0, 0);
                     let targetX = mapped.x + (targetPill.width / 2) - (width / 2);
-                    return Math.max(12, Math.min(root.width - width - 12, targetX));
+                    return Math.max(14, Math.min(root.width - width - 14, targetX));
                 } catch (e) {}
             }
             return (root.width - width) / 2;
@@ -2175,9 +2585,8 @@ Item {
         border.width: 1.2
         border.color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.45)
 
-        readonly property bool isDropdownVisible: (root.currentCategory === "saved")
-            ? (root.activeFilterIndex === 0)
-            : (root.activeFilterIndex >= 0 && root.activeFilterIndex <= 2)
+        readonly property var currentSpec: root.activeFilterSpec()
+        readonly property bool isDropdownVisible: currentSpec !== null
         visible: opacity > 0.01
         opacity: isDropdownVisible ? 1.0 : 0.0
         scale: isDropdownVisible ? 1.0 : 0.94
@@ -2187,26 +2596,9 @@ Item {
         Behavior on x { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
         Behavior on height { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
 
-        readonly property var activeModel: {
-            if (root.activeFilterIndex === 0) return root.categoryOptions;
-            if (root.activeFilterIndex === 1 && root.currentCategory !== "saved") return root.autoriaOptions;
-            if (root.activeFilterIndex === 2 && root.currentCategory !== "saved") return root.sortOptions;
-            return [];
-        }
-
-        readonly property int activeItemCount: {
-            if (root.activeFilterIndex === 0) return root.categoryOptions.length;
-            if (root.activeFilterIndex === 1 && root.currentCategory !== "saved") return root.autoriaOptions.length;
-            if (root.activeFilterIndex === 2 && root.currentCategory !== "saved") return root.sortOptions.length;
-            return 0;
-        }
-
-        readonly property string currentSelectedId: {
-            if (root.activeFilterIndex === 0) return root.currentCategory;
-            if (root.activeFilterIndex === 1 && root.currentCategory !== "saved") return root.currentAutoria;
-            if (root.activeFilterIndex === 2 && root.currentCategory !== "saved") return root.currentSort;
-            return "";
-        }
+        readonly property var activeModel: currentSpec ? currentSpec.options : []
+        readonly property int activeItemCount: activeModel ? activeModel.length : 0
+        readonly property string currentSelectedId: currentSpec ? currentSpec.currentVal : ""
 
         WheelHandler {
             target: dropdownListView
@@ -2507,7 +2899,7 @@ Item {
     Keys.onLeftPressed: event => {
         if (root.isNamingModalOpen || root.focusedCardInputCount > 0) return;
         event.accepted = true;
-        if (filterDropdownPanel.isDropdownVisible) {
+        if (root.activeFilterIndex >= 0) {
             root.cycleFilter(-1);
         } else {
             root.moveSelection(-1);
@@ -2516,7 +2908,7 @@ Item {
     Keys.onRightPressed: event => {
         if (root.isNamingModalOpen || root.focusedCardInputCount > 0) return;
         event.accepted = true;
-        if (filterDropdownPanel.isDropdownVisible) {
+        if (root.activeFilterIndex >= 0) {
             root.cycleFilter(1);
         } else {
             root.moveSelection(1);
@@ -2527,9 +2919,6 @@ Item {
         if (filterDropdownPanel.isDropdownVisible) {
             event.accepted = true;
             root.moveFilterOption(-1);
-        } else if (root.isSearchMode) {
-            event.accepted = true;
-            if (searchInput) searchInput.forceActiveFocus();
         }
     }
     Keys.onDownPressed: event => {
@@ -2542,8 +2931,7 @@ Item {
     Keys.onTabPressed: event => {
         if (root.isNamingModalOpen || root.focusedCardInputCount > 0) return;
         event.accepted = true;
-        if (root.isSearchMode) {
-            root.isSearchMode = false;
+        if (!topControlBar.isTopBarVisible) {
             root.openFilter(0);
         } else {
             root.cycleFilter(1);
@@ -2552,9 +2940,8 @@ Item {
     Keys.onBacktabPressed: event => {
         if (root.isNamingModalOpen || root.focusedCardInputCount > 0) return;
         event.accepted = true;
-        if (root.isSearchMode) {
-            root.isSearchMode = false;
-            root.openFilter(root.currentCategory === "saved" ? 0 : 2);
+        if (!topControlBar.isTopBarVisible) {
+            root.openFilter(root.totalFilterCount() - 1);
         } else {
             root.cycleFilter(-1);
         }
@@ -2562,7 +2949,9 @@ Item {
     Keys.onReturnPressed: event => {
         if (root.isNamingModalOpen || root.focusedCardInputCount > 0) return;
         event.accepted = true;
-        if (filterDropdownPanel.isDropdownVisible) {
+        if (root.activeFilterIndex === root.sourceFilterIndex) {
+            root.toggleSourceMode();
+        } else if (filterDropdownPanel.isDropdownVisible) {
             root.selectHighlightedOption();
         } else {
             root.applySelected(false);
@@ -2571,7 +2960,9 @@ Item {
     Keys.onEnterPressed: event => {
         if (root.isNamingModalOpen || root.focusedCardInputCount > 0) return;
         event.accepted = true;
-        if (filterDropdownPanel.isDropdownVisible) {
+        if (root.activeFilterIndex === root.sourceFilterIndex) {
+            root.toggleSourceMode();
+        } else if (filterDropdownPanel.isDropdownVisible) {
             root.selectHighlightedOption();
         } else {
             root.applySelected(false);
@@ -2585,14 +2976,13 @@ Item {
             root.forceActiveFocus();
         } else if (filterDropdownPanel.isDropdownVisible || root.activeFilterIndex >= 0) {
             root.closeFilters();
-        } else if (root.isSearchMode) {
-            if (root.searchQuery.length > 0) {
+        } else if (topControlBar.isTopBarVisible) {
+            if (root.searchQuery.length > 0 && root.isSearchMode) {
                 root.searchQuery = "";
                 if (searchInput) searchInput.text = "";
                 root.reloadSearch(1);
             }
-            root.isSearchMode = false;
-            root.forceActiveFocus();
+            root.hideTopBar();
         } else {
             root.closeRequested();
         }
@@ -2601,35 +2991,28 @@ Item {
         if (root.isNamingModalOpen || root.focusedCardInputCount > 0) return;
         if ((event.modifiers & Qt.ControlModifier) && (event.key === Qt.Key_S)) {
             event.accepted = true;
-            if (root.currentCategory === "saved" && root.selectedItem && !Boolean(root.selectedItem.is_temp)) {
+            if (root.isSavedMode && root.selectedItem && !Boolean(root.selectedItem.is_temp)) {
                 root.focusCurrentCardRename();
             } else {
                 root.applySelected(true);
             }
             return;
         }
-        if (filterDropdownPanel.isDropdownVisible) {
-            if (event.key === Qt.Key_Space) {
-                event.accepted = true;
-                root.selectHighlightedOption();
-                return;
-            }
+        if (root.activeFilterIndex === root.sourceFilterIndex && event.key === Qt.Key_Space) {
+            event.accepted = true;
+            root.toggleSourceMode();
+            return;
+        }
+        if (filterDropdownPanel.isDropdownVisible && event.key === Qt.Key_Space) {
+            event.accepted = true;
+            root.selectHighlightedOption();
+            return;
         }
         if (event.key === Qt.Key_Delete) {
-            if (root.currentCategory === "saved" && root.selectedItem && !Boolean(root.selectedItem.is_temp)) {
+            if (root.isSavedMode && root.selectedItem && !Boolean(root.selectedItem.is_temp)) {
                 event.accepted = true;
                 root.deleteItem(root.selectedItem, root.selectedIndex, wallpapersView.currentIndex);
             }
-            return;
-        }
-
-        if (event.key === Qt.Key_Backspace && root.isSearchMode && searchInput) {
-            event.accepted = true;
-            if (searchInput.text.length > 0) {
-                searchInput.text = searchInput.text.slice(0, -1);
-            }
-            searchInput.cursorPosition = searchInput.text.length;
-            searchInput.forceActiveFocus();
             return;
         }
 
@@ -2640,8 +3023,8 @@ Item {
             && event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter
             && event.key !== Qt.Key_Space && event.key !== Qt.Key_Escape) {
             event.accepted = true;
-            root.isFiltersVisible = false;
             root.activeFilterIndex = -1;
+            root.isFiltersVisible = true;
             root.isSearchMode = true;
             if (searchInput) {
                 searchInput.text = searchInput.text + event.text;

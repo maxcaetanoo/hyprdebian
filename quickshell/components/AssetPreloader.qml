@@ -85,7 +85,7 @@ Item {
         }
     }
 
-    // 1. Descobre todos os papéis de parede salvos localmente (sourceSize 280x170 = 100% cache hit no WallpaperMenuScreen)
+    // 1. Descobre todos os papéis de parede salvos localmente (sourceSize 320x192 = 100% cache hit no WallpaperMenuScreen)
     Process {
         id: savedWallProc
         command: [Theme.binDir + "/qs-wallpaper", "search", "--category", "saved", "--page", "1"]
@@ -100,7 +100,7 @@ Item {
                     for (let i = 0; i < limit; i++) {
                         let u = arr[i] && arr[i].thumb_url ? String(arr[i].thumb_url) : "";
                         if (u.startsWith("file://")) {
-                            root.enqueueAsset(u, 280, 170);
+                            root.enqueueAsset(u, 320, 192);
                         }
                     }
                 } catch (e) {}

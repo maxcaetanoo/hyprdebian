@@ -10,6 +10,7 @@
 #include <sys/wait.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <stdint.h>
 #include <time.h>
 #include "qs-paths.h"
 
@@ -26,11 +27,12 @@
 #define BUFFER_SIZE (1024 * 1024 * 4) // 4MB para payload da API (múltiplas páginas)
 
 typedef struct {
-    char id[32];
+    char id[64];
+    char name[128];
     char category[32];
     char resolution[32];
-    char full_url[256];
-    char thumb_url[256];
+    char full_url[768];
+    char thumb_url[512];
     char color[16];
 } WallpaperItem;
 
@@ -189,8 +191,8 @@ static int download_url_to_file(const char *url, const char *dst) {
             if (dn > 2) close(dn);
         }
         char *const argv[] = {
-            "curl", "-s", "-L", "--fail", "--max-time", "45",
-            "-o", tmp_dst, (char *)url, NULL
+            "curl", "-s", "-L", "--fail", "-A", "qs-wallpaper/1.0",
+            "--max-time", "45", "-o", tmp_dst, (char *)url, NULL
         };
         execvp("curl", argv);
         _exit(127);
@@ -798,128 +800,403 @@ static int list_saved(const char *query) {
     return 0;
 }
 
-// Busca na API do Wallhaven
-static int do_search(const char *query, const char *category, const char *sort, const char *autoria, int page) {
-    ensure_directories();
+static const char *find_matching_brace(const char *obj_start) {
+    if (!obj_start || *obj_start != '{') return NULL;
+    int depth = 0;
+    int in_string = 0;
+    int escaped = 0;
+    for (const char *p = obj_start; *p != '\0'; p++) {
+        char c = *p;
+        if (in_string) {
+            if (escaped) {
+                escaped = 0;
+            } else if (c == '\\') {
+                escaped = 1;
+            } else if (c == '"') {
+                in_string = 0;
+            }
+            continue;
+        }
+        if (c == '"') {
+            in_string = 1;
+        } else if (c == '{') {
+            depth++;
+        } else if (c == '}') {
+            depth--;
+            if (depth == 0) return p;
+        }
+    }
+    return NULL;
+}
 
-    // Categoria especial: baixadas localmente
-    if (category && strcmp(category, "saved") == 0) {
-        return list_saved(query);
+static char *fetch_urls_to_buffer(const char *url1, const char *url2) {
+    if (!url1 || url1[0] == '\0') return NULL;
+
+    int pipefd[2] = {-1, -1};
+    if (pipe(pipefd) != 0) return NULL;
+
+    pid_t pid = fork();
+    if (pid < 0) {
+        close(pipefd[0]);
+        close(pipefd[1]);
+        return NULL;
     }
 
-    // Mapeamento de categorias (Wallhaven 3-bit: General/Anime/People)
-    const char *cat_code = "100"; // Padrão: Geral
-    if (category && strcmp(category, "all") == 0) cat_code = "111";
-    else if (category && strcmp(category, "general") == 0) cat_code = "100";
+    if (pid == 0) {
+        close(pipefd[0]);
+        dup2(pipefd[1], STDOUT_FILENO);
+        close(pipefd[1]);
+
+        int dn = open("/dev/null", O_RDWR);
+        if (dn >= 0) {
+            dup2(dn, STDIN_FILENO);
+            dup2(dn, STDERR_FILENO);
+            if (dn > 2) close(dn);
+        }
+
+        if (url2 && url2[0] != '\0') {
+            char *const argv[] = {
+                "curl", "-s", "-L", "-Z", "--parallel-max", "4",
+                "-A", "qs-wallpaper/1.0", "--max-time", "15",
+                (char *)url1, (char *)url2, NULL
+            };
+            execvp("curl", argv);
+        } else {
+            char *const argv[] = {
+                "curl", "-s", "-L",
+                "-A", "qs-wallpaper/1.0", "--max-time", "15",
+                (char *)url1, NULL
+            };
+            execvp("curl", argv);
+        }
+        _exit(127);
+    }
+
+    close(pipefd[1]);
+    char *buffer = malloc(BUFFER_SIZE);
+    if (!buffer) {
+        close(pipefd[0]);
+        waitpid(pid, NULL, 0);
+        return NULL;
+    }
+
+    size_t total = 0;
+    while (total + 1 < BUFFER_SIZE) {
+        ssize_t n = read(pipefd[0], buffer + total, BUFFER_SIZE - 1 - total);
+        if (n <= 0) break;
+        total += (size_t)n;
+    }
+    buffer[total] = '\0';
+    close(pipefd[0]);
+    waitpid(pid, NULL, 0);
+    return buffer;
+}
+
+static uint64_t fnv1a_64(const char *s) {
+    uint64_t h = 14695981039346656037ULL;
+    if (!s) return h;
+    for (size_t i = 0; s[i] != '\0'; i++) {
+        h ^= (uint8_t)s[i];
+        h *= 1099511628211ULL;
+    }
+    return h;
+}
+
+static int is_safe_curl_config_str(const char *s) {
+    if (!s || s[0] == '\0') return 0;
+    for (size_t i = 0; s[i] != '\0'; i++) {
+        unsigned char c = (unsigned char)s[i];
+        if (c < 0x20 || c == '"' || c == '\\') return 0;
+    }
+    return 1;
+}
+
+static void prefetch_online_thumbs(WallpaperItem *items, int count) {
+    if (!items || count <= 0) return;
+
+    char thumbs_dir[PATH_MAX] = {0};
+    int dn = snprintf(thumbs_dir, sizeof(thumbs_dir), "%s/net-thumbs", get_temp_wall_dir());
+    if (dn <= 0 || (size_t)dn >= sizeof(thumbs_dir)) return;
+    mkdir(thumbs_dir, 0700);
+
+    char cfg_path[PATH_MAX] = {0};
+    int cn = snprintf(cfg_path, sizeof(cfg_path), "%s/.thumbs_%ld.cfg", get_temp_wall_dir(), (long)getpid());
+    if (cn <= 0 || (size_t)cn >= sizeof(cfg_path)) return;
+
+    char (*local_paths)[PATH_MAX] = calloc(MAX_WALLPAPERS, PATH_MAX);
+    char (*tmp_paths)[PATH_MAX] = calloc(MAX_WALLPAPERS, PATH_MAX);
+    int queued[MAX_WALLPAPERS];
+    int qcount = 0;
+    memset(queued, 0, sizeof(queued));
+    if (!local_paths || !tmp_paths) {
+        free(local_paths);
+        free(tmp_paths);
+        return;
+    }
+
+    FILE *cfg = fopen(cfg_path, "w");
+    for (int i = 0; i < count && i < MAX_WALLPAPERS; i++) {
+        if (items[i].thumb_url[0] == '\0' || strncmp(items[i].thumb_url, "http", 4) != 0) continue;
+
+        char safe_id[64] = {0};
+        sanitize_id_token(items[i].id, safe_id, sizeof(safe_id));
+        if (safe_id[0] == '\0') {
+            snprintf(safe_id, sizeof(safe_id), "item_%d", i);
+        }
+
+        int ln = snprintf(local_paths[i], PATH_MAX, "%s/%s.jpg", thumbs_dir, safe_id);
+        if (ln <= 0 || (size_t)ln >= PATH_MAX) continue;
+
+        struct stat st;
+        if (stat(local_paths[i], &st) == 0 && st.st_size > 256) {
+            snprintf(items[i].thumb_url, sizeof(items[i].thumb_url), "file://%.500s", local_paths[i]);
+            continue;
+        }
+
+        if (!cfg || !is_safe_curl_config_str(items[i].thumb_url)) continue;
+
+        int tn = snprintf(tmp_paths[i], PATH_MAX, "%s/.%s.%ld.part", thumbs_dir, safe_id, (long)getpid());
+        if (tn <= 0 || (size_t)tn >= PATH_MAX || !is_safe_curl_config_str(tmp_paths[i])) continue;
+
+        fprintf(cfg, "url = \"%s\"\noutput = \"%s\"\n", items[i].thumb_url, tmp_paths[i]);
+        queued[i] = 1;
+        qcount++;
+    }
+    if (cfg) fclose(cfg);
+
+    if (qcount > 0) {
+        pid_t pid = fork();
+        if (pid == 0) {
+            int dn_fd = open("/dev/null", O_RDWR);
+            if (dn_fd >= 0) {
+                dup2(dn_fd, STDIN_FILENO);
+                dup2(dn_fd, STDOUT_FILENO);
+                dup2(dn_fd, STDERR_FILENO);
+                if (dn_fd > 2) close(dn_fd);
+            }
+            char *const argv[] = {
+                "curl", "-s", "-L", "-Z", "--parallel-max", "24",
+                "--max-time", "7", "-A", "qs-wallpaper/1.0",
+                "-K", cfg_path, NULL
+            };
+            execvp("curl", argv);
+            _exit(127);
+        }
+        if (pid > 0) {
+            waitpid(pid, NULL, 0);
+        }
+
+        for (int i = 0; i < count && i < MAX_WALLPAPERS; i++) {
+            if (!queued[i]) continue;
+            struct stat st;
+            if (stat(tmp_paths[i], &st) == 0 && st.st_size > 256 && rename(tmp_paths[i], local_paths[i]) == 0) {
+                snprintf(items[i].thumb_url, sizeof(items[i].thumb_url), "file://%.500s", local_paths[i]);
+            } else {
+                unlink(tmp_paths[i]);
+            }
+        }
+    }
+    unlink(cfg_path);
+    free(local_paths);
+    free(tmp_paths);
+}
+
+static char g_api_cache_path[PATH_MAX] = {0};
+
+static void write_json_escaped_to(FILE *out, const char *s) {
+    fputc('"', out);
+    if (s) {
+        for (size_t i = 0; s[i] != '\0'; i++) {
+            unsigned char c = (unsigned char)s[i];
+            if (c == '"') fputs("\\\"", out);
+            else if (c == '\\') fputs("\\\\", out);
+            else if (c == '\n') fputs("\\n", out);
+            else if (c == '\r') fputs("\\r", out);
+            else if (c == '\t') fputs("\\t", out);
+            else if (c >= 0x20) fputc((int)c, out);
+        }
+    }
+    fputc('"', out);
+}
+
+static void emit_wallpapers_to_stream(FILE *out, int page, int last_page, const WallpaperItem *items, int count) {
+    fprintf(out, "{\"page\":%d,\"last_page\":%d,\"count\":%d,\"wallpapers\":[", page, last_page, count);
+    for (int i = 0; i < count; i++) {
+        const WallpaperItem *it = &items[i];
+        if (i > 0) fputc(',', out);
+        fputs("{\"id\":", out);
+        write_json_escaped_to(out, it->id);
+        if (it->name[0] != '\0') {
+            fputs(",\"name\":", out);
+            write_json_escaped_to(out, it->name);
+        }
+        fputs(",\"category\":", out);
+        write_json_escaped_to(out, it->category);
+        fputs(",\"resolution\":", out);
+        write_json_escaped_to(out, it->resolution);
+        fputs(",\"full_url\":", out);
+        write_json_escaped_to(out, it->full_url);
+        fputs(",\"thumb_url\":", out);
+        write_json_escaped_to(out, it->thumb_url);
+        fputs(",\"color\":", out);
+        write_json_escaped_to(out, it->color[0] != '\0' ? it->color : "#1e1e2e");
+        fputc('}', out);
+    }
+    fputs("]}\n", out);
+}
+
+static void emit_wallpapers_json(int page, int last_page, WallpaperItem *items, int count) {
+    if (items && count > 0) {
+        prefetch_online_thumbs(items, count);
+    }
+    emit_wallpapers_to_stream(stdout, page, last_page, items, count);
+
+    if (count > 0 && g_api_cache_path[0] != '\0') {
+        char tmp_cache[PATH_MAX] = {0};
+        int tn = snprintf(tmp_cache, sizeof(tmp_cache), "%.4000s.tmp.%ld", g_api_cache_path, (long)getpid());
+        if (tn > 0 && (size_t)tn < sizeof(tmp_cache)) {
+            FILE *cf = fopen(tmp_cache, "w");
+            if (cf) {
+                emit_wallpapers_to_stream(cf, page, last_page, items, count);
+                fclose(cf);
+                rename(tmp_cache, g_api_cache_path);
+            }
+        }
+    }
+}
+
+static int is_valid_token_list(const char *s, const char *allowed_extra) {
+    if (!s || s[0] == '\0') return 0;
+    size_t len = 0;
+    for (size_t i = 0; s[i] != '\0'; i++) {
+        unsigned char c = (unsigned char)s[i];
+        int ok = isalnum(c) || (allowed_extra && strchr(allowed_extra, c) != NULL);
+        if (!ok) return 0;
+        len++;
+        if (len > 48) return 0;
+    }
+    return len > 0;
+}
+
+static const char *resolve_from_list(const char *val, const char *const *allowed, size_t n, const char *fallback) {
+    if (val && val[0] != '\0') {
+        for (size_t i = 0; i < n; i++) {
+            if (strcmp(val, allowed[i]) == 0) return allowed[i];
+        }
+    }
+    return fallback;
+}
+
+static void build_tag_display_name(const char *prefix, const char *tags, const char *id_str, char *out, size_t out_sz) {
+    if (!out || out_sz == 0) return;
+    out[0] = '\0';
+    if (tags && tags[0] != '\0') {
+        size_t d = 0;
+        int words = 0;
+        int in_word = 0;
+        for (size_t i = 0; tags[i] != '\0' && d + 1 < out_sz && d < 64; i++) {
+            unsigned char c = (unsigned char)tags[i];
+            if (c == ' ' || c == '\t') {
+                if (in_word) {
+                    words++;
+                    if (words >= 3) break;
+                    out[d++] = ' ';
+                    in_word = 0;
+                }
+            } else {
+                out[d++] = (c == '_') ? ' ' : (char)c;
+                in_word = 1;
+            }
+        }
+        while (d > 0 && out[d - 1] == ' ') d--;
+        out[d] = '\0';
+    }
+    if (out[0] == '\0') {
+        snprintf(out, out_sz, "%.24s #%.24s", prefix ? prefix : "Wallpaper", id_str ? id_str : "");
+    }
+}
+
+static int search_wallhaven(const char *query, const char *category, const char *topic, const char *sort,
+                            const char *top_range, const char *atleast, const char *ratios, int page) {
+    const char *cat_code = "111";
+    if (category && strcmp(category, "general") == 0) cat_code = "100";
     else if (category && strcmp(category, "anime") == 0) cat_code = "010";
     else if (category && strcmp(category, "people") == 0) cat_code = "001";
     else if (category && strcmp(category, "general_anime") == 0) cat_code = "110";
 
-    // Mapeamento de ordenação (suporte a mais recentes para sincronização em tempo real com o site)
-    const char *sort_code = "date_added";
-    const char *extra_params = "";
-    if (strcmp(sort, "date_added") == 0 || strcmp(sort, "latest") == 0) {
-        sort_code = "date_added";
-        extra_params = "";
-    } else if (strcmp(sort, "toplist") == 0) {
-        sort_code = "toplist";
-        extra_params = "&topRange=1M";
-    } else if (strcmp(sort, "hot") == 0) {
-        sort_code = "hot";
-        extra_params = "";
-    } else if (strcmp(sort, "views") == 0) {
-        sort_code = "views";
-        extra_params = "";
-    } else if (strcmp(sort, "favorites") == 0) {
-        sort_code = "favorites";
-        extra_params = "";
-    } else if (strcmp(sort, "random") == 0) {
-        sort_code = "random";
-        extra_params = "";
+    const char *sort_allowed[] = { "date_added", "toplist", "hot", "views", "favorites", "random", "relevance" };
+    const char *sort_code = resolve_from_list(
+        (sort && strcmp(sort, "latest") == 0) ? "date_added" : sort,
+        sort_allowed, sizeof(sort_allowed) / sizeof(sort_allowed[0]), "date_added");
+
+    const char *range_allowed[] = { "1d", "3d", "1w", "1M", "3M", "6M", "1y" };
+    char extra_params[192] = "";
+    if (strcmp(sort_code, "toplist") == 0) {
+        const char *r = resolve_from_list(top_range, range_allowed, sizeof(range_allowed) / sizeof(range_allowed[0]), "1M");
+        snprintf(extra_params, sizeof(extra_params), "&topRange=%.8s", r);
     }
 
-    char effective_query[512] = "";
-    if (query && query[0] != '\0') {
-        snprintf(effective_query, sizeof(effective_query), "%s", query);
+    if (atleast && is_valid_token_list(atleast, "x")) {
+        size_t cur_len = strlen(extra_params);
+        snprintf(extra_params + cur_len, sizeof(extra_params) - cur_len, "&atleast=%.32s", atleast);
     }
 
-    // Filtro de conteúdo criativo vs franquias comerciais (filmes, séries, jogos, quadrinhos)
-    if (autoria && (strcmp(autoria, "creative") == 0 || strcmp(autoria, "autoral") == 0)) {
-        const char *exclusion = (category && strcmp(category, "anime") == 0)
-            ? "-movie -game -series -comics"
-            : "-movie -game -series -comics -anime -manga";
-        if (effective_query[0] != '\0') {
-            strncat(effective_query, " ", sizeof(effective_query) - strlen(effective_query) - 1);
-            strncat(effective_query, exclusion, sizeof(effective_query) - strlen(effective_query) - 1);
-        } else {
-            snprintf(effective_query, sizeof(effective_query), "%s", exclusion);
-        }
-    } else if (autoria && (strcmp(autoria, "franchise") == 0 || strcmp(autoria, "non_autoral") == 0)) {
-        const char *inclusion = "movie|game|series|comics";
-        if (effective_query[0] != '\0') {
-            strncat(effective_query, " ", sizeof(effective_query) - strlen(effective_query) - 1);
-            strncat(effective_query, inclusion, sizeof(effective_query) - strlen(effective_query) - 1);
-        } else {
-            snprintf(effective_query, sizeof(effective_query), "%s", inclusion);
-        }
+    if (ratios && is_valid_token_list(ratios, "x,")) {
+        size_t cur_len = strlen(extra_params);
+        snprintf(extra_params + cur_len, sizeof(extra_params) - cur_len, "&ratios=%.32s", ratios);
     }
 
-    char encoded_query[256] = "";
-    char query_param[300] = "";
-    if (effective_query[0] != '\0') {
-        url_encode(effective_query, encoded_query, sizeof(encoded_query));
-        snprintf(query_param, sizeof(query_param), "&q=%s", encoded_query);
+    char combined_query[384] = "";
+    int has_topic = (topic && topic[0] != '\0');
+    int has_query = (query && query[0] != '\0');
+    if (has_topic && has_query) {
+        snprintf(combined_query, sizeof(combined_query), "%.96s %.240s", topic, query);
+    } else if (has_topic) {
+        snprintf(combined_query, sizeof(combined_query), "%.96s", topic);
+    } else if (has_query) {
+        snprintf(combined_query, sizeof(combined_query), "%.240s", query);
     }
 
-    // Mapeamento em lotes de 48-50 papéis de parede (2 páginas consecutivas da API por requisição)
+    char encoded_query[384] = "";
+    char query_param[420] = "";
+    if (combined_query[0] != '\0') {
+        url_encode(combined_query, encoded_query, sizeof(encoded_query));
+        snprintf(query_param, sizeof(query_param), "&q=%.360s", encoded_query);
+    }
+
     int wh_page1 = (page - 1) * 2 + 1;
     int wh_page2 = (page - 1) * 2 + 2;
-
-    char url1[1024];
-    char url2[1024];
-    snprintf(url1, sizeof(url1),
+    char url1[1024] = {0};
+    char url2[1024] = {0};
+    int u1 = snprintf(url1, sizeof(url1),
              "https://wallhaven.cc/api/v1/search?categories=%s&purity=100&sorting=%s%s&page=%d%s",
              cat_code, sort_code, extra_params, wh_page1, query_param);
-    snprintf(url2, sizeof(url2),
+    int u2 = snprintf(url2, sizeof(url2),
              "https://wallhaven.cc/api/v1/search?categories=%s&purity=100&sorting=%s%s&page=%d%s",
              cat_code, sort_code, extra_params, wh_page2, query_param);
-
-    char curl_cmd[2400];
-    snprintf(curl_cmd, sizeof(curl_cmd), "curl -s -L -H 'Cache-Control: no-cache' --max-time 20 '%s' '%s'", url1, url2);
-
-    FILE *fp = popen(curl_cmd, "r");
-    if (!fp) {
-        printf("{\"page\":%d,\"last_page\":1,\"count\":0,\"wallpapers\":[]}\n", page);
+    if (u1 < 0 || (size_t)u1 >= sizeof(url1) || u2 < 0 || (size_t)u2 >= sizeof(url2)) {
+        emit_wallpapers_json(page, 1, NULL, 0);
         return 1;
     }
 
-    char *buffer = malloc(BUFFER_SIZE);
+    char *buffer = fetch_urls_to_buffer(url1, url2);
     if (!buffer) {
-        pclose(fp);
-        printf("{\"page\":%d,\"last_page\":1,\"count\":0,\"wallpapers\":[]}\n", page);
+        emit_wallpapers_json(page, 1, NULL, 0);
         return 1;
     }
 
-    size_t bytes_read = fread(buffer, 1, BUFFER_SIZE - 1, fp);
-    buffer[bytes_read] = '\0';
-    pclose(fp);
-
-    int current_page = page;
     int last_page = page;
-
-    // Extrai meta informação de paginação adaptada para lotes duplos
     const char *meta_pos = strstr(buffer, "\"meta\":");
     if (meta_pos) {
         int raw_last = 1;
         json_extract_int(meta_pos, "last_page", &raw_last);
-        last_page = (raw_last + 1) / 2;
+        last_page = (raw_last > 1) ? ((raw_last + 1) / 2) : 1;
     }
 
-    // Processa array de dados
     const char *data_pos = strstr(buffer, "\"data\":");
     if (!data_pos) {
         free(buffer);
-        printf("{\"page\":%d,\"last_page\":1,\"count\":0,\"wallpapers\":[]}\n", page);
+        emit_wallpapers_json(page, 1, NULL, 0);
         return 0;
     }
 
@@ -928,22 +1205,13 @@ static int do_search(const char *query, const char *category, const char *sort, 
 
     const char *ptr = data_pos;
     while ((ptr = strstr(ptr, "{\"id\":")) != NULL && count < MAX_WALLPAPERS) {
-        const char *obj_start = ptr;
-        // Encontra o fim deste item observando as chaves
-        const char *obj_end = strchr(obj_start + 1, '}');
+        const char *obj_end = find_matching_brace(ptr);
         if (!obj_end) break;
-        // Pula até o fim completo do objeto (incluindo sub-objeto thumbs)
-        const char *next_item = strstr(obj_start + 1, "{\"id\":");
-        if (next_item) {
-            obj_end = next_item - 1;
-        } else {
-            obj_end = obj_start + strlen(obj_start);
-        }
 
-        size_t obj_len = obj_end - obj_start;
+        size_t obj_len = (size_t)(obj_end - ptr + 1);
         char *obj_buf = malloc(obj_len + 1);
         if (obj_buf) {
-            memcpy(obj_buf, obj_start, obj_len);
+            memcpy(obj_buf, ptr, obj_len);
             obj_buf[obj_len] = '\0';
 
             WallpaperItem *it = &items[count];
@@ -954,30 +1222,26 @@ static int do_search(const char *query, const char *category, const char *sort, 
             json_extract_string(obj_buf, "resolution", it->resolution, sizeof(it->resolution));
             json_extract_string(obj_buf, "path", it->full_url, sizeof(it->full_url));
 
-            // Extrai thumbnail (small ou large)
             const char *thumbs_pos = strstr(obj_buf, "\"thumbs\":");
             if (thumbs_pos) {
                 if (!json_extract_string(thumbs_pos, "small", it->thumb_url, sizeof(it->thumb_url))) {
                     json_extract_string(thumbs_pos, "large", it->thumb_url, sizeof(it->thumb_url));
                 }
-            } else {
-                char id_copy[32];
-                strncpy(id_copy, it->id, sizeof(id_copy) - 1);
-                id_copy[sizeof(id_copy) - 1] = '\0';
+            } else if (strlen(it->id) >= 2) {
+                char id_copy[64] = {0};
+                snprintf(id_copy, sizeof(id_copy), "%.24s", it->id);
                 snprintf(it->thumb_url, sizeof(it->thumb_url), "https://th.wallhaven.cc/small/%c%c/%s.jpg",
                          id_copy[0], id_copy[1], id_copy);
             }
 
-            // Extrai cor de destaque se presente
             const char *colors_pos = strstr(obj_buf, "\"colors\":");
             if (colors_pos) {
                 const char *hex = strstr(colors_pos, "#");
                 if (hex && strlen(hex) >= 7) {
                     snprintf(it->color, sizeof(it->color), "%.7s", hex);
-                } else {
-                    snprintf(it->color, sizeof(it->color), "#1e1e2e");
                 }
-            } else {
+            }
+            if (it->color[0] == '\0') {
                 snprintf(it->color, sizeof(it->color), "#1e1e2e");
             }
 
@@ -986,26 +1250,907 @@ static int do_search(const char *query, const char *category, const char *sort, 
             }
             free(obj_buf);
         }
-
-        ptr = obj_start + 6;
+        ptr = obj_end + 1;
     }
 
     free(buffer);
-
-    // Emite JSON formatado para consumo do Quickshell
-    printf("{\"page\":%d,\"last_page\":%d,\"count\":%d,\"wallpapers\":[",
-           current_page, last_page, count);
-
-    for (int i = 0; i < count; i++) {
-        WallpaperItem *it = &items[i];
-        printf("%s{\"id\":\"%s\",\"category\":\"%s\",\"resolution\":\"%s\","
-               "\"full_url\":\"%s\",\"thumb_url\":\"%s\",\"color\":\"%s\"}",
-               (i > 0) ? "," : "",
-               it->id, it->category, it->resolution,
-               it->full_url, it->thumb_url, it->color);
-    }
-    printf("]}\n");
+    emit_wallpapers_json(page, last_page, items, count);
     return 0;
+}
+
+static int search_moebooru(const char *site, const char *query, const char *category, const char *sort,
+                           const char *atleast, int page) {
+    int is_yandere = (strcmp(site, "yandere") == 0);
+    const char *base_url = is_yandere
+        ? "https://yande.re/post.json"
+        : "https://konachan.net/post.json";
+    const char *prefix = is_yandere ? "yd" : "kn";
+    const char *site_label = is_yandere ? "Yande.re" : "Konachan";
+
+    typedef struct {
+        const char *key;
+        const char *kn_tag;
+        const char *yd_tag;
+    } BooruCatMap;
+
+    static const BooruCatMap moe_cats[] = {
+        { "scenery",     "scenic",      "landscape"   },
+        { "wallpaper",   "wallpaper",   "wallpaper"   },
+        { "landscape",   "scenic",      "landscape"   },
+        { "original",    "original",    "dress"       },
+        { "sky",         "sky",         "landscape"   },
+        { "sunset",      "sunset",      "landscape"   },
+        { "night",       "night",       "wings"       },
+        { "moon",        "moon",        "moon"        },
+        { "city",        "city",        "city"        },
+        { "forest",      "forest",      "tree"        },
+        { "tree",        "forest",      "tree"        },
+        { "water",       "water",       "landscape"   },
+        { "snow",        "snow",        "landscape"   },
+        { "autumn",      "autumn",      "tree"        },
+        { "flowers",     "flowers",     "flowers"     },
+        { "wings",       "wings",       "wings"       },
+        { "weapon",      "weapon",      "weapon"      },
+        { "dress",       "dress",       "dress"       },
+        { "animal_ears", "animal_ears", "animal_ears" }
+    };
+
+    char raw_tags[512] = "rating:safe";
+    if (category && category[0] != '\0') {
+        for (size_t i = 0; i < sizeof(moe_cats) / sizeof(moe_cats[0]); i++) {
+            if (strcmp(category, moe_cats[i].key) == 0) {
+                const char *tag = is_yandere ? moe_cats[i].yd_tag : moe_cats[i].kn_tag;
+                if (tag && tag[0] != '\0') {
+                    size_t cur = strlen(raw_tags);
+                    snprintf(raw_tags + cur, sizeof(raw_tags) - cur, " %.32s", tag);
+                }
+                break;
+            }
+        }
+    }
+    if (query && query[0] != '\0') {
+        size_t cur = strlen(raw_tags);
+        snprintf(raw_tags + cur, sizeof(raw_tags) - cur, " %.240s", query);
+    }
+
+    if (sort && sort[0] != '\0') {
+        if (strcmp(sort, "score") == 0) {
+            size_t cur = strlen(raw_tags);
+            snprintf(raw_tags + cur, sizeof(raw_tags) - cur, " order:score");
+        } else if (strcmp(sort, "landscape") == 0) {
+            size_t cur = strlen(raw_tags);
+            snprintf(raw_tags + cur, sizeof(raw_tags) - cur, " order:landscape");
+        } else if (strcmp(sort, "portrait") == 0) {
+            size_t cur = strlen(raw_tags);
+            snprintf(raw_tags + cur, sizeof(raw_tags) - cur, " order:portrait");
+        } else if (strcmp(sort, "random") == 0) {
+            size_t cur = strlen(raw_tags);
+            snprintf(raw_tags + cur, sizeof(raw_tags) - cur, " order:random");
+        }
+    }
+
+    if (atleast && atleast[0] != '\0') {
+        int min_w = atoi(atleast);
+        if (min_w >= 1280 && min_w <= 7680) {
+            size_t cur = strlen(raw_tags);
+            snprintf(raw_tags + cur, sizeof(raw_tags) - cur, " width:>=%d", min_w);
+        }
+    }
+
+    char encoded_tags[768] = {0};
+    url_encode(raw_tags, encoded_tags, sizeof(encoded_tags));
+
+    char url[1200] = {0};
+    snprintf(url, sizeof(url), "%s?limit=50&page=%d&tags=%s", base_url, page, encoded_tags);
+
+    char *buffer = fetch_urls_to_buffer(url, NULL);
+    if (!buffer) {
+        emit_wallpapers_json(page, 1, NULL, 0);
+        return 1;
+    }
+
+    WallpaperItem items[MAX_WALLPAPERS];
+    int count = 0;
+    int raw_objects = 0;
+
+    const char *ptr = buffer;
+    while ((ptr = strchr(ptr, '{')) != NULL && count < MAX_WALLPAPERS) {
+        const char *obj_end = find_matching_brace(ptr);
+        if (!obj_end) break;
+
+        size_t obj_len = (size_t)(obj_end - ptr + 1);
+        char *obj_buf = malloc(obj_len + 1);
+        if (obj_buf) {
+            raw_objects++;
+            memcpy(obj_buf, ptr, obj_len);
+            obj_buf[obj_len] = '\0';
+
+            int post_id = 0;
+            int w = 0;
+            int h = 0;
+            json_extract_int(obj_buf, "id", &post_id);
+            json_extract_int(obj_buf, "width", &w);
+            json_extract_int(obj_buf, "height", &h);
+
+            WallpaperItem *it = &items[count];
+            memset(it, 0, sizeof(*it));
+
+            if (post_id > 0) {
+                snprintf(it->id, sizeof(it->id), "%s_%d", prefix, post_id);
+            }
+            snprintf(it->category, sizeof(it->category), "%s", site);
+            if (w > 0 && h > 0) {
+                snprintf(it->resolution, sizeof(it->resolution), "%dx%d", w, h);
+            }
+
+            if (!json_extract_string(obj_buf, "jpeg_url", it->full_url, sizeof(it->full_url)) || it->full_url[0] == '\0') {
+                if (!json_extract_string(obj_buf, "file_url", it->full_url, sizeof(it->full_url)) || it->full_url[0] == '\0') {
+                    json_extract_string(obj_buf, "sample_url", it->full_url, sizeof(it->full_url));
+                }
+            }
+            json_extract_string(obj_buf, "preview_url", it->thumb_url, sizeof(it->thumb_url));
+            if (it->thumb_url[0] == '\0') {
+                size_t flen = strlen(it->full_url);
+                if (flen >= sizeof(it->thumb_url)) flen = sizeof(it->thumb_url) - 1;
+                memcpy(it->thumb_url, it->full_url, flen);
+                it->thumb_url[flen] = '\0';
+            }
+
+            char tags_buf[256] = {0};
+            json_extract_string(obj_buf, "tags", tags_buf, sizeof(tags_buf));
+            char num_str[24] = {0};
+            snprintf(num_str, sizeof(num_str), "%d", post_id);
+            build_tag_display_name(site_label, tags_buf, num_str, it->name, sizeof(it->name));
+            snprintf(it->color, sizeof(it->color), "#1e1e2e");
+
+            if (it->id[0] != '\0' && it->full_url[0] != '\0') {
+                count++;
+            }
+            free(obj_buf);
+        }
+        ptr = obj_end + 1;
+    }
+
+    free(buffer);
+    int last_page = (raw_objects >= 50) ? (page + 1) : page;
+    emit_wallpapers_json(page, last_page, items, count);
+    return 0;
+}
+
+static int search_safebooru(const char *query, const char *category, const char *sort, const char *atleast, int page) {
+    const char *sb_cats[] = {
+        "scenery", "original", "sky", "sunset", "night", "moon", "city",
+        "forest", "water", "snow", "autumn", "flowers", "wings", "weapon"
+    };
+    char raw_tags[512] = "";
+    if (category && category[0] != '\0') {
+        const char *valid_cat = resolve_from_list(category, sb_cats, sizeof(sb_cats) / sizeof(sb_cats[0]), "");
+        if (valid_cat && valid_cat[0] != '\0') {
+            snprintf(raw_tags, sizeof(raw_tags), "%.32s", valid_cat);
+        }
+    }
+    if (query && query[0] != '\0') {
+        size_t cur = strlen(raw_tags);
+        snprintf(raw_tags + cur, sizeof(raw_tags) - cur, "%s%.240s", cur > 0 ? " " : "", query);
+    }
+
+    if (sort && sort[0] != '\0') {
+        const char *sort_tag = NULL;
+        if (strcmp(sort, "score") == 0) sort_tag = "sort:score:desc";
+        else if (strcmp(sort, "updated") == 0) sort_tag = "sort:updated:desc";
+        if (sort_tag) {
+            size_t cur = strlen(raw_tags);
+            snprintf(raw_tags + cur, sizeof(raw_tags) - cur, "%s%s", cur > 0 ? " " : "", sort_tag);
+        }
+    }
+
+    if (atleast && atleast[0] != '\0') {
+        int min_w = atoi(atleast);
+        if (min_w >= 1280 && min_w <= 7680) {
+            size_t cur = strlen(raw_tags);
+            snprintf(raw_tags + cur, sizeof(raw_tags) - cur, "%swidth:>=%d", cur > 0 ? " " : "", min_w);
+        }
+    }
+
+    char encoded_tags[768] = {0};
+    if (raw_tags[0] != '\0') {
+        url_encode(raw_tags, encoded_tags, sizeof(encoded_tags));
+    }
+
+    char url[1200] = {0};
+    int pid = (page > 0) ? (page - 1) : 0;
+    if (encoded_tags[0] != '\0') {
+        snprintf(url, sizeof(url),
+                 "https://safebooru.org/index.php?page=dapi&s=post&q=index&json=1&limit=50&pid=%d&tags=%s",
+                 pid, encoded_tags);
+    } else {
+        snprintf(url, sizeof(url),
+                 "https://safebooru.org/index.php?page=dapi&s=post&q=index&json=1&limit=50&pid=%d",
+                 pid);
+    }
+
+    char *buffer = fetch_urls_to_buffer(url, NULL);
+    if (!buffer) {
+        emit_wallpapers_json(page, 1, NULL, 0);
+        return 1;
+    }
+
+    WallpaperItem items[MAX_WALLPAPERS];
+    int count = 0;
+    int raw_objects = 0;
+
+    const char *ptr = buffer;
+    while ((ptr = strchr(ptr, '{')) != NULL && count < MAX_WALLPAPERS) {
+        const char *obj_end = find_matching_brace(ptr);
+        if (!obj_end) break;
+
+        size_t obj_len = (size_t)(obj_end - ptr + 1);
+        char *obj_buf = malloc(obj_len + 1);
+        if (obj_buf) {
+            raw_objects++;
+            memcpy(obj_buf, ptr, obj_len);
+            obj_buf[obj_len] = '\0';
+
+            int post_id = 0;
+            int w = 0;
+            int h = 0;
+            json_extract_int(obj_buf, "id", &post_id);
+            json_extract_int(obj_buf, "width", &w);
+            json_extract_int(obj_buf, "height", &h);
+
+            WallpaperItem *it = &items[count];
+            memset(it, 0, sizeof(*it));
+
+            if (post_id > 0) {
+                snprintf(it->id, sizeof(it->id), "sb_%d", post_id);
+            }
+            snprintf(it->category, sizeof(it->category), "safebooru");
+            if (w > 0 && h > 0) {
+                snprintf(it->resolution, sizeof(it->resolution), "%dx%d", w, h);
+            }
+
+            json_extract_string(obj_buf, "file_url", it->full_url, sizeof(it->full_url));
+            json_extract_string(obj_buf, "preview_url", it->thumb_url, sizeof(it->thumb_url));
+            if (it->thumb_url[0] == '\0') {
+                size_t flen = strlen(it->full_url);
+                if (flen >= sizeof(it->thumb_url)) flen = sizeof(it->thumb_url) - 1;
+                memcpy(it->thumb_url, it->full_url, flen);
+                it->thumb_url[flen] = '\0';
+            }
+
+            char tags_buf[256] = {0};
+            json_extract_string(obj_buf, "tags", tags_buf, sizeof(tags_buf));
+            char num_str[24] = {0};
+            snprintf(num_str, sizeof(num_str), "%d", post_id);
+            build_tag_display_name("Safebooru", tags_buf, num_str, it->name, sizeof(it->name));
+            snprintf(it->color, sizeof(it->color), "#1e1e2e");
+
+            if (it->id[0] != '\0' && it->full_url[0] != '\0') {
+                count++;
+            }
+            free(obj_buf);
+        }
+        ptr = obj_end + 1;
+    }
+
+    free(buffer);
+    int last_page = (raw_objects >= 50) ? (page + 1) : page;
+    emit_wallpapers_json(page, last_page, items, count);
+    return 0;
+}
+
+static int search_wikimedia(const char *query, const char *category, const char *atleast, int page) {
+    typedef struct {
+        const char *key;
+        const char *title;
+    } WmCatMap;
+
+    static const WmCatMap wm_cats[] = {
+        { "featured",     "Category:Featured_pictures_on_Wikimedia_Commons" },
+        { "quality",      "Category:Quality_images" },
+        { "landscapes",   "Category:Landscapes" },
+        { "mountains",    "Category:Mountains" },
+        { "seascapes",    "Category:Seascapes" },
+        { "forests",      "Category:Forests" },
+        { "waterfalls",   "Category:Waterfalls" },
+        { "lakes",        "Category:Lakes" },
+        { "rivers",       "Category:Rivers" },
+        { "autumn",       "Category:Autumn" },
+        { "sunsets",      "Category:Sunsets" },
+        { "night",        "Category:Night_sky" },
+        { "space",        "Category:Outer_space" },
+        { "galaxies",     "Category:Milky_Way_Galaxy" },
+        { "architecture", "Category:Architecture" }
+    };
+
+    const char *cat_title = wm_cats[0].title;
+    const char *cat_key = wm_cats[0].key;
+    if (category && category[0] != '\0') {
+        for (size_t i = 0; i < sizeof(wm_cats) / sizeof(wm_cats[0]); i++) {
+            if (strcmp(category, wm_cats[i].key) == 0) {
+                cat_title = wm_cats[i].title;
+                cat_key = wm_cats[i].key;
+                break;
+            }
+        }
+    }
+
+    char cont_token[512] = {0};
+    if (page > 1) {
+        char cont_path[PATH_MAX] = {0};
+        snprintf(cont_path, sizeof(cont_path), "%s/wm-cont-%s-p%d.txt",
+                 get_temp_wall_dir(), cat_key, page);
+        read_trimmed_line(cont_path, cont_token, sizeof(cont_token));
+        if (cont_token[0] == '\0') {
+            emit_wallpapers_json(page, page, NULL, 0);
+            return 0;
+        }
+    }
+
+    char enc_title[256] = {0};
+    char enc_cont[768] = {0};
+    url_encode(cat_title, enc_title, sizeof(enc_title));
+    if (cont_token[0] != '\0') {
+        url_encode(cont_token, enc_cont, sizeof(enc_cont));
+    }
+
+    char url[1400] = {0};
+    if (enc_cont[0] != '\0') {
+        snprintf(url, sizeof(url),
+                 "https://commons.wikimedia.org/w/api.php?action=query&generator=categorymembers"
+                 "&gcmtitle=%s&gcmtype=file&gcmlimit=50&gcmcontinue=%s"
+                 "&prop=imageinfo&iiprop=url|size|mime&iiurlwidth=400&format=json",
+                 enc_title, enc_cont);
+    } else {
+        snprintf(url, sizeof(url),
+                 "https://commons.wikimedia.org/w/api.php?action=query&generator=categorymembers"
+                 "&gcmtitle=%s&gcmtype=file&gcmlimit=50"
+                 "&prop=imageinfo&iiprop=url|size|mime&iiurlwidth=400&format=json",
+                 enc_title);
+    }
+
+    char *buffer = fetch_urls_to_buffer(url, NULL);
+    if (!buffer) {
+        emit_wallpapers_json(page, page, NULL, 0);
+        return 1;
+    }
+
+    char next_cont[512] = {0};
+    const char *cont_pos = strstr(buffer, "\"continue\":");
+    if (cont_pos) {
+        json_extract_string(cont_pos, "gcmcontinue", next_cont, sizeof(next_cont));
+        if (next_cont[0] != '\0') {
+            char next_path[PATH_MAX] = {0};
+            snprintf(next_path, sizeof(next_path), "%s/wm-cont-%s-p%d.txt",
+                     get_temp_wall_dir(), cat_key, page + 1);
+            write_line_file(next_path, next_cont);
+        }
+    }
+
+    const char *pages_pos = strstr(buffer, "\"pages\":");
+    if (!pages_pos) {
+        free(buffer);
+        emit_wallpapers_json(page, page, NULL, 0);
+        return 0;
+    }
+
+    const char *pages_obj = strchr(pages_pos, '{');
+    if (!pages_obj) {
+        free(buffer);
+        emit_wallpapers_json(page, page, NULL, 0);
+        return 0;
+    }
+
+    int min_w = (atleast && atleast[0] != '\0') ? atoi(atleast) : 0;
+    WallpaperItem items[MAX_WALLPAPERS];
+    int count = 0;
+
+    const char *ptr = pages_obj + 1;
+    while (*ptr != '\0' && *ptr != '}' && count < MAX_WALLPAPERS) {
+        const char *brace = strchr(ptr, '{');
+        if (!brace) break;
+        const char *obj_end = find_matching_brace(brace);
+        if (!obj_end) break;
+
+        size_t obj_len = (size_t)(obj_end - brace + 1);
+        char *obj_buf = malloc(obj_len + 1);
+        if (obj_buf) {
+            memcpy(obj_buf, brace, obj_len);
+            obj_buf[obj_len] = '\0';
+
+            int pageid = 0;
+            int w = 0;
+            int h = 0;
+            char title[160] = {0};
+            char mime[64] = {0};
+            json_extract_int(obj_buf, "pageid", &pageid);
+            json_extract_string(obj_buf, "title", title, sizeof(title));
+            json_extract_string(obj_buf, "mime", mime, sizeof(mime));
+            json_extract_int(obj_buf, "width", &w);
+            json_extract_int(obj_buf, "height", &h);
+
+            int is_img_mime = (strcmp(mime, "image/jpeg") == 0 ||
+                               strcmp(mime, "image/png") == 0 ||
+                               strcmp(mime, "image/webp") == 0);
+
+            const char *clean_title = title;
+            if (strncmp(clean_title, "File:", 5) == 0) clean_title += 5;
+
+            int matches_q = 1;
+            if (query && query[0] != '\0') {
+                matches_q = (strcasestr(clean_title, query) != NULL);
+            }
+            int matches_w = (min_w <= 0 || w >= min_w);
+
+            if (pageid > 0 && is_img_mime && matches_q && matches_w) {
+                WallpaperItem *it = &items[count];
+                memset(it, 0, sizeof(*it));
+
+                snprintf(it->id, sizeof(it->id), "wm_%d", pageid);
+                snprintf(it->name, sizeof(it->name), "%.120s", clean_title);
+                char *ext_dot = strrchr(it->name, '.');
+                if (ext_dot) *ext_dot = '\0';
+                snprintf(it->category, sizeof(it->category), "wikimedia");
+                if (w > 0 && h > 0) {
+                    snprintf(it->resolution, sizeof(it->resolution), "%dx%d", w, h);
+                }
+
+                json_extract_string(obj_buf, "url", it->full_url, sizeof(it->full_url));
+                json_extract_string(obj_buf, "thumburl", it->thumb_url, sizeof(it->thumb_url));
+                if (it->thumb_url[0] == '\0') {
+                    size_t flen = strlen(it->full_url);
+                    if (flen >= sizeof(it->thumb_url)) flen = sizeof(it->thumb_url) - 1;
+                    memcpy(it->thumb_url, it->full_url, flen);
+                    it->thumb_url[flen] = '\0';
+                }
+                snprintf(it->color, sizeof(it->color), "#1e1e2e");
+
+                if (it->full_url[0] != '\0') {
+                    count++;
+                }
+            }
+            free(obj_buf);
+        }
+        ptr = obj_end + 1;
+    }
+
+    free(buffer);
+    int last_page = (next_cont[0] != '\0') ? (page + 1) : page;
+    emit_wallpapers_json(page, last_page, items, count);
+    return 0;
+}
+
+static void decode_html_entities(const char *src, char *dst, size_t dst_sz) {
+    if (!dst || dst_sz == 0) return;
+    dst[0] = '\0';
+    if (!src) return;
+
+    size_t i = 0;
+    while (*src && i + 1 < dst_sz) {
+        if (*src == '&') {
+            if (strncmp(src, "&quot;", 6) == 0) {
+                dst[i++] = '"';
+                src += 6;
+                continue;
+            }
+            if (strncmp(src, "&amp;", 5) == 0) {
+                dst[i++] = '&';
+                src += 5;
+                continue;
+            }
+            if (strncmp(src, "&#39;", 5) == 0) {
+                dst[i++] = '\'';
+                src += 5;
+                continue;
+            }
+            if (strncmp(src, "&apos;", 6) == 0) {
+                dst[i++] = '\'';
+                src += 6;
+                continue;
+            }
+            if (strncmp(src, "&lt;", 4) == 0) {
+                dst[i++] = '<';
+                src += 4;
+                continue;
+            }
+            if (strncmp(src, "&gt;", 4) == 0) {
+                dst[i++] = '>';
+                src += 4;
+                continue;
+            }
+        }
+        dst[i++] = *src++;
+    }
+    dst[i] = '\0';
+}
+
+static int extract_param_int_range(const char *start, const char *end, const char *param_eq) {
+    if (!start || !end || end <= start || !param_eq) return 0;
+    size_t plen = strlen(param_eq);
+    const char *cur = start;
+    while (cur < end) {
+        const char *hit = strstr(cur, param_eq);
+        if (!hit || hit >= end) break;
+        if (hit == start || hit[-1] == '&' || hit[-1] == ';' || hit[-1] == '?') {
+            long val = strtol(hit + plen, NULL, 10);
+            if (val > 0 && val <= 32768) return (int)val;
+            return 0;
+        }
+        cur = hit + plen;
+    }
+    return 0;
+}
+
+static int search_bing_daily(const char *query, const char *valid_mkt, const char *res_suffix, int page) {
+    if (page > 1) {
+        emit_wallpapers_json(page, 1, NULL, 0);
+        return 0;
+    }
+
+    char url1[256] = {0};
+    char url2[256] = {0};
+    snprintf(url1, sizeof(url1), "https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=8&mkt=%.12s", valid_mkt);
+    snprintf(url2, sizeof(url2), "https://www.bing.com/HPImageArchive.aspx?format=js&idx=8&n=8&mkt=%.12s", valid_mkt);
+
+    char *buffer = fetch_urls_to_buffer(url1, url2);
+    if (!buffer) {
+        emit_wallpapers_json(1, 1, NULL, 0);
+        return 1;
+    }
+
+    WallpaperItem items[MAX_WALLPAPERS];
+    int count = 0;
+
+    const char *search_pos = buffer;
+    while ((search_pos = strstr(search_pos, "\"images\":")) != NULL && count < MAX_WALLPAPERS) {
+        const char *arr = strchr(search_pos, '[');
+        if (!arr) break;
+        const char *ptr = arr + 1;
+        while (*ptr != '\0' && *ptr != ']' && count < MAX_WALLPAPERS) {
+            if (*ptr != '{') {
+                ptr++;
+                continue;
+            }
+            const char *obj_end = find_matching_brace(ptr);
+            if (!obj_end) break;
+
+            size_t obj_len = (size_t)(obj_end - ptr + 1);
+            char *obj_buf = malloc(obj_len + 1);
+            if (obj_buf) {
+                memcpy(obj_buf, ptr, obj_len);
+                obj_buf[obj_len] = '\0';
+
+                char startdate[32] = {0};
+                char urlbase[256] = {0};
+                char title[128] = {0};
+                char copyright[256] = {0};
+                json_extract_string(obj_buf, "startdate", startdate, sizeof(startdate));
+                json_extract_string(obj_buf, "urlbase", urlbase, sizeof(urlbase));
+                json_extract_string(obj_buf, "title", title, sizeof(title));
+                json_extract_string(obj_buf, "copyright", copyright, sizeof(copyright));
+
+                int matches_query = 1;
+                if (query && query[0] != '\0') {
+                    matches_query = (strcasestr(title, query) != NULL || strcasestr(copyright, query) != NULL);
+                }
+
+                if (matches_query && urlbase[0] != '\0') {
+                    WallpaperItem *it = &items[count];
+                    memset(it, 0, sizeof(*it));
+
+                    snprintf(it->id, sizeof(it->id), "bingd_%.16s_%.8s", startdate[0] ? startdate : "0", valid_mkt);
+                    snprintf(it->name, sizeof(it->name), "%.127s", title[0] ? title : copyright);
+                    snprintf(it->category, sizeof(it->category), "bing");
+                    snprintf(it->resolution, sizeof(it->resolution), "%s", res_suffix);
+                    snprintf(it->full_url, sizeof(it->full_url), "https://www.bing.com%.255s_%.16s.jpg", urlbase, res_suffix);
+                    snprintf(it->thumb_url, sizeof(it->thumb_url), "https://www.bing.com%.255s_400x240.jpg", urlbase);
+                    snprintf(it->color, sizeof(it->color), "#1e1e2e");
+                    count++;
+                }
+                free(obj_buf);
+            }
+            ptr = obj_end + 1;
+        }
+        search_pos = arr + 1;
+    }
+
+    free(buffer);
+    emit_wallpapers_json(1, 1, items, count);
+    return 0;
+}
+
+static int search_bing(const char *query, const char *category, const char *mkt, const char *atleast, int page) {
+    const char *mkt_allowed[] = { "en-US", "pt-BR", "ja-JP", "de-DE", "fr-FR", "zh-CN" };
+    const char *valid_mkt = resolve_from_list(mkt, mkt_allowed, sizeof(mkt_allowed) / sizeof(mkt_allowed[0]), "en-US");
+    const char *res_suffix = (atleast && strcasecmp(atleast, "UHD") == 0) ? "UHD" : "1920x1080";
+
+    if (category && strcmp(category, "daily") == 0) {
+        return search_bing_daily(query, valid_mkt, res_suffix, page);
+    }
+
+    typedef struct {
+        const char *key;
+        const char *terms;
+    } BingCatMap;
+
+    static const BingCatMap bing_cats[] = {
+        { "all",          "4k desktop wallpaper" },
+        { "nature",       "nature landscape 4k wallpaper" },
+        { "space",        "space galaxy nebula 4k wallpaper" },
+        { "cyberpunk",    "cyberpunk neon city 4k wallpaper" },
+        { "minimal",      "minimalist desktop 4k wallpaper" },
+        { "abstract",     "abstract digital art 4k wallpaper" },
+        { "cityscape",    "cityscape skyline night 4k wallpaper" },
+        { "dark",         "dark aesthetic 4k wallpaper" },
+        { "anime",        "anime scenery 4k wallpaper" },
+        { "mountains",    "mountain peaks 4k wallpaper" },
+        { "water",        "ocean coastline 4k wallpaper" },
+        { "forest",       "forest mist pine 4k wallpaper" },
+        { "sunset",       "sunset horizon 4k wallpaper" },
+        { "architecture", "modern architecture 4k wallpaper" },
+        { "cars",         "supercar sports car 4k wallpaper" },
+        { "fantasy",      "fantasy art 4k wallpaper" },
+        { "neon",         "neon synthwave 4k wallpaper" }
+    };
+
+    const char *cat_terms = bing_cats[0].terms;
+    if (category && category[0] != '\0' && strcmp(category, "bing") != 0) {
+        for (size_t i = 0; i < sizeof(bing_cats) / sizeof(bing_cats[0]); i++) {
+            if (strcmp(category, bing_cats[i].key) == 0) {
+                cat_terms = bing_cats[i].terms;
+                break;
+            }
+        }
+    }
+
+    char raw_query[512] = {0};
+    if (query && query[0] != '\0') {
+        if (category && category[0] != '\0' && strcmp(category, "all") != 0 && strcmp(category, "bing") != 0) {
+            snprintf(raw_query, sizeof(raw_query), "%.240s %.48s wallpaper", query, category);
+        } else {
+            snprintf(raw_query, sizeof(raw_query), "%.240s wallpaper", query);
+        }
+    } else {
+        snprintf(raw_query, sizeof(raw_query), "%.128s", cat_terms);
+    }
+
+    int min_w = 0;
+    if (atleast && strcasecmp(atleast, "UHD") == 0) {
+        min_w = 3840;
+    } else if (atleast && atleast[0] != '\0') {
+        min_w = atoi(atleast);
+    }
+
+    char enc_query[768] = {0};
+    url_encode(raw_query, enc_query, sizeof(enc_query));
+
+    int first_offset = (page > 1) ? ((page - 1) * 35 + 1) : 1;
+    char url[1400] = {0};
+    snprintf(url, sizeof(url),
+             "https://www.bing.com/images/async?q=%.700s&first=%d&count=35&relp=35"
+             "&qft=+filterui:imagesize-wallpaper&IID=images.as&SFX=%d&mkt=%.12s&setmkt=%.12s",
+             enc_query, first_offset, page, valid_mkt, valid_mkt);
+
+    char *buffer = fetch_urls_to_buffer(url, NULL);
+    if (!buffer) {
+        emit_wallpapers_json(page, page, NULL, 0);
+        return 1;
+    }
+
+    WallpaperItem items[MAX_WALLPAPERS];
+    int count = 0;
+
+    const char *ptr = buffer;
+    while ((ptr = strstr(ptr, "class=\"iusc\"")) != NULL && count < MAX_WALLPAPERS) {
+        const char *tag_end = strchr(ptr, '>');
+        if (!tag_end) break;
+
+        const char *m_attr = strstr(ptr, " m=\"");
+        if (!m_attr || m_attr > tag_end) {
+            ptr = tag_end + 1;
+            continue;
+        }
+        m_attr += 4;
+        const char *m_end = strchr(m_attr, '"');
+        if (!m_end || m_end > tag_end) {
+            ptr = tag_end + 1;
+            continue;
+        }
+
+        size_t m_len = (size_t)(m_end - m_attr);
+        if (m_len > 0 && m_len < 4096) {
+            char *raw_attr = malloc(m_len + 1);
+            char *obj_buf = malloc(m_len + 1);
+            if (raw_attr && obj_buf) {
+                memcpy(raw_attr, m_attr, m_len);
+                raw_attr[m_len] = '\0';
+                decode_html_entities(raw_attr, obj_buf, m_len + 1);
+
+                WallpaperItem *it = &items[count];
+                memset(it, 0, sizeof(*it));
+
+                char mid_buf[64] = {0};
+                char md5_buf[64] = {0};
+                json_extract_string(obj_buf, "mid", mid_buf, sizeof(mid_buf));
+                json_extract_string(obj_buf, "md5", md5_buf, sizeof(md5_buf));
+                json_extract_string(obj_buf, "murl", it->full_url, sizeof(it->full_url));
+                json_extract_string(obj_buf, "turl", it->thumb_url, sizeof(it->thumb_url));
+                json_extract_string(obj_buf, "t", it->name, sizeof(it->name));
+                if (it->name[0] == '\0') {
+                    json_extract_string(obj_buf, "desc", it->name, sizeof(it->name));
+                }
+
+                int w = extract_param_int_range(ptr, tag_end, "expw=");
+                int h = extract_param_int_range(ptr, tag_end, "exph=");
+                if (w > 0 && h > 0) {
+                    snprintf(it->resolution, sizeof(it->resolution), "%dx%d", w, h);
+                }
+
+                int matches_w = (min_w <= 0 || w <= 0 || w >= min_w);
+                if (matches_w && strncmp(it->full_url, "http", 4) == 0) {
+                    const char *id_src = md5_buf[0] ? md5_buf : mid_buf;
+                    if (id_src[0] != '\0') {
+                        snprintf(it->id, sizeof(it->id), "bing_%.32s", id_src);
+                    } else {
+                        snprintf(it->id, sizeof(it->id), "bing_%016llx",
+                                 (unsigned long long)fnv1a_64(it->full_url));
+                    }
+                    if (it->thumb_url[0] == '\0') {
+                        size_t flen = strlen(it->full_url);
+                        if (flen >= sizeof(it->thumb_url)) flen = sizeof(it->thumb_url) - 1;
+                        memcpy(it->thumb_url, it->full_url, flen);
+                        it->thumb_url[flen] = '\0';
+                    }
+                    snprintf(it->category, sizeof(it->category), "bing");
+                    snprintf(it->color, sizeof(it->color), "#1e1e2e");
+                    count++;
+                }
+            }
+            free(raw_attr);
+            free(obj_buf);
+        }
+        ptr = tag_end + 1;
+    }
+
+    free(buffer);
+    int last_page = (count > 0) ? (page + 1) : page;
+    emit_wallpapers_json(page, last_page, items, count);
+    return 0;
+}
+
+static int search_picsum(const char *query, const char *topic, const char *atleast, int page) {
+    char url[256] = {0};
+    snprintf(url, sizeof(url), "https://picsum.photos/v2/list?page=%d&limit=50", page);
+
+    char *buffer = fetch_urls_to_buffer(url, NULL);
+    if (!buffer) {
+        emit_wallpapers_json(page, 1, NULL, 0);
+        return 1;
+    }
+
+    int is_grayscale = (topic && strcmp(topic, "grayscale") == 0);
+    int min_w = (atleast && atleast[0] != '\0') ? atoi(atleast) : 0;
+    WallpaperItem items[MAX_WALLPAPERS];
+    int count = 0;
+    int raw_objects = 0;
+
+    const char *ptr = buffer;
+    while ((ptr = strchr(ptr, '{')) != NULL && count < MAX_WALLPAPERS) {
+        const char *obj_end = find_matching_brace(ptr);
+        if (!obj_end) break;
+
+        size_t obj_len = (size_t)(obj_end - ptr + 1);
+        char *obj_buf = malloc(obj_len + 1);
+        if (obj_buf) {
+            raw_objects++;
+            memcpy(obj_buf, ptr, obj_len);
+            obj_buf[obj_len] = '\0';
+
+            char pid_str[32] = {0};
+            char author[96] = {0};
+            char dl_url[512] = {0};
+            int w = 0;
+            int h = 0;
+            json_extract_string(obj_buf, "id", pid_str, sizeof(pid_str));
+            json_extract_string(obj_buf, "author", author, sizeof(author));
+            json_extract_string(obj_buf, "download_url", dl_url, sizeof(dl_url));
+            json_extract_int(obj_buf, "width", &w);
+            json_extract_int(obj_buf, "height", &h);
+
+            int matches_q = 1;
+            if (query && query[0] != '\0') {
+                matches_q = (strcasestr(author, query) != NULL || strcasestr(pid_str, query) != NULL);
+            }
+            int matches_w = (min_w <= 0 || w >= min_w);
+
+            if (pid_str[0] != '\0' && dl_url[0] != '\0' && matches_q && matches_w) {
+                WallpaperItem *it = &items[count];
+                memset(it, 0, sizeof(*it));
+                snprintf(it->id, sizeof(it->id), "pic_%.24s%s", pid_str, is_grayscale ? "_gs" : "");
+                snprintf(it->name, sizeof(it->name), "%.120s", author[0] ? author : pid_str);
+                snprintf(it->category, sizeof(it->category), "picsum");
+                if (w > 0 && h > 0) {
+                    snprintf(it->resolution, sizeof(it->resolution), "%dx%d", w, h);
+                }
+                snprintf(it->full_url, sizeof(it->full_url), "%.750s%s",
+                         dl_url, is_grayscale ? "?grayscale" : "");
+                snprintf(it->thumb_url, sizeof(it->thumb_url), "https://picsum.photos/id/%.24s/320/192%s",
+                         pid_str, is_grayscale ? "?grayscale" : "");
+                snprintf(it->color, sizeof(it->color), "#1e1e2e");
+                count++;
+            }
+            free(obj_buf);
+        }
+        ptr = obj_end + 1;
+    }
+
+    free(buffer);
+    int last_page = (raw_objects >= 50) ? (page + 1) : page;
+    emit_wallpapers_json(page, last_page, items, count);
+    return 0;
+}
+
+// Roteia busca local (saved) ou para o provedor online selecionado
+static int do_search(const char *site, const char *query, const char *category, const char *topic,
+                     const char *sort, const char *top_range, const char *atleast, const char *ratios,
+                     const char *license_type, const char *mkt, int page) {
+    (void)license_type;
+    ensure_directories();
+
+    if (category && strcmp(category, "saved") == 0) {
+        return list_saved(query);
+    }
+
+    g_api_cache_path[0] = '\0';
+    int is_random = (sort && strcmp(sort, "random") == 0);
+    if (!is_random) {
+        char cache_dir[PATH_MAX] = {0};
+        snprintf(cache_dir, sizeof(cache_dir), "%s/api-cache", get_temp_wall_dir());
+        mkdir(cache_dir, 0700);
+
+        char key_buf[1024] = {0};
+        snprintf(key_buf, sizeof(key_buf), "%.24s|%.24s|%.32s|%.24s|%.12s|%.24s|%.24s|%.24s|%.12s|%d|%.255s",
+                 site ? site : "", category ? category : "", topic ? topic : "", sort ? sort : "",
+                 top_range ? top_range : "", atleast ? atleast : "", ratios ? ratios : "",
+                 license_type ? license_type : "", mkt ? mkt : "", page, query ? query : "");
+        uint64_t h = fnv1a_64(key_buf);
+        snprintf(g_api_cache_path, sizeof(g_api_cache_path), "%s/%016llx.json",
+                 cache_dir, (unsigned long long)h);
+
+        struct stat st;
+        if (stat(g_api_cache_path, &st) == 0 && st.st_size > 16 && (time(NULL) - st.st_mtime) < 180) {
+            FILE *cf = fopen(g_api_cache_path, "r");
+            if (cf) {
+                char buf[8192];
+                size_t nr = 0;
+                while ((nr = fread(buf, 1, sizeof(buf), cf)) > 0) {
+                    fwrite(buf, 1, nr, stdout);
+                }
+                fclose(cf);
+                return 0;
+            }
+        }
+    }
+
+    if (site && strcmp(site, "konachan") == 0) {
+        return search_moebooru("konachan", query, category, sort, atleast, page);
+    }
+    if (site && strcmp(site, "yandere") == 0) {
+        return search_moebooru("yandere", query, category, sort, atleast, page);
+    }
+    if (site && strcmp(site, "safebooru") == 0) {
+        return search_safebooru(query, category, sort, atleast, page);
+    }
+    if (site && strcmp(site, "wikimedia") == 0) {
+        return search_wikimedia(query, category, atleast, page);
+    }
+    if (site && strcmp(site, "bing") == 0) {
+        return search_bing(query, category, mkt, atleast, page);
+    }
+    if (site && strcmp(site, "picsum") == 0) {
+        return search_picsum(query, topic, atleast, page);
+    }
+    return search_wallhaven(query, category, topic, sort, top_range, atleast, ratios, page);
 }
 
 // Aplica papel de parede temporário (imagens online não salvas vão exclusivamente para /tmp)
@@ -1420,27 +2565,47 @@ int main(int argc, char *argv[]) {
     }
 
     if (strcmp(argv[1], "search") == 0) {
+        const char *site = "wallhaven";
         const char *query = "";
-        const char *category = "general";
+        const char *category = "all";
+        const char *topic = "";
         const char *sort = "date_added";
-        const char *autoria = "all";
+        const char *top_range = "1M";
+        const char *atleast = "";
+        const char *ratios = "";
+        const char *license_type = "";
+        const char *mkt = "en-US";
         int page = 1;
 
         for (int i = 2; i < argc; i++) {
-            if (strcmp(argv[i], "--query") == 0 && i + 1 < argc) {
+            if (strcmp(argv[i], "--site") == 0 && i + 1 < argc) {
+                site = argv[++i];
+            } else if (strcmp(argv[i], "--query") == 0 && i + 1 < argc) {
                 query = argv[++i];
             } else if (strcmp(argv[i], "--category") == 0 && i + 1 < argc) {
                 category = argv[++i];
+            } else if (strcmp(argv[i], "--topic") == 0 && i + 1 < argc) {
+                topic = argv[++i];
             } else if (strcmp(argv[i], "--sort") == 0 && i + 1 < argc) {
                 sort = argv[++i];
+            } else if (strcmp(argv[i], "--top-range") == 0 && i + 1 < argc) {
+                top_range = argv[++i];
+            } else if (strcmp(argv[i], "--atleast") == 0 && i + 1 < argc) {
+                atleast = argv[++i];
+            } else if (strcmp(argv[i], "--ratios") == 0 && i + 1 < argc) {
+                ratios = argv[++i];
+            } else if (strcmp(argv[i], "--license") == 0 && i + 1 < argc) {
+                license_type = argv[++i];
+            } else if (strcmp(argv[i], "--mkt") == 0 && i + 1 < argc) {
+                mkt = argv[++i];
             } else if (strcmp(argv[i], "--autoria") == 0 && i + 1 < argc) {
-                autoria = argv[++i];
+                ++i;
             } else if (strcmp(argv[i], "--page") == 0 && i + 1 < argc) {
                 page = atoi(argv[++i]);
                 if (page < 1) page = 1;
             }
         }
-        return do_search(query, category, sort, autoria, page);
+        return do_search(site, query, category, topic, sort, top_range, atleast, ratios, license_type, mkt, page);
     }
 
     if ((strcmp(argv[1], "delete-saved") == 0 || strcmp(argv[1], "delete") == 0) && argc >= 3) {
