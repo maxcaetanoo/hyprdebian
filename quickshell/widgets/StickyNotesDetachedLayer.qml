@@ -265,18 +265,27 @@ Scope {
 
                 AlignmentGuides {}
 
+                GlassOuterShadow {
+                    anchors.fill: noteCard
+                    active: noteCard.opacity > 0.05
+                    radius: noteCard.radius
+                    opacity: noteCard.opacity
+                    scale: noteCard.scale
+                    z: -1
+                }
+
                 Rectangle {
                     id: noteCard
                     x: noteWin.noteData ? Math.round(noteWin.noteData.x) : 120
                     y: noteWin.noteData ? Math.round(noteWin.noteData.y) : 120
                     width: Math.round(noteWin.sizeSpec.w)
                     height: Math.round(noteWin.sizeSpec.h)
-                    radius: noteWin.sizeSpec.radius
+                    radius: Math.max(20, noteWin.sizeSpec.radius)
                     color: noteWin.palette.paper
-                    border.width: (noteWin.isDragging || noteWin.isHoveringPad) ? 2 : 1
+                    border.width: (noteWin.isDragging || noteWin.isHoveringPad || noteWin.isResizing) ? 2 : 0
                     border.color: (noteWin.isHoveringPad || noteWin.isDragging || noteWin.isResizing)
                         ? Theme.accent
-                        : noteWin.palette.border
+                        : "transparent"
                     clip: true
 
                     opacity: noteWin.isShown ? (noteWin.isHoveringPad ? 0.88 : 1.0) : 0.0
@@ -313,6 +322,8 @@ Scope {
                         isDetachedMode: true
                         isCompactMode: false
                         isHoldDragActive: noteWin.isDragging
+                        hostInstanceKey: noteWin.editorFocusKey
+                        isHostPointerOver: noteWin.isShown && (cardHover.hovered || noteWin.isDragging || noteWin.isResizing)
 
                         onFocusReleaseRequested: {
                             noteWin.isReleasingFocus = true;

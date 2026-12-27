@@ -12,6 +12,8 @@ Item {
     required property real cardRadius
     required property bool isEditMode
     required property bool isDragging
+    property string hostInstanceKey: ""
+    property bool isHostPointerOver: false
 
     readonly property alias editor: padEditor
 
@@ -54,6 +56,8 @@ Item {
         reserveTopRightControls: true
         padPageIndex: StickyNotesStore.activePadIndex
         padPageCount: padBodyRoot.padPages.length
+        hostInstanceKey: padBodyRoot.hostInstanceKey
+        isHostPointerOver: padBodyRoot.isHostPointerOver
 
         onFocusReleaseRequested: padBodyRoot.focusReleaseRequested()
         onPadHoldPressed: (sourceItem, mx, my) => padBodyRoot.padHoldPressed(sourceItem, mx, my)

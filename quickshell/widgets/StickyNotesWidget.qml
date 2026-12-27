@@ -382,18 +382,37 @@ PanelWindow {
             onPressed: if (padBody) padBody.clearPendingDelete()
         }
 
+        GlassOuterShadow {
+            anchors.fill: stackSheet2
+            active: stackSheet2.visible && stackSheet2.opacity > 0.05
+            radius: stackSheet2.radius
+            opacity: stackSheet2.opacity
+            scale: cardContainer.scale
+        }
+
         Rectangle {
+            id: stackSheet2
             visible: root.isWidgetVisible && root.padPages.length > 2
             x: cardContainer.x + 10
             y: cardContainer.y + 8
             width: cardContainer.width - 20
             height: cardContainer.height
             radius: cardContainer.radius
-            color: root.activePalette.border
-            opacity: cardContainer.opacity * 0.45
+            color: root.activePalette.paper
+            border.width: 0
+            opacity: cardContainer.opacity * 0.34
+        }
+
+        GlassOuterShadow {
+            anchors.fill: stackSheet1
+            active: stackSheet1.visible && stackSheet1.opacity > 0.05
+            radius: stackSheet1.radius
+            opacity: stackSheet1.opacity
+            scale: cardContainer.scale
         }
 
         Rectangle {
+            id: stackSheet1
             visible: root.isWidgetVisible && root.padPages.length > 1
             x: cardContainer.x + 5
             y: cardContainer.y + 4
@@ -401,9 +420,16 @@ PanelWindow {
             height: cardContainer.height
             radius: cardContainer.radius
             color: root.activePalette.header
-            border.width: 1
-            border.color: root.activePalette.border
-            opacity: cardContainer.opacity * 0.80
+            border.width: 0
+            opacity: cardContainer.opacity * 0.68
+        }
+
+        GlassOuterShadow {
+            anchors.fill: cardContainer
+            active: cardContainer.opacity > 0.05
+            radius: cardContainer.radius
+            opacity: cardContainer.opacity
+            scale: cardContainer.scale
         }
 
         Rectangle {
@@ -428,12 +454,12 @@ PanelWindow {
                 }
             }
 
-            radius: 18
+            radius: 22
             color: root.activePalette.paper
-            border.width: (root.isEditMode || StickyNotesStore.isDetachedHoveringPad) ? 2 : 1
+            border.width: (root.isEditMode || StickyNotesStore.isDetachedHoveringPad) ? 2 : 0
             border.color: (root.isEditMode || root.isDragging || root.isResizing || StickyNotesStore.isDetachedHoveringPad)
                 ? Theme.accent
-                : root.activePalette.border
+                : "transparent"
             clip: true
 
             opacity: (!root.isWidgetVisible) ? 0.0 : 1.0
@@ -476,6 +502,8 @@ PanelWindow {
                 cardRadius: cardContainer.radius
                 isEditMode: root.isEditMode
                 isDragging: root.isDragging
+                hostInstanceKey: "pad:" + (root.screen ? root.screen.name : "default")
+                isHostPointerOver: root.isWidgetVisible && cardContainer.isPointerOverWidget
 
                 onFocusReleaseRequested: {
                     root.isReleasingFocus = true;
@@ -589,7 +617,7 @@ PanelWindow {
                 height: 24
                 anchors.top: parent.top
                 anchors.right: editBtnItem.left
-                anchors.topMargin: 3
+                anchors.topMargin: 5
                 anchors.rightMargin: 2
                 z: 36
                 visible: WidgetManager.overlayActive
@@ -601,7 +629,7 @@ PanelWindow {
                     radius: 10
                     color: root.isPinned
                         ? Theme.accent
-                        : (pinMouse.containsMouse ? Qt.rgba(0, 0, 0, 0.16) : Qt.rgba(0, 0, 0, 0.08))
+                        : (pinMouse.containsMouse ? Qt.rgba(root.activePalette.ink.r, root.activePalette.ink.g, root.activePalette.ink.b, 0.12) : "transparent")
                     border.width: 0
                     Behavior on color { ColorAnimation { duration: 150 } }
                 }
@@ -612,7 +640,7 @@ PanelWindow {
                     font.family: "JetBrainsMono Nerd Font"
                     font.pixelSize: 10
                     color: root.isPinned ? Theme.bg : root.activePalette.ink
-                    opacity: root.isPinned ? 1.0 : 0.40
+                    opacity: root.isPinned ? 1.0 : (pinMouse.containsMouse ? 0.90 : 0.55)
                     Behavior on opacity { NumberAnimation { duration: 150 } }
                 }
 
@@ -632,8 +660,8 @@ PanelWindow {
                 height: 24
                 anchors.top: parent.top
                 anchors.right: parent.right
-                anchors.topMargin: 3
-                anchors.rightMargin: 4
+                anchors.topMargin: 5
+                anchors.rightMargin: 6
                 z: 35
 
                 opacity: (root.isEditMode || editMouse.containsMouse) ? 1.0 : (cardContainer.isPointerOverWidget ? 0.55 : 0.0)
@@ -646,8 +674,9 @@ PanelWindow {
                     radius: 10
                     color: root.isEditMode
                         ? Theme.accent
-                        : (editMouse.containsMouse ? Qt.rgba(0, 0, 0, 0.16) : Qt.rgba(0, 0, 0, 0.08))
+                        : (editMouse.containsMouse ? Qt.rgba(root.activePalette.ink.r, root.activePalette.ink.g, root.activePalette.ink.b, 0.12) : "transparent")
                     border.width: 0
+                    Behavior on color { ColorAnimation { duration: 150 } }
                 }
 
                 Text {
@@ -754,7 +783,17 @@ PanelWindow {
             }
         }
 
+        GlassOuterShadow {
+            anchors.fill: tearGhostRect
+            active: tearGhostRect.visible
+            radius: tearGhostRect.radius
+            opacity: tearGhostRect.opacity
+            rotation: tearGhostRect.rotation
+            z: tearGhostRect.z - 1
+        }
+
         Rectangle {
+            id: tearGhostRect
             visible: root.isTearingOff
             x: root.tearGhostX
             y: root.tearGhostY

@@ -24,6 +24,8 @@ Item {
     property bool topRightFlat: false
     property int padPageIndex: 0
     property int padPageCount: 1
+    property string hostInstanceKey: ""
+    property bool isHostPointerOver: false
 
     // Modos estilo Neovim: "none" | "normal" | "insert" | "visual"
     property string vimMode: "none"
@@ -85,6 +87,64 @@ Item {
     readonly property var palette: StickyNotesStore.getPaperPalette(noteData ? noteData.paperColor : "color3")
     readonly property var nextPalette: StickyNotesStore.nextPadPalette
     readonly property var displayLines: StickyNotesStore.parseDisplayLines(editorRoot.liveContent)
+    readonly property var checkLinesMeta: {
+        let lines = (editorRoot.liveContent || "").split("\n");
+        let list = [];
+        let offset = 0;
+        for (let i = 0; i < lines.length; i++) {
+            let line = lines[i];
+            let m = line.match(/^\[([ xX])\](?: |$)/);
+            if (m) {
+                list.push({
+                    lineIndex: i,
+                    charStart: offset,
+                    checked: (m[1] === "x" || m[1] === "X")
+                });
+            }
+            offset += line.length + 1;
+        }
+        return list;
+    }
+
+    function syncHostHoverState(): void {
+        if (!editorRoot.isHostPointerOver && editorRoot.noteData) {
+            editorRoot.flushAndBroadcastEdits();
+        }
+        if (editorRoot.hostInstanceKey.length > 0) {
+            StickyNotesStore.setNotePointerHovered(
+                editorRoot.hostInstanceKey,
+                editorRoot.noteData ? editorRoot.noteData.id : "",
+                editorRoot.isHostPointerOver
+            );
+        }
+    }
+
+    onIsHostPointerOverChanged: syncHostHoverState()
+    Component.onDestruction: {
+        if (editorRoot.hostInstanceKey.length > 0) {
+            StickyNotesStore.setNotePointerHovered(editorRoot.hostInstanceKey, "", false);
+        }
+    }
+
+    function toggleCheckInLiveEdit(charStart): void {
+        if (!editorRoot.noteData || !mainEdit) return;
+        let src = mainEdit.text;
+        if (charStart < 0 || charStart + 3 > src.length) return;
+        let slice = src.slice(charStart, charStart + 3);
+        let replacement = (slice === "[ ]") ? "[x]" : ((slice === "[x]" || slice === "[X]") ? "[ ]" : "");
+        if (replacement.length === 0) return;
+        let savedCur = mainEdit.cursorPosition;
+        let updated = src.slice(0, charStart) + replacement + src.slice(charStart + 3);
+        editorRoot.isApplyingExternalSync = true;
+        mainEdit.text = updated;
+        mainEdit.cursorPosition = Math.min(updated.length, savedCur);
+        editorRoot.isApplyingExternalSync = false;
+        editorRoot.liveContent = updated;
+        StickyNotesStore.setNoteContent(editorRoot.noteData.id, updated, false);
+        StickyNotesStore.broadcastNoteSync(editorRoot.noteData.id);
+        mainEdit.layoutVersion += 1;
+        mainEdit.forceActiveFocus();
+    }
 
     signal tearOffRequested()
     signal tearDragStarted(var sourceItem, real mx, real my)
@@ -170,6 +230,7 @@ Item {
                 titleInput.text = expectedTitle;
             }
         }
+        Qt.callLater(editorRoot.syncHostHoverState);
     }
 
     function triggerPageBadge(): void {
@@ -308,7 +369,9 @@ Item {
         editorRoot.vimMode = "insert";
         let bounds = getLineCharBounds(editorRoot.liveContent, lineIdx !== undefined ? lineIdx : editorRoot.selectedLineIndex);
         editorRoot.selectedLineIndex = bounds.index;
-        let targetPos = atStart ? bounds.start : bounds.end;
+        let pm = bounds.text.match(/^\[[ xX]\] ?/);
+        let safeStart = bounds.start + (pm ? pm[0].length : 0);
+        let targetPos = atStart ? safeStart : bounds.end;
         Qt.callLater(() => {
             if (mainEdit && editorRoot.isBodyEditing) {
                 if (mainEdit.text !== editorRoot.liveContent) {
@@ -316,6 +379,7 @@ Item {
                 }
                 mainEdit.cursorPosition = Math.max(0, Math.min(mainEdit.text.length, targetPos));
                 mainEdit.forceActiveFocus();
+                mainEdit.layoutVersion += 1;
                 editorRoot.ensureCaretVisible(mainEdit);
             }
         });
@@ -756,7 +820,7 @@ Item {
         Rectangle {
             id: headerStrip
             Layout.fillWidth: true
-            Layout.preferredHeight: editorRoot.isCompactMode ? 24 : 30
+            Layout.preferredHeight: editorRoot.isCompactMode ? 28 : 34
             color: editorRoot.palette.header
             topLeftRadius: editorRoot.topLeftFlat ? 0 : editorRoot.cornerRadius
             topRightRadius: editorRoot.topRightFlat ? 0 : editorRoot.cornerRadius
@@ -764,8 +828,8 @@ Item {
             bottomRightRadius: 0
 
             readonly property int rightMarginReserved: (editorRoot.isDetachedMode || !editorRoot.reserveTopRightControls)
-                ? 10
-                : (WidgetManager.overlayActive ? 56 : 28)
+                ? 12
+                : (WidgetManager.overlayActive ? 60 : 32)
 
             readonly property var activeTabItem: {
                 let _v = StickyNotesStore.storeVersion;
@@ -791,20 +855,21 @@ Item {
             Connections {
                 target: editorRoot
                 function onPadPageIndexChanged() {
+                    tabsBarContainer.hoveredInactiveTabId = "";
+                    tabsBarContainer.hoveredInactiveWidth = 0;
                     Qt.callLater(headerStrip.ensureActiveTabVisible);
                 }
                 function onPadPageCountChanged() {
+                    tabsBarContainer.hoveredInactiveTabId = "";
+                    tabsBarContainer.hoveredInactiveWidth = 0;
                     Qt.callLater(headerStrip.ensureActiveTabVisible);
                 }
-            }
-
-            Rectangle {
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                height: 1
-                color: editorRoot.palette.border
-                opacity: 0.45
+                function onIsHostPointerOverChanged() {
+                    if (!editorRoot.isHostPointerOver) {
+                        tabsBarContainer.hoveredInactiveTabId = "";
+                        tabsBarContainer.hoveredInactiveWidth = 0;
+                    }
+                }
             }
 
             MouseArea {
@@ -827,16 +892,30 @@ Item {
                 onCanceled: editorRoot.padHoldReleased()
             }
 
-            // Ícone fixo apenas para folha destacada (sem múltiplas abas)
+            // Ícone fixo apenas para folha destacada (com ponto amarelo opcional se não salva)
+            Rectangle {
+                visible: editorRoot.isDetachedMode
+                    && Boolean(editorRoot.noteData && StickyNotesStore.dirtyVersion >= 0 && StickyNotesStore.isNoteDirty(editorRoot.noteData.id))
+                anchors.left: parent.left
+                anchors.leftMargin: 12
+                anchors.verticalCenter: parent.verticalCenter
+                width: 7
+                height: 7
+                radius: 3.5
+                color: "#facc15"
+                border.width: 0
+            }
+
             Text {
                 visible: editorRoot.isDetachedMode
                 anchors.left: parent.left
-                anchors.leftMargin: 10
+                anchors.leftMargin: (editorRoot.noteData && StickyNotesStore.dirtyVersion >= 0 && StickyNotesStore.isNoteDirty(editorRoot.noteData.id)) ? 24 : 13
                 anchors.verticalCenter: parent.verticalCenter
                 text: "󰐃"
                 font.family: "JetBrainsMono Nerd Font"
                 font.pixelSize: editorRoot.isCompactMode ? 11 : 12
                 color: editorRoot.palette.accent
+                opacity: 0.85
             }
 
             // Linha única de abas em círculos + botão "+" no bloco principal
@@ -847,26 +926,35 @@ Item {
                 anchors.bottom: parent.bottom
                 anchors.left: parent.left
                 anchors.right: parent.right
-                anchors.leftMargin: 8
+                anchors.leftMargin: 12
                 anchors.rightMargin: headerStrip.rightMarginReserved
 
-                readonly property int inactiveSlotW: 16
+                readonly property int inactiveSlotW: 22
                 readonly property int tabSpacing: 4
                 readonly property int addBtnSize: 20
+                property string hoveredInactiveTabId: ""
+                property real hoveredInactiveWidth: 0
+                readonly property real maxHoverTabW: Math.max(76, Math.floor(tabsFlick.width * 0.48))
+                readonly property real resolvedHoverW: (hoveredInactiveTabId.length > 0)
+                    ? Math.min(maxHoverTabW, Math.max(inactiveSlotW, hoveredInactiveWidth))
+                    : inactiveSlotW
                 readonly property int inactiveSlotsWidth: {
                     let _v = StickyNotesStore.storeVersion;
                     let _p = editorRoot.pendingDeleteTabId;
+                    let _h = hoveredInactiveTabId;
+                    let _hw = resolvedHoverW;
                     let pages = StickyNotesStore.padPages;
                     let total = 0;
                     for (let i = 0; i < pages.length; i++) {
                         if (i === editorRoot.padPageIndex) continue;
                         let isDel = pages[i] && (pages[i].id === editorRoot.pendingDeleteTabId);
-                        total += (isDel ? 22 : inactiveSlotW) + tabSpacing;
+                        let isHoverExp = !isDel && pages[i] && (pages[i].id === _h);
+                        total += (isDel ? 22 : (isHoverExp ? _hw : inactiveSlotW)) + tabSpacing;
                     }
                     return total;
                 }
                 readonly property real expandedTabW: Math.max(
-                    108,
+                    76,
                     Math.min(
                         tabsFlick.width,
                         tabsFlick.width - inactiveSlotsWidth
@@ -901,20 +989,36 @@ Item {
 
                                 readonly property bool isActiveTab: index === editorRoot.padPageIndex
                                 readonly property bool isPendingDelete: Boolean(modelData && modelData.id === editorRoot.pendingDeleteTabId)
+                                readonly property bool isUnsavedDotShown: Boolean(modelData && StickyNotesStore.dirtyVersion >= 0 && StickyNotesStore.isNoteDirty(modelData.id))
+                                readonly property bool isHoveredExpanded: !isActiveTab && !isPendingDelete
+                                    && Boolean(modelData && modelData.id === tabsBarContainer.hoveredInactiveTabId)
+                                readonly property string tabDisplayTitle: (modelData && modelData.title && modelData.title.trim().length > 0)
+                                    ? modelData.title.trim()
+                                    : (I18n.t("notesUntitledPage") + " " + (index + 1))
                                 readonly property var tabPal: StickyNotesStore.getPaperPalette(modelData.paperColor)
+
+                                TextMetrics {
+                                    id: inactiveTabMetrics
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.bold: true
+                                    font.pixelSize: 11
+                                    text: tabDelegate.tabDisplayTitle
+                                }
 
                                 anchors.verticalCenter: parent.verticalCenter
                                 width: isActiveTab
                                     ? tabsBarContainer.expandedTabW
-                                    : (isPendingDelete ? 22 : tabsBarContainer.inactiveSlotW)
+                                    : (isPendingDelete ? 22 : (isHoveredExpanded ? tabsBarContainer.resolvedHoverW : tabsBarContainer.inactiveSlotW))
                                 height: 22
 
                                 Behavior on width {
-                                    NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+                                    NumberAnimation { duration: 190; easing.type: Easing.OutCubic }
                                 }
 
                                 onWidthChanged: {
-                                    if (isActiveTab) headerStrip.ensureActiveTabVisible();
+                                    if (isActiveTab && tabsBarContainer.hoveredInactiveTabId.length === 0) {
+                                        headerStrip.ensureActiveTabVisible();
+                                    }
                                 }
 
                                 onIsPendingDeleteChanged: {
@@ -931,52 +1035,56 @@ Item {
                                     }
                                 }
 
-                                // Círculo que se expande para pílula com título quando ativo (ou fica vermelho com lixeira ao clicar com botão direito)
+                                // Pílula/círculo sem borda com altura uniforme (22px); inativa expande no hover para revelar o nome
                                 Rectangle {
                                     id: tabPill
                                     anchors.verticalCenter: parent.verticalCenter
-                                    anchors.horizontalCenter: tabDelegate.isActiveTab ? undefined : parent.horizontalCenter
-                                    anchors.left: tabDelegate.isActiveTab ? parent.left : undefined
-                                    width: tabDelegate.isActiveTab
-                                        ? parent.width
-                                        : (tabDelegate.isPendingDelete ? 20 : (tabCircleHover.hovered ? 14 : 12))
-                                    height: tabDelegate.isActiveTab
-                                        ? 22
-                                        : (tabDelegate.isPendingDelete ? 20 : (tabCircleHover.hovered ? 14 : 12))
-                                    radius: height / 2
+                                    anchors.left: parent.left
+                                    width: parent.width
+                                    height: 22
+                                    radius: 11
+                                    clip: true
                                     color: tabDelegate.isPendingDelete
                                         ? Theme.dangerRed
                                         : (tabDelegate.isActiveTab
-                                            ? Qt.rgba(0, 0, 0, editorRoot.palette.isAdaptive ? 0.22 : 0.09)
-                                            : tabPal.paper)
-                                    border.width: tabDelegate.isActiveTab ? 1 : 1.5
-                                    border.color: tabDelegate.isPendingDelete
-                                        ? Qt.darker(Theme.dangerRed, 1.2)
-                                        : (tabDelegate.isActiveTab
-                                            ? (titleInput.activeFocus
-                                                ? editorRoot.palette.accent
-                                                : Qt.rgba(editorRoot.palette.ink.r, editorRoot.palette.ink.g, editorRoot.palette.ink.b, 0.16))
-                                            : (tabCircleHover.hovered
-                                                ? editorRoot.palette.accent
-                                                : Qt.rgba(editorRoot.palette.ink.r, editorRoot.palette.ink.g, editorRoot.palette.ink.b, 0.42)))
+                                            ? Qt.rgba(editorRoot.palette.ink.r, editorRoot.palette.ink.g, editorRoot.palette.ink.b, editorRoot.palette.isAdaptive ? 0.16 : 0.065)
+                                            : (tabDelegate.isHoveredExpanded
+                                                ? Qt.rgba(editorRoot.palette.ink.r, editorRoot.palette.ink.g, editorRoot.palette.ink.b, editorRoot.palette.isAdaptive ? 0.22 : 0.105)
+                                                : Qt.rgba(editorRoot.palette.ink.r, editorRoot.palette.ink.g, editorRoot.palette.ink.b, editorRoot.palette.isAdaptive ? 0.14 : 0.065)))
+                                    border.width: tabDelegate.isPendingDelete ? 1 : 0
+                                    border.color: tabDelegate.isPendingDelete ? Qt.darker(Theme.dangerRed, 1.2) : "transparent"
 
-                                    Behavior on width { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-                                    Behavior on height { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
                                     Behavior on color { ColorAnimation { duration: 150 } }
-                                    Behavior on border.color { ColorAnimation { duration: 150 } }
 
-                                    // Bolinha interna representando a aba quando expandida (oculta se estiver em remoção)
+                                    // Bolinha amarela apenas enquanto há alterações não salvas na nota ativa
                                     Rectangle {
-                                        visible: tabDelegate.isActiveTab && !tabDelegate.isPendingDelete
+                                        visible: tabDelegate.isActiveTab && !tabDelegate.isPendingDelete && tabDelegate.isUnsavedDotShown
                                         anchors.left: parent.left
-                                        anchors.leftMargin: 7
+                                        anchors.leftMargin: 8
                                         anchors.verticalCenter: parent.verticalCenter
-                                        width: 8
-                                        height: 8
-                                        radius: 4
-                                        color: tabPal.accent
-                                        border.width: 1
-                                        border.color: Qt.rgba(editorRoot.palette.ink.r, editorRoot.palette.ink.g, editorRoot.palette.ink.b, 0.22)
+                                        width: 7
+                                        height: 7
+                                        radius: 3.5
+                                        color: "#facc15"
+                                        border.width: 0
+                                    }
+
+                                    // Nome exibido dentro da aba inativa ao expandir sob o cursor
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        anchors.left: parent.left
+                                        anchors.right: parent.right
+                                        anchors.leftMargin: 9
+                                        anchors.rightMargin: 9
+                                        visible: !tabDelegate.isActiveTab && !tabDelegate.isPendingDelete && tabPill.width > 34
+                                        opacity: (tabDelegate.isHoveredExpanded && tabPill.width > 38) ? 1.0 : 0.0
+                                        text: tabDelegate.tabDisplayTitle
+                                        font.family: "JetBrainsMono Nerd Font"
+                                        font.bold: true
+                                        font.pixelSize: 11
+                                        color: editorRoot.palette.ink
+                                        elide: Text.ElideRight
+                                        Behavior on opacity { NumberAnimation { duration: 130 } }
                                     }
 
                                     // Ícone de lixeira dentro do círculo vermelho quando a aba inativa for marcada para exclusão
@@ -1029,6 +1137,22 @@ Item {
 
                                 HoverHandler {
                                     id: tabCircleHover
+                                    onHoveredChanged: {
+                                        if (tabDelegate.isActiveTab || tabDelegate.isPendingDelete || editorRoot.isEditLocked) {
+                                            if (tabDelegate.modelData && tabsBarContainer.hoveredInactiveTabId === tabDelegate.modelData.id) {
+                                                tabsBarContainer.hoveredInactiveTabId = "";
+                                                tabsBarContainer.hoveredInactiveWidth = 0;
+                                            }
+                                            return;
+                                        }
+                                        if (hovered && tabDelegate.modelData) {
+                                            tabsBarContainer.hoveredInactiveTabId = tabDelegate.modelData.id;
+                                            tabsBarContainer.hoveredInactiveWidth = Math.max(58, Math.ceil(inactiveTabMetrics.advanceWidth) + 22);
+                                        } else if (!hovered && tabDelegate.modelData && tabsBarContainer.hoveredInactiveTabId === tabDelegate.modelData.id) {
+                                            tabsBarContainer.hoveredInactiveTabId = "";
+                                            tabsBarContainer.hoveredInactiveWidth = 0;
+                                        }
+                                    }
                                 }
 
                                 MouseArea {
@@ -1106,21 +1230,22 @@ Item {
 
                 readonly property bool isActivePendingDelete: !editorRoot.isDetachedMode
                     && Boolean(editorRoot.noteData && editorRoot.pendingDeleteTabId === editorRoot.noteData.id)
+                readonly property bool isActiveUnsaved: Boolean(editorRoot.noteData && StickyNotesStore.dirtyVersion >= 0 && StickyNotesStore.isNoteDirty(editorRoot.noteData.id))
 
                 x: editorRoot.isDetachedMode
-                    ? 28
+                    ? (isActiveUnsaved ? 42 : 31)
                     : Math.max(
                         tabsBarContainer.x,
-                        tabsBarContainer.x + (headerStrip.activeTabItem ? (headerStrip.activeTabItem.x - tabsFlick.contentX + (isActivePendingDelete ? 9 : 20)) : 20)
+                        tabsBarContainer.x + (headerStrip.activeTabItem ? (headerStrip.activeTabItem.x - tabsFlick.contentX + ((isActiveUnsaved && !isActivePendingDelete) ? 20 : 9)) : 9)
                     )
-                y: editorRoot.isDetachedMode ? 0 : 4
+                y: editorRoot.isDetachedMode ? 0 : (editorRoot.isCompactMode ? 3 : 6)
                 width: editorRoot.isDetachedMode
-                    ? Math.max(40, headerStrip.width - 28 - headerStrip.rightMarginReserved)
+                    ? Math.max(40, headerStrip.width - (isActiveUnsaved ? 39 : 28) - headerStrip.rightMarginReserved)
                     : Math.max(
                         32,
                         Math.min(
-                            tabsBarContainer.x + tabsFlick.width - x - (isActivePendingDelete ? 25 : 4),
-                            headerStrip.activeTabItem ? (headerStrip.activeTabItem.width - (isActivePendingDelete ? 34 : 26)) : 100
+                            tabsBarContainer.x + tabsFlick.width - x - (isActivePendingDelete ? 25 : 6),
+                            headerStrip.activeTabItem ? (headerStrip.activeTabItem.width - (isActivePendingDelete ? 34 : ((isActiveUnsaved ? 26 : 15)))) : 100
                         )
                     )
                 height: editorRoot.isDetachedMode ? headerStrip.height : 22
@@ -1307,9 +1432,9 @@ Item {
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.topMargin: 10
-                    anchors.leftMargin: 10
-                    anchors.rightMargin: 10
-                    spacing: 4
+                    anchors.leftMargin: 14
+                    anchors.rightMargin: 14
+                    spacing: 5
 
                     // Placeholder quando a nota está completamente vazia
                     Text {
@@ -1345,36 +1470,53 @@ Item {
                                 && editorRoot.selectedLineIndex === modelData.lineIndex
 
                             width: richLinesCol.width
-                            height: Math.max(18, lineRow.implicitHeight)
-                            radius: 4
+                            height: Math.max(19, lineRow.implicitHeight)
+                            radius: 6
                             color: isSelectedLine
-                                ? Qt.rgba(0, 0, 0, editorRoot.palette.isAdaptive ? 0.16 : 0.07)
+                                ? Qt.rgba(editorRoot.palette.ink.r, editorRoot.palette.ink.g, editorRoot.palette.ink.b, editorRoot.palette.isAdaptive ? 0.14 : 0.06)
                                 : "transparent"
 
                             RowLayout {
                                 id: lineRow
                                 anchors.left: parent.left
                                 anchors.right: parent.right
-                                spacing: 6
+                                spacing: 7
 
-                                // Checkbox interativo (não selecionável nem copiável!)
+                                // Checkbox HTML interativa sem bordas (fundo suave da barra superior / accent quando marcada)
                                 Item {
                                     visible: lineDelegate.isCheck
-                                    Layout.preferredWidth: 16
+                                    Layout.preferredWidth: 18
                                     Layout.preferredHeight: 18
                                     Layout.alignment: Qt.AlignTop
 
-                                    Text {
+                                    Rectangle {
                                         anchors.centerIn: parent
-                                        text: lineDelegate.isChecked ? "󰄲" : "󰄱"
-                                        font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: 14
-                                        color: lineDelegate.isChecked ? editorRoot.palette.accent : editorRoot.palette.muted
-                                        opacity: 1.0
+                                        width: 16
+                                        height: 16
+                                        radius: 5
+                                        color: lineDelegate.isChecked
+                                            ? editorRoot.palette.accent
+                                            : (lineCheckMouse.containsMouse
+                                                ? Theme.mixOpaque(editorRoot.palette.header, editorRoot.palette.accent, 0.25)
+                                                : editorRoot.palette.header)
+                                        border.width: 0
+                                        Behavior on color { ColorAnimation { duration: 140 } }
+
+                                        Text {
+                                            anchors.centerIn: parent
+                                            visible: lineDelegate.isChecked
+                                            text: "󰄬"
+                                            font.family: "JetBrainsMono Nerd Font"
+                                            font.bold: true
+                                            font.pixelSize: 10
+                                            color: editorRoot.palette.isAdaptive ? "#11111b" : "#ffffff"
+                                        }
                                     }
 
                                     MouseArea {
+                                        id: lineCheckMouse
                                         anchors.fill: parent
+                                        hoverEnabled: true
                                         cursorShape: Qt.PointingHandCursor
                                         enabled: !editorRoot.isEditLocked
                                         onClicked: {
@@ -1413,8 +1555,9 @@ Item {
                                     font.pixelSize: 11
                                     font.strikeout: lineDelegate.isCheck && lineDelegate.isChecked
                                     color: (lineDelegate.isCheck && lineDelegate.isChecked) ? editorRoot.palette.muted : editorRoot.palette.ink
-                                    opacity: 1.0
-                                    lineHeight: 1.28
+                                    opacity: (lineDelegate.isCheck && lineDelegate.isChecked) ? 0.65 : 1.0
+                                    lineHeight: 1.30
+                                    Behavior on opacity { NumberAnimation { duration: 150 } }
 
                                     MouseArea {
                                         anchors.fill: parent
@@ -1428,7 +1571,7 @@ Item {
                     }
                 }
 
-                // B. MODO EDIÇÃO CONTÍNUA ÚNICA (Um único TextEdit para toda a nota — setas ↑/↓/←/→ fluem livremente!)
+                // B. MODO EDIÇÃO CONTÍNUA ÚNICA (Um único TextEdit com checkboxes HTML ao vivo sobre [ ] e [x]!)
                 TextEdit {
                     id: mainEdit
                     visible: editorRoot.isBodyEditing
@@ -1436,8 +1579,8 @@ Item {
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.topMargin: 10
-                    anchors.leftMargin: 10
-                    anchors.rightMargin: 10
+                    anchors.leftMargin: 14
+                    anchors.rightMargin: 14
                     wrapMode: TextEdit.Wrap
                     text: editorRoot.liveContent
                     font.family: "JetBrainsMono Nerd Font"
@@ -1446,6 +1589,26 @@ Item {
                     selectionColor: editorRoot.palette.accent
                     selectedTextColor: "#ffffff"
                     selectByMouse: true
+
+                    property int layoutVersion: 0
+
+                    onWidthChanged: Qt.callLater(() => mainEdit.layoutVersion += 1)
+                    onVisibleChanged: if (visible) Qt.callLater(() => mainEdit.layoutVersion += 1)
+                    onLineCountChanged: Qt.callLater(() => mainEdit.layoutVersion += 1)
+
+                    onCursorPositionChanged: {
+                        if (visible && activeFocus && selectedText.length === 0) {
+                            let curIdx = editorRoot.getLineIndexFromCursor(text, cursorPosition);
+                            let bounds = editorRoot.getLineCharBounds(text, curIdx);
+                            let pm = bounds.text.match(/^\[[ xX]\](?: |$)/);
+                            if (pm) {
+                                let afterPrefix = bounds.start + pm[0].length;
+                                if (cursorPosition > bounds.start && cursorPosition < afterPrefix) {
+                                    cursorPosition = afterPrefix;
+                                }
+                            }
+                        }
+                    }
 
                     onCursorRectangleChanged: {
                         if (visible && activeFocus) {
@@ -1467,11 +1630,106 @@ Item {
                             editorRoot.liveContent = text;
                             StickyNotesStore.setNoteContent(editorRoot.noteData.id, text, false);
                         }
+                        Qt.callLater(() => mainEdit.layoutVersion += 1);
+                    }
+
+                    // Overlays ao vivo convertendo "[ ]" e "[x]" em checkboxes HTML clicáveis durante a escrita
+                    Repeater {
+                        model: editorRoot.isBodyEditing ? editorRoot.checkLinesMeta : []
+
+                        delegate: Item {
+                            id: liveCheckOverlay
+                            required property var modelData
+
+                            readonly property rect startRect: {
+                                let _v = mainEdit.layoutVersion;
+                                if (!mainEdit.visible || modelData.charStart < 0 || modelData.charStart + 3 > mainEdit.text.length) {
+                                    return Qt.rect(0, 0, 0, 0);
+                                }
+                                return mainEdit.positionToRectangle(modelData.charStart);
+                            }
+                            readonly property rect endRect: {
+                                let _v = mainEdit.layoutVersion;
+                                if (!mainEdit.visible || modelData.charStart < 0 || modelData.charStart + 3 > mainEdit.text.length) {
+                                    return Qt.rect(0, 0, 0, 0);
+                                }
+                                return mainEdit.positionToRectangle(modelData.charStart + 3);
+                            }
+
+                            visible: mainEdit.visible && endRect.x > startRect.x && startRect.height > 4
+                            x: Math.floor(startRect.x) - 1
+                            y: Math.floor(startRect.y)
+                            width: Math.max(20, Math.ceil(endRect.x - startRect.x) + 2)
+                            height: Math.max(17, Math.ceil(startRect.height))
+                            z: 10
+
+                            Rectangle {
+                                anchors.fill: parent
+                                color: editorRoot.palette.paper
+                            }
+
+                            Rectangle {
+                                anchors.centerIn: parent
+                                width: 16
+                                height: 16
+                                radius: 5
+                                color: liveCheckOverlay.modelData.checked
+                                    ? editorRoot.palette.accent
+                                    : (liveChkMouse.containsMouse
+                                        ? Theme.mixOpaque(editorRoot.palette.header, editorRoot.palette.accent, 0.25)
+                                        : editorRoot.palette.header)
+                                border.width: 0
+                                Behavior on color { ColorAnimation { duration: 140 } }
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    visible: liveCheckOverlay.modelData.checked
+                                    text: "󰄬"
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.bold: true
+                                    font.pixelSize: 10
+                                    color: editorRoot.palette.isAdaptive ? "#11111b" : "#ffffff"
+                                }
+                            }
+
+                            MouseArea {
+                                id: liveChkMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onPressed: mouse => { mouse.accepted = true; }
+                                onClicked: editorRoot.toggleCheckInLiveEdit(liveCheckOverlay.modelData.charStart)
+                            }
+                        }
                     }
 
                     Keys.onPressed: event => {
                         let ctrl = Boolean(event.modifiers & Qt.ControlModifier);
                         let shift = Boolean(event.modifiers & Qt.ShiftModifier);
+
+                        // Backspace logo após a checkbox HTML remove todo o prefixo [ ] / [x] de uma vez
+                        if (!ctrl && !shift && event.key === Qt.Key_Backspace && selectedText.length === 0) {
+                            let curIdx = editorRoot.getLineIndexFromCursor(text, cursorPosition);
+                            let bounds = editorRoot.getLineCharBounds(text, curIdx);
+                            let pm = bounds.text.match(/^\[[ xX]\](?: |$)/);
+                            if (pm && cursorPosition === bounds.start + pm[0].length) {
+                                event.accepted = true;
+                                remove(bounds.start, bounds.start + pm[0].length);
+                                return;
+                            }
+                        }
+                        if (!ctrl && !shift && event.key === Qt.Key_Left && selectedText.length === 0) {
+                            let curIdx = editorRoot.getLineIndexFromCursor(text, cursorPosition);
+                            let bounds = editorRoot.getLineCharBounds(text, curIdx);
+                            let pm = bounds.text.match(/^\[[ xX]\](?: |$)/);
+                            if (pm && cursorPosition === bounds.start + pm[0].length) {
+                                event.accepted = true;
+                                if (curIdx > 0) {
+                                    cursorPosition = Math.max(0, bounds.start - 1);
+                                }
+                                return;
+                            }
+                        }
 
                         // Intercepta Ctrl+C e Ctrl+X para NUNCA copiar caixas de checkbox nem bullets de tópicos!
                         if (ctrl && event.key === Qt.Key_C) {
@@ -1567,6 +1825,15 @@ Item {
             }
 
             // Contador de páginas flutuante dentro da página (aparece SOMENTE ao alternar de página)
+            GlassOuterShadow {
+                anchors.fill: pageCounterOverlay
+                active: pageCounterOverlay.visible && pageCounterOverlay.opacity > 0.05
+                radius: pageCounterOverlay.radius
+                opacity: pageCounterOverlay.opacity
+                intensity: 0.65
+                z: pageCounterOverlay.z - 1
+            }
+
             Rectangle {
                 id: pageCounterOverlay
                 visible: !editorRoot.isDetachedMode && editorRoot.padPageCount > 1 && opacity > 0.01
@@ -1597,6 +1864,16 @@ Item {
             }
 
             // Popover flutuante de seleção de cor (Círculos estilo ThemeScreen.qml + Conta-Gotas do sistema)
+            GlassOuterShadow {
+                anchors.fill: colorPopover
+                active: colorPopover.visible && colorPopover.opacity > 0.05
+                radius: colorPopover.radius
+                opacity: colorPopover.opacity
+                scale: colorPopover.scale
+                intensity: 0.75
+                z: colorPopover.z - 1
+            }
+
             Rectangle {
                 id: colorPopover
                 visible: opacity > 0.01 && !editorRoot.isEditLocked
@@ -1743,7 +2020,17 @@ Item {
             }
 
             // Toast discreto de feedback (COPY / YANK / CUT / PASTE / SAVED)
+            GlassOuterShadow {
+                anchors.fill: statusToastRect
+                active: statusToastRect.visible && statusToastRect.opacity > 0.05
+                radius: statusToastRect.radius
+                opacity: statusToastRect.opacity
+                intensity: 0.65
+                z: statusToastRect.z - 1
+            }
+
             Rectangle {
+                id: statusToastRect
                 visible: opacity > 0.01
                 opacity: editorRoot.statusToastText.length > 0 ? 1.0 : 0.0
                 anchors.bottom: parent.bottom
@@ -1789,7 +2076,11 @@ Item {
                 anchors.right: parent.right
                 y: 0
                 height: editorRoot.footerFullHeight
-                color: Qt.rgba(0, 0, 0, editorRoot.palette.isAdaptive ? 0.14 : 0.06)
+                color: editorRoot.palette.header
+                topLeftRadius: 0
+                topRightRadius: 0
+                bottomLeftRadius: editorRoot.cornerRadius
+                bottomRightRadius: editorRoot.cornerRadius
 
                 HoverHandler {
                     id: footerHoverHandler
@@ -1817,8 +2108,8 @@ Item {
 
                 RowLayout {
                     anchors.fill: parent
-                    anchors.leftMargin: 8
-                    anchors.rightMargin: editorRoot.isDetachedMode ? 8 : 28
+                    anchors.leftMargin: 12
+                    anchors.rightMargin: editorRoot.isDetachedMode ? 12 : 30
                     spacing: 4
 
                     // Esquerda: Negrito, Itálico, Checklist, Tópico + Modo Vim
@@ -2184,7 +2475,7 @@ Item {
                 let h = height;
                 ctx.clearRect(0, 0, w, h);
 
-                let r = Math.max(0, Math.min(20, editorRoot.cornerRadius));
+                let r = Math.max(0, Math.min(24, editorRoot.cornerRadius));
                 let f = Math.max(r + 3, Math.min(w - 4, peelCorner.foldSize));
                 let ax = w;
                 let ay = h - f;
