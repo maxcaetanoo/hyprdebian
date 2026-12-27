@@ -58,7 +58,7 @@ Item {
 
     readonly property color inkPrimary: (Theme.isBarTranslucent || Theme.isDark) ? "#ffffff" : Theme.fg
     readonly property color inkSecondary: (Theme.isBarTranslucent || Theme.isDark)
-        ? Qt.rgba(1.0, 1.0, 1.0, 0.66)
+        ? Qt.rgba(1.0, 1.0, 1.0, 0.90)
         : Theme.fgMuted
     readonly property color glassTileBg: (Theme.isBarTranslucent || Theme.isDark)
         ? Qt.rgba(1.0, 1.0, 1.0, 0.075)
@@ -108,7 +108,7 @@ Item {
         ctx.clearRect(0, 0, w, h);
 
         if (!compactMode) {
-            ctx.strokeStyle = Qt.rgba(strokeCol.r, strokeCol.g, strokeCol.b, 0.09);
+            ctx.strokeStyle = Qt.rgba(bodyRoot.inkPrimary.r, bodyRoot.inkPrimary.g, bodyRoot.inkPrimary.b, 0.10);
             ctx.lineWidth = 1;
             ctx.beginPath();
             ctx.moveTo(0, h * 0.5);
@@ -128,7 +128,7 @@ Item {
             return h - padY - (clamped / 100.0) * usableH;
         }
 
-        ctx.fillStyle = Qt.rgba(strokeCol.r, strokeCol.g, strokeCol.b, 0.09);
+        ctx.fillStyle = Qt.rgba(strokeCol.r, strokeCol.g, strokeCol.b, 0.14);
         ctx.beginPath();
         ctx.moveTo(0, h);
         for (let i = 0; i < pts.length; i++) {
@@ -138,8 +138,8 @@ Item {
         ctx.closePath();
         ctx.fill();
 
-        ctx.strokeStyle = Qt.rgba(strokeCol.r, strokeCol.g, strokeCol.b, 0.92);
-        ctx.lineWidth = compactMode ? 1.35 : 1.7;
+        ctx.strokeStyle = Qt.rgba(strokeCol.r, strokeCol.g, strokeCol.b, 0.95);
+        ctx.lineWidth = compactMode ? 1.4 : 1.75;
         ctx.lineJoin = "round";
         ctx.lineCap = "round";
         ctx.beginPath();
@@ -302,32 +302,47 @@ Item {
                         anchors.left: parent.left
                         anchors.right: tileRect.isWideShort ? mWideSparkBox.left : parent.right
                         anchors.rightMargin: tileRect.isWideShort ? 8 : 0
-                        height: tileRect.isShort ? 16 : 20
+                        height: tileRect.isShort ? 20 : 24
 
                         Row {
                             anchors.left: parent.left
                             anchors.right: mPctText.left
                             anchors.rightMargin: 4
                             anchors.verticalCenter: parent.verticalCenter
-                            spacing: tileRect.isShort ? 4 : 6
+                            spacing: tileRect.isShort ? 5 : 6
 
-                            Text {
+                            Item {
                                 anchors.verticalCenter: parent.verticalCenter
-                                text: tileRect.itemData.icon
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: tileRect.isShort ? 11.5 : 13
-                                color: bodyRoot.inkPrimary
-                                opacity: 0.88
+                                width: mIconText.implicitWidth
+                                height: mIconText.implicitHeight
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    anchors.verticalCenterOffset: 0.8
+                                    text: tileRect.itemData.icon
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: mIconText.font.pixelSize
+                                    color: Qt.rgba(0.0, 0.0, 0.0, 0.28)
+                                }
+
+                                Text {
+                                    id: mIconText
+                                    anchors.centerIn: parent
+                                    text: tileRect.itemData.icon
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: tileRect.isShort ? 17 : 19
+                                    color: Theme.accent
+                                }
                             }
 
                             Text {
                                 text: tileRect.isNarrow ? tileRect.itemData.shortLabel : tileRect.itemData.label
                                 font.family: "JetBrainsMono Nerd Font"
                                 font.bold: true
-                                font.pixelSize: tileRect.isShort ? 10 : 11
+                                font.pixelSize: tileRect.isShort ? 11 : 13
                                 color: bodyRoot.inkPrimary
                                 elide: Text.ElideRight
-                                width: Math.max(20, parent.width - (tileRect.isShort ? 16 : 20))
+                                width: Math.max(20, parent.width - mIconText.implicitWidth - (tileRect.isShort ? 5 : 6))
                                 anchors.verticalCenter: parent.verticalCenter
                             }
                         }
@@ -340,8 +355,7 @@ Item {
                             font.family: "JetBrainsMono Nerd Font"
                             font.bold: true
                             font.pixelSize: tileRect.isShort ? 12 : 15
-                            color: tileRect.statusColor
-                            Behavior on color { ColorAnimation { duration: 220 } }
+                            color: bodyRoot.inkPrimary
                         }
                     }
 
@@ -397,7 +411,7 @@ Item {
                             antialiasing: true
 
                             property int repaintStamp: bodyRoot.historyTick
-                            property color lineCol: tileRect.itemData.color
+                            property color lineCol: tileRect.statusColor
                             property color themeRefCol: bodyRoot.inkPrimary
                             onRepaintStampChanged: if (visible && bodyRoot.cardContainer.visible && bodyRoot.isWidgetVisible) requestPaint()
                             onLineColChanged: if (visible && bodyRoot.cardContainer.visible && bodyRoot.isWidgetVisible) requestPaint()
@@ -406,7 +420,7 @@ Item {
                             onHeightChanged: if (visible && bodyRoot.cardContainer.visible && bodyRoot.isWidgetVisible) requestPaint()
                             onVisibleChanged: if (visible && bodyRoot.cardContainer.visible) requestPaint()
 
-                            onPaint: bodyRoot.paintSparkline(mWideSparkCanvas, tileRect.itemData.history, tileRect.itemData.color, true)
+                            onPaint: bodyRoot.paintSparkline(mWideSparkCanvas, tileRect.itemData.history, tileRect.statusColor, true)
                         }
                     }
 
@@ -428,7 +442,7 @@ Item {
                             antialiasing: true
 
                             property int repaintStamp: bodyRoot.historyTick
-                            property color lineCol: tileRect.itemData.color
+                            property color lineCol: tileRect.statusColor
                             property color themeRefCol: bodyRoot.inkPrimary
                             onRepaintStampChanged: if (visible && bodyRoot.cardContainer.visible && bodyRoot.isWidgetVisible) requestPaint()
                             onLineColChanged: if (visible && bodyRoot.cardContainer.visible && bodyRoot.isWidgetVisible) requestPaint()
@@ -437,7 +451,7 @@ Item {
                             onHeightChanged: if (visible && bodyRoot.cardContainer.visible && bodyRoot.isWidgetVisible) requestPaint()
                             onVisibleChanged: if (visible && bodyRoot.cardContainer.visible) requestPaint()
 
-                            onPaint: bodyRoot.paintSparkline(mSparkCanvas, tileRect.itemData.history, tileRect.itemData.color, tileRect.isShort)
+                            onPaint: bodyRoot.paintSparkline(mSparkCanvas, tileRect.itemData.history, tileRect.statusColor, tileRect.isShort)
                         }
                     }
                 }
@@ -461,7 +475,7 @@ Item {
                         Item {
                             id: bTopRow
                             width: parent.width
-                            height: tileRect.isShort ? 15 : 18
+                            height: tileRect.isShort ? 20 : 24
                             anchors.top: parent.top
 
                             Row {
@@ -471,23 +485,38 @@ Item {
                                 anchors.verticalCenter: parent.verticalCenter
                                 spacing: 6
 
-                                Text {
+                                Item {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    text: tileRect.itemData.icon
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: tileRect.isShort ? 11.5 : 13
-                                    color: bodyRoot.inkPrimary
-                                    opacity: 0.88
+                                    width: bIconText.implicitWidth
+                                    height: bIconText.implicitHeight
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        anchors.verticalCenterOffset: 0.8
+                                        text: tileRect.itemData.icon
+                                        font.family: "JetBrainsMono Nerd Font"
+                                        font.pixelSize: bIconText.font.pixelSize
+                                        color: Qt.rgba(0.0, 0.0, 0.0, 0.28)
+                                    }
+
+                                    Text {
+                                        id: bIconText
+                                        anchors.centerIn: parent
+                                        text: tileRect.itemData.icon
+                                        font.family: "JetBrainsMono Nerd Font"
+                                        font.pixelSize: tileRect.isShort ? 17 : 19
+                                        color: Theme.accent
+                                    }
                                 }
 
                                 Text {
                                     text: tileRect.isNarrow ? tileRect.itemData.shortLabel : tileRect.itemData.label
                                     font.family: "JetBrainsMono Nerd Font"
                                     font.bold: true
-                                    font.pixelSize: tileRect.isShort ? 10 : 11
+                                    font.pixelSize: tileRect.isShort ? 11 : 13
                                     color: bodyRoot.inkPrimary
                                     elide: Text.ElideRight
-                                    width: Math.max(20, parent.width - (tileRect.isShort ? 16 : 20))
+                                    width: Math.max(20, parent.width - bIconText.implicitWidth - 6)
                                     anchors.verticalCenter: parent.verticalCenter
                                 }
                             }
