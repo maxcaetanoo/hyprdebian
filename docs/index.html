@@ -59,6 +59,7 @@
     --hyprbar-frame-bg: linear-gradient(180deg, rgba(205, 214, 244, 0.20) 0%, rgba(205, 214, 244, 0.08) 3px, rgba(205, 214, 244, 0.02) 14px, rgba(0, 0, 0, 0) 29px, rgba(0, 0, 0, 0) calc(100% - 14px), rgba(137, 180, 250, 0.06) 100%), rgba(30, 30, 46, 0.34);
     --glass-gradient: linear-gradient(180deg, rgba(154, 154, 161, 0.24) 0%, rgba(93, 93, 105, 0.19) 3px, rgba(44, 44, 59, 0.14) 12px, rgba(30, 30, 46, 0.10) 60%, rgba(30, 30, 46, 0.07) 100%);
     --glass-notif: rgba(30, 30, 46, 0.64);
+    --glass-notif-card: rgba(30, 30, 46, 0.48);
     --glass-card: rgba(243, 245, 252, 0.05);
     --glass-rim: rgba(243, 245, 252, 0.18);
     --glass-sheen: rgba(243, 245, 252, 0.22);
@@ -1012,39 +1013,62 @@
   .osd-wave { display: none; align-items: center; gap: 2px; width: 14px; height: 14px; flex-shrink: 0; }
   .osd-wave span { width: 3px; border-radius: 1.5px; background: var(--accent); display: block; }
 
-  /* Notification Popups (Top Right, 360px wide, 18px radius — MediaWidget side-artwork style) */
+  /* Notification Popups, Menu & Lock Cards (1:1 NotificationPopup + NotificationMenuScreen + LockNotificationsPanel — MediaWidget style) */
   .notif-popups-stack {
     position: absolute;
     top: 16px; right: 16px; width: 360px;
-    z-index: 48; display: flex; flex-direction: column; gap: 10px; pointer-events: none;
+    z-index: 48; display: flex; flex-direction: column; gap: 14px; pointer-events: none;
   }
   .notif-popup-card {
     pointer-events: auto; border-radius: 18px; padding: 12px;
     position: relative; overflow: hidden; cursor: pointer;
     display: flex; align-items: center; gap: 12px;
-    background: var(--glass-gradient);
-    backdrop-filter: blur(22px) saturate(1.25);
-    -webkit-backdrop-filter: blur(22px) saturate(1.25);
+    text-align: left;
+    background: var(--glass-gradient), rgba(var(--bg-rgb), 0.44);
+    backdrop-filter: blur(26px) saturate(1.35);
+    -webkit-backdrop-filter: blur(26px) saturate(1.35);
     border: 0;
-    box-shadow: var(--shadow-glass);
+    box-shadow: var(--shadow-elev);
     animation: popupEnter 0.26s var(--jelly);
+  }
+  .desktop-stage.light-mode .notif-popup-card {
+    background: var(--glass-gradient), rgba(255, 255, 255, 0.56);
   }
   .solid-mode .notif-popup-card { background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: var(--shadow-elev); }
   .notif-popup-card.critical { border: 1.5px solid var(--power-off); }
   @keyframes popupEnter { from { opacity: 0; transform: translateX(52px); } to { opacity: 1; transform: translateX(0); } }
-  .notif-art-box {
+
+  .notif-art-tile {
     width: 78px; height: 78px; border-radius: 14px; flex-shrink: 0;
-    background: rgba(var(--fg-rgb), 0.08); color: var(--fg);
-    border: 1px solid rgba(var(--fg-rgb), 0.12);
-    display: grid; place-items: center;
+    background: rgba(255, 255, 255, 0.08); color: var(--fg);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    display: grid; place-items: center; overflow: hidden;
   }
-  .notif-popup-card.critical .notif-art-box { background: rgba(243, 139, 168, 0.16); color: var(--power-off); }
-  .notif-right-col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+  .notif-art-tile.mini { width: 44px; height: 44px; border-radius: 11px; }
+  .desktop-stage.light-mode .notif-art-tile {
+    background: rgba(var(--fg-rgb), 0.07);
+    border-color: rgba(var(--fg-rgb), 0.09);
+  }
+  .notif-art-tile.critical,
+  .notif-popup-card.critical .notif-art-tile,
+  .notif-menu-card.critical .notif-art-tile {
+    background: rgba(243, 139, 168, 0.16);
+    border-color: rgba(243, 139, 168, 0.34);
+    color: var(--power-off);
+  }
+  .notif-art-tile img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: inherit; }
+  .notif-art-tile svg { width: 46px; height: 46px; display: block; flex-shrink: 0; filter: drop-shadow(0 2px 6px rgba(0,0,0,0.22)); }
+  .notif-art-tile.mini svg { width: 26px; height: 26px; filter: none; }
+
+  .notif-right-col { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 6px; text-align: left; }
   .notif-drain-track { width: 100%; height: 4px; border-radius: 2px; background: rgba(var(--fg-rgb), 0.14); overflow: hidden; }
-  .notif-drain { height: 100%; background: var(--accent); border-radius: 2px; transition: width 0.1s linear; }
-  .notif-title-clip { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; }
-  .notif-title-static { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .desktop-stage.light-mode .notif-drain-track { background: rgba(var(--fg-rgb), 0.12); }
+  .notif-drain { height: 100%; background: var(--accent); border-radius: 2px; transition: width 0.08s linear; }
+  .notif-title-clip { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-align: left; }
+  .notif-right-col > .notif-title-clip { flex: 0 0 auto; width: 100%; }
+  .notif-title-static { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
   .notif-popup-card:hover .notif-title-clip.is-long .notif-title-static,
+  .notif-menu-card:hover .notif-title-clip.is-long .notif-title-static,
   .card-mini:hover .notif-title-clip.is-long .notif-title-static {
     overflow: visible;
     text-overflow: clip;
@@ -1055,6 +1079,135 @@
     0%, 10% { transform: translateX(0); }
     90%, 100% { transform: translateX(var(--marquee-shift, -40px)); }
   }
+
+  .notif-count-badge {
+    height: 18px; min-width: 18px; padding: 0 6px; border-radius: 9px;
+    background: rgba(var(--fg-rgb), 0.12); color: var(--fg);
+    font-size: 10px; font-weight: 700;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .notif-clear-circle {
+    width: 28px; height: 28px; border-radius: 14px; padding: 0;
+    background: var(--glass-card);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    color: var(--muted); cursor: pointer;
+    display: grid; place-items: center;
+    transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+  }
+  .desktop-stage.light-mode .notif-clear-circle { border-color: rgba(0, 0, 0, 0.06); }
+  .solid-mode .notif-clear-circle { background: rgba(var(--fg-rgb), 0.08); }
+  .notif-clear-circle:hover {
+    background: rgba(255, 95, 86, 0.18);
+    border-color: rgba(255, 95, 86, 0.45);
+    color: var(--danger);
+  }
+
+  .notif-menu-card {
+    border-radius: 18px; position: relative; cursor: pointer; z-index: 2;
+    background: var(--glass-notif-card);
+    backdrop-filter: blur(22px) saturate(1.25);
+    -webkit-backdrop-filter: blur(22px) saturate(1.25);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    box-shadow: inset 0 1px 0 var(--glass-sheen), var(--shadow-glass);
+    transition: background 0.14s ease, border-color 0.14s ease;
+  }
+  .desktop-stage.light-mode .notif-menu-card { border-color: rgba(255, 255, 255, 0.45); }
+  .solid-mode .notif-menu-card {
+    background: var(--surface);
+    backdrop-filter: none; -webkit-backdrop-filter: none;
+    box-shadow: var(--shadow-elev);
+  }
+  .notif-menu-card:hover { background: rgba(var(--bg-rgb), 0.54); }
+  .desktop-stage.light-mode .notif-menu-card:hover { background: rgba(var(--bg-rgb), 0.64); }
+  .solid-mode .notif-menu-card:hover { background: var(--surface-hover); }
+  .notif-menu-card.is-expanded { background: rgba(var(--bg-rgb), 0.58); }
+  .desktop-stage.light-mode .notif-menu-card.is-expanded { background: rgba(var(--bg-rgb), 0.68); }
+  .solid-mode .notif-menu-card.is-expanded { background: rgba(var(--fg-rgb), 0.10); }
+  .notif-menu-card.lock-card { border-radius: 15px; border-color: rgba(255, 255, 255, 0.22); }
+  .desktop-stage.light-mode .notif-menu-card.lock-card { border-color: rgba(255, 255, 255, 0.54); }
+  .notif-menu-card.lock-card:hover { border-color: var(--accent); }
+  .notif-menu-card.critical,
+  .notif-menu-card.lock-card.critical { border: 1.5px solid var(--power-off); }
+
+  .notif-collapsed-row {
+    min-height: 64px; padding: 10px 12px;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .notif-expanded-row {
+    display: none; min-height: 102px; padding: 12px;
+    align-items: center; gap: 12px;
+  }
+  .notif-menu-card.is-expanded .notif-collapsed-row { display: none; }
+  .notif-menu-card.is-expanded .notif-expanded-row { display: flex; }
+
+  .notif-collapsed-col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .notif-title-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .notif-action-dot { width: 6px; height: 6px; border-radius: 3px; flex-shrink: 0; background: var(--accent); }
+  .notif-menu-card.critical .notif-action-dot { background: var(--power-off); }
+  .notif-body-preview {
+    font-size: 10px; font-weight: 500; color: rgba(var(--fg-rgb), 0.90);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .notif-body-full {
+    font-size: 11px; font-weight: 500; color: rgba(var(--fg-rgb), 0.90);
+    line-height: 1.25; overflow-wrap: anywhere;
+    display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .notif-menu-card .notif-body-full { -webkit-line-clamp: 8; }
+  .notif-exp-head { display: flex; align-items: flex-start; gap: 6px; }
+  .notif-del-circle {
+    width: 26px; height: 26px; border-radius: 13px; flex-shrink: 0; padding: 0;
+    background: rgba(var(--fg-rgb), 0.10);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: rgba(var(--fg-rgb), 0.90);
+    cursor: pointer; display: grid; place-items: center;
+    transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+  }
+  .desktop-stage.light-mode .notif-del-circle {
+    background: rgba(var(--fg-rgb), 0.07);
+    border-color: rgba(var(--fg-rgb), 0.10);
+  }
+  .notif-del-circle:hover { background: var(--danger); border-color: var(--danger); color: var(--danger-ink); }
+
+  .notif-actions-flow { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 3px; }
+  .notif-pill-btn {
+    height: 32px; border-radius: 16px; padding: 0 12px;
+    font-size: 11px; font-weight: 600; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    background: rgba(255, 255, 255, 0.11);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    color: var(--fg);
+    transition: transform 0.13s var(--smooth), background 0.13s ease, border-color 0.13s ease, color 0.13s ease;
+  }
+  .notif-pill-btn.compact { font-size: 10px; }
+  .notif-pill-btn.full { width: 100%; }
+  .desktop-stage.light-mode .notif-pill-btn {
+    background: rgba(var(--fg-rgb), 0.08);
+    border-color: rgba(var(--fg-rgb), 0.11);
+  }
+  .notif-pill-btn:hover {
+    transform: scale(1.02);
+    background: rgba(255, 255, 255, 0.22);
+    color: var(--accent);
+  }
+  .desktop-stage.light-mode .notif-pill-btn:hover { background: rgba(var(--fg-rgb), 0.15); }
+  .notif-pill-btn.primary {
+    background: rgba(var(--accent-rgb), 0.22);
+    border-color: rgba(var(--accent-rgb), 0.38);
+    color: var(--accent);
+  }
+  .notif-pill-btn.primary:hover {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--bg);
+  }
+  .notif-pill-btn.danger { color: rgba(var(--fg-rgb), 0.90); }
+  .notif-pill-btn.danger:hover {
+    background: var(--danger);
+    border-color: var(--danger);
+    color: var(--danger-ink);
+  }
+  .notif-pill-btn:active { transform: scale(0.96); }
 
   /* Quick Access Hub (1:1 DynamicCircleButton.qml & DynamicBar.qml: Liquid Glass vertical gradient + blur + solid Theme.bg fallback) */
   .quick-hub-scene {
@@ -1433,21 +1586,6 @@
     border-radius: 10px; padding: 5px 10px; font-size: 11px; font-weight: 700;
     cursor: pointer; transition: all 0.15s ease; display: inline-flex; align-items: center; gap: 5px;
   }
-  .notif-popup-card .pill-btn,
-  .card-mini .pill-btn {
-    height: 32px; border-radius: 16px; padding: 0 12px; font-weight: 600;
-    background: rgba(var(--fg-rgb), 0.10); border-color: rgba(var(--fg-rgb), 0.15);
-    backdrop-filter: blur(10px);
-  }
-  .notif-popup-card .pill-btn:hover,
-  .card-mini .pill-btn:hover { transform: scale(1.02); }
-  .notif-popup-card .pill-btn.active,
-  .card-mini .pill-btn.active {
-    background: rgba(var(--accent-rgb), 0.22); color: var(--accent);
-    border-color: rgba(var(--accent-rgb), 0.38);
-  }
-  .notif-popup-card .pill-btn.active:hover,
-  .card-mini .pill-btn.active:hover { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
   .pill-btn:hover:not(:disabled) { border-color: var(--accent); }
   .pill-btn:disabled { opacity: 0.4; cursor: default; }
   .pill-btn.active { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
@@ -2464,9 +2602,10 @@
       { id: "w5", ws: "M", title: "Scratchpad — Magic", icon: NF.magic, x: 300, y: 30, w: 340, h: 190, tiled: false, minimized: false, body: "Quick scratchpad overlay (Super+S)." }
     ],
     notifications: [
-      { id: "n1", app: "Twingate", summary: "Authentication Required", body: "Your VPN session expired. Authenticate to reconnect.", critical: true, time: "now", action: "Authenticate", expanded: false, glyph: NF.warn },
-      { id: "n2", app: "Timer Task", summary: "Interval 2/4 — Focus", body: "5-minute break started (kitchen_bell.wav).", critical: false, time: "2m", action: "Pause", expanded: false, glyph: NF.timer },
-      { id: "n3", app: "Bluetooth", summary: "Device Connected", body: "WH-1000XM4 • Battery 85%", critical: false, time: "8m", action: null, expanded: false, glyph: NF.bt }
+      { id: "n1", app: "Twingate", summary: "Authentication Required — Corporate VPN Session", body: "Your VPN session expired. Authenticate to reconnect.", critical: true, time: "now", action: "Authenticate", expanded: false, glyph: NF.warn, iconKey: "twingate" },
+      { id: "n2", app: "Capture", summary: "Screenshot Saved — desktop_preview.png", body: "Saved to ~/Pictures/Screenshots/shot.png", critical: false, time: "1m", action: "Open", expanded: false, glyph: NF.capture, img: "./wallpapers/mountain-pink-field-thumb.jpg" },
+      { id: "n3", app: "Timer Task", summary: "Interval 2/4 — Focus", body: "5-minute break started (kitchen_bell.wav).", critical: false, time: "3m", action: "Pause", expanded: false, glyph: NF.timer, iconKey: "timer" },
+      { id: "n4", app: "Bluetooth", summary: "Device Connected", body: "WH-1000XM4 • Battery 85%", critical: false, time: "8m", action: null, expanded: false, glyph: NF.bt, iconKey: "bluetooth" }
     ],
     clipboard: [
       { id: "c1", kind: "text", fav: true, label: "Note", time: "now", text: "Meeting notes: Friday 10:00 AM\nReview workspace passthrough & UI polish\nConfirm GitHub Pages deployment" },
@@ -2511,7 +2650,7 @@
     widgets: {
       sysmon: { id: "sysmon", enabled: true, x: 20, y: 69, w: 344, h: 218, minW: 260, minH: 168, maxW: 728, maxH: 460, pinned: true, editMode: false },
       media:  { id: "media",  enabled: true, x: 20, y: 299, w: 344, h: 142, minW: 240, minH: 104, maxW: 728, maxH: 460, pinned: false, editMode: false, showLyrics: false },
-      notes:  { id: "notes",  enabled: true, x: -1, y: 69, w: 344, h: 224, minW: 260, minH: 180, maxW: 728, maxH: 460, pinned: true, editMode: false }
+      notes:  { id: "notes",  enabled: true, x: -1, y: 299, w: 344, h: 224, minW: 260, minH: 180, maxW: 728, maxH: 460, pinned: true, editMode: false }
     },
     sysmonData: {
       cpu: 24, gpu: 18, ram: 47, disk: 47,
@@ -2879,19 +3018,23 @@
         state.activePanel = "notifications";
         state.ccSubmenu = "main";
         toggleQuickHub(false);
+        if (state.notifications[0]) state.notifications[0].expanded = true;
       },
       actions: [
-        { label: { "en-US": "Urgent Login Alert", "pt-BR": "Simular Alerta Urgente" }, cls: "danger", fn: () => spawnNotification("Twingate", "Authentication Required", "Click Authenticate to renew VPN.", true, "Authenticate") },
-        { label: { "en-US": "Test Popup Alert", "pt-BR": "Popup Comum (10s)" }, cls: "secondary", fn: () => spawnNotification("System", "Update Ready", "Everything is up to date.", false, "Open") }
+        { label: { "en-US": "Urgent Login Popup", "pt-BR": "Popup Urgente (VPN)" }, cls: "danger", fn: () => { state.activePanel = null; renderBarState(); renderPanel(); spawnNotification("Twingate", "Authentication Required — Corporate VPN Session", "Click Authenticate to renew VPN.", true, "Authenticate", { iconKey: "twingate" }); } },
+        { label: { "en-US": "Photo Popup (10s)", "pt-BR": "Popup com Imagem (10s)" }, cls: "secondary", fn: () => { state.activePanel = null; renderBarState(); renderPanel(); spawnNotification("Capture", "Screenshot Saved — desktop_preview.png", "Saved to ~/Pictures/Screenshots/shot.png", false, "Open", { img: "./wallpapers/mountain-pink-field-thumb.jpg" }); } },
+        { label: { "en-US": "Test Popup Alert (10s)", "pt-BR": "Popup Comum (10s)" }, cls: "secondary", fn: () => { state.activePanel = null; renderBarState(); renderPanel(); spawnNotification("System", "Update Ready", "Everything is up to date.", false, "Open", { iconKey: "system" }); } }
       ],
       tour: [
         {
           target: "[data-nid]",
           title: { "en-US": "Expandable Alerts", "pt-BR": "Alertas Expansíveis" },
-          text: { "en-US": "Click any notification to read more details and run actions like Authenticate, or click the trash icon to remove it.", "pt-BR": "Clique em qualquer notificação para expandir detalhes e usar botões de ação, ou clique na lixeira para remover." },
+          text: { "en-US": "Click any notification to switch into the full artwork card with top-right delete circle and iPhone 17 pill actions.", "pt-BR": "Clique em qualquer notificação para expandir o card com imagem grande à esquerda, botão de excluir no topo e ações em pílula iPhone 17." },
           prepare: () => {
             if (state.notifications.length === 0) {
-              state.notifications.push({ id: "n_demo", app: "System", summary: "Update Ready", body: "Everything is up to date.", time: "now", glyph: NF.bell, critical: false, expanded: false, action: "Open" });
+              state.notifications.push({ id: "n_demo", app: "System", summary: "Update Ready", body: "Everything is up to date.", time: "now", glyph: NF.bell, iconKey: "system", critical: false, expanded: true, action: "Open" });
+            } else {
+              state.notifications[0].expanded = true;
             }
             state.activePanel = "notifications";
             renderBarState();
@@ -2901,10 +3044,10 @@
         {
           target: "#nmClear",
           title: { "en-US": "Clear All Notifications", "pt-BR": "Limpar Tudo" },
-          text: { "en-US": "Use the clear button at the top right whenever you want to empty your notification feed at once.", "pt-BR": "Use o botão de limpar no canto superior direito para esvaziar todas as notificações de uma vez." },
+          text: { "en-US": "Use the circular trash button at the top right whenever you want to empty your notification feed at once.", "pt-BR": "Use o botão circular de lixeira no canto superior direito para esvaziar todas as notificações de uma vez." },
           prepare: () => {
             if (state.notifications.length === 0) {
-              state.notifications.push({ id: "n_demo", app: "System", summary: "Update Ready", body: "Everything is up to date.", time: "now", glyph: NF.bell, critical: false, expanded: false, action: "Open" });
+              state.notifications.push({ id: "n_demo", app: "System", summary: "Update Ready", body: "Everything is up to date.", time: "now", glyph: NF.bell, iconKey: "system", critical: false, expanded: false, action: "Open" });
             }
             state.activePanel = "notifications";
             renderBarState();
@@ -2914,13 +3057,13 @@
         {
           target: "#notifPopupsStack .notif-popup-card",
           title: { "en-US": "Floating Popups (Hover to Pause)", "pt-BR": "Popups Flutuantes (Pausa no Hover)" },
-          text: { "en-US": "New alerts briefly pop up here in the top-right corner and pause their drain bar while hovered—click to open Notification Center anytime.", "pt-BR": "Novos alertas surgem aqui no canto superior direito e pausam a barra de tempo quando você passa o cursor—clique para abrir a Central." },
+          text: { "en-US": "Popups feature a 78×78 artwork tile on the left, marquee title at top, accent progress drain bar below the title, and Liquid Glass buttons.", "pt-BR": "Os popups exibem arte 78×78 à esquerda, título no topo com rolagem no hover, barra de progresso em cor de destaque logo abaixo do título e botões Liquid Glass." },
           prepare: () => {
             state.activePanel = null;
             renderBarState();
             renderPanel();
             $("notifPopupsStack").innerHTML = "";
-            spawnNotification("System", "Update Ready", "Everything is up to date.", false, "Open");
+            spawnNotification("Capture", "Screenshot Saved — desktop_preview.png", "Saved to ~/Pictures/Screenshots/shot.png", false, "Open", { img: "./wallpapers/mountain-pink-field-thumb.jpg" });
           }
         }
       ]
@@ -3269,7 +3412,8 @@
     desktop.style.setProperty("--glass-bg", state.isDark ? `rgba(${bgRgb.join(", ")}, 0.34)` : `rgba(${bgRgb.join(", ")}, 0.26)`);
     desktop.style.setProperty("--hyprbar-frame-bg", hyprbarFrameBg);
     desktop.style.setProperty("--glass-gradient", glassGrad);
-    desktop.style.setProperty("--glass-notif", state.isDark ? `rgba(${bgRgb.join(", ")}, 0.68)` : "rgba(252, 253, 255, 0.86)");
+    desktop.style.setProperty("--glass-notif", state.isDark ? `rgba(${bgRgb.join(", ")}, 0.64)` : `rgba(${bgRgb.join(", ")}, 0.74)`);
+    desktop.style.setProperty("--glass-notif-card", state.isDark ? `rgba(${bgRgb.join(", ")}, 0.48)` : "rgba(255, 255, 255, 0.56)");
     desktop.style.setProperty("--glass-card", state.isDark ? `rgba(${fgRgb.join(", ")}, 0.06)` : "rgba(17, 17, 27, 0.055)");
     desktop.style.setProperty("--glass-rim", state.isDark ? `rgba(${fgRgb.join(", ")}, 0.18)` : "rgba(17, 17, 27, 0.15)");
     desktop.style.setProperty("--glass-sheen", state.isDark ? `rgba(${fgRgb.join(", ")}, 0.22)` : "rgba(255, 255, 255, 0.85)");
@@ -3585,9 +3729,17 @@
     renderPanel();
   }
 
-  function spawnNotification(app, summary, body, critical, action) {
+  function spawnNotification(app, summary, body, critical, action, opts) {
     const id = "n_" + Date.now();
-    state.notifications.unshift({ id, app, summary, body, critical, time: "now", action, expanded: false, glyph: critical ? NF.warn : NF.bell });
+    const extra = opts || {};
+    const appLow = String(app || "").toLowerCase();
+    const iconKey = extra.iconKey || (appLow.includes("twingate") ? "twingate" : (appLow.includes("timer") ? "timer" : (appLow.includes("blue") ? "bluetooth" : (appLow.includes("capture") ? "capture" : "system"))));
+    state.notifications.unshift({
+      id, app, summary, body, critical, time: "now", action, expanded: false,
+      glyph: extra.glyph || (critical ? NF.warn : NF.bell),
+      img: extra.img || "",
+      iconKey
+    });
     if (state.notifications.length > 7) state.notifications.pop();
     if (!state.isLocked && !state.dnd && state.activePanel !== "notifications") renderPopupToast(state.notifications[0]);
     if (state.isLocked) renderLockNotifications();
@@ -3611,36 +3763,106 @@
     });
   }
 
+  const NOTIF_APP_SVGS = {
+    twingate: `<svg viewBox="0 0 48 48" fill="none"><rect x="4" y="4" width="40" height="40" rx="12" fill="url(#twG)"/><path d="M24 12l10 4.5v7.5c0 6.4-4.2 11.4-10 13.5-5.8-2.1-10-7.1-10-13.5v-7.5L24 12z" fill="rgba(255,255,255,0.92)"/><path d="M24 17.5a3 3 0 013 3c0 1.2-.7 2.2-1.7 2.7l.7 5.3h-4l.7-5.3a3 3 0 011.3-5.7z" fill="#6366f1"/><defs><linearGradient id="twG" x1="4" y1="4" x2="44" y2="44" gradientUnits="userSpaceOnUse"><stop stop-color="#8b5cf6"/><stop offset="1" stop-color="#4f46e5"/></linearGradient></defs></svg>`,
+    timer: `<svg viewBox="0 0 48 48" fill="none"><rect x="4" y="4" width="40" height="40" rx="12" fill="url(#tmG)"/><circle cx="24" cy="26" r="10.5" stroke="#fff" stroke-width="2.8"/><path d="M24 20v6.5l4.2 2.5M20 12h8" stroke="#fff" stroke-width="2.8" stroke-linecap="round"/><defs><linearGradient id="tmG" x1="4" y1="4" x2="44" y2="44" gradientUnits="userSpaceOnUse"><stop stop-color="#38bdf8"/><stop offset="1" stop-color="#0284c7"/></linearGradient></defs></svg>`,
+    bluetooth: `<svg viewBox="0 0 48 48" fill="none"><rect x="4" y="4" width="40" height="40" rx="12" fill="url(#btG)"/><path d="M18 17l12 11-6 5V15l6 5-12 11" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/><defs><linearGradient id="btG" x1="4" y1="4" x2="44" y2="44" gradientUnits="userSpaceOnUse"><stop stop-color="#60a5fa"/><stop offset="1" stop-color="#2563eb"/></linearGradient></defs></svg>`,
+    capture: `<svg viewBox="0 0 48 48" fill="none"><rect x="4" y="4" width="40" height="40" rx="12" fill="url(#cpG)"/><rect x="13" y="16" width="22" height="17" rx="4" stroke="#fff" stroke-width="2.6"/><circle cx="24" cy="24.5" r="4" stroke="#fff" stroke-width="2.4"/><defs><linearGradient id="cpG" x1="4" y1="4" x2="44" y2="44" gradientUnits="userSpaceOnUse"><stop stop-color="#f472b6"/><stop offset="1" stop-color="#db2777"/></linearGradient></defs></svg>`,
+    system: `<svg viewBox="0 0 48 48" fill="none"><rect x="4" y="4" width="40" height="40" rx="12" fill="url(#syG)"/><path d="M24 14v13m0 0l-5-5m5 5l5-5M15 32h18" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/><defs><linearGradient id="syG" x1="4" y1="4" x2="44" y2="44" gradientUnits="userSpaceOnUse"><stop stop-color="#34d399"/><stop offset="1" stop-color="#059669"/></linearGradient></defs></svg>`
+  };
+
+  function renderNotifArtwork(n, glyphSize) {
+    if (n && n.img) return `<img src="${n.img}" alt="">`;
+    const key = (n && n.iconKey) || "";
+    if (key && NOTIF_APP_SVGS[key]) return NOTIF_APP_SVGS[key];
+    return nf((n && n.glyph) ? n.glyph : NF.bell, glyphSize || 18);
+  }
+
+  function renderNotifCardHtml(n, attrName, lockVariant) {
+    const title = (n && n.summary && n.summary.trim()) ? n.summary.trim() : ((n && n.app) || tr("notifications"));
+    const delAttr = lockVariant ? "data-lndel" : "data-ndel";
+    const actAttr = lockVariant ? "data-lnact" : "data-nact";
+    const cardCls = `notif-menu-card${lockVariant ? " lock-card" : ""}${n.critical ? " critical" : ""}${n.expanded ? " is-expanded" : ""}`;
+    const btnCls = `notif-pill-btn${lockVariant ? " compact" : " full"}`;
+    return `
+      <div class="${cardCls}" ${attrName}="${n.id}">
+        <div class="notif-collapsed-row">
+          <div class="notif-art-tile mini">${renderNotifArtwork(n, 18)}</div>
+          <div class="notif-collapsed-col">
+            <div class="notif-title-line">
+              <div class="notif-title-clip" style="font-size:12px;font-weight:700;color:var(--fg);"><span class="notif-title-static">${title}</span></div>
+              ${n.action ? `<span class="notif-action-dot"></span>` : ""}
+            </div>
+            ${n.body ? `<div class="notif-body-preview">${n.body}</div>` : ""}
+          </div>
+        </div>
+        <div class="notif-expanded-row">
+          <div class="notif-art-tile">${renderNotifArtwork(n, 32)}</div>
+          <div class="notif-right-col">
+            <div class="notif-exp-head">
+              <div class="notif-title-clip" style="font-size:13px;font-weight:700;color:var(--fg);line-height:1.2;"><span class="notif-title-static">${title}</span></div>
+              <button class="notif-del-circle" ${delAttr}="${n.id}" title="${tr("delete")}">${nf(NF.trash, 11)}</button>
+            </div>
+            ${n.body ? `<div class="notif-body-full">${n.body}</div>` : ""}
+            ${n.action ? `<div class="notif-actions-flow"><button class="${btnCls}" ${actAttr}="${n.id}">${n.action}</button></div>` : ""}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
   function renderPopupToast(n) {
     const stack = $("notifPopupsStack");
     const el = document.createElement("div");
+    const isInteractiveAct = Boolean(n.action && n.action !== "Open" && n.action !== "Abrir");
+    const willAutoClose = !n.critical && !isInteractiveAct;
+    const title = (n.summary && n.summary.trim()) ? n.summary.trim() : (n.app || tr("notifications"));
     el.className = "notif-popup-card" + (n.critical ? " critical" : "");
     el.innerHTML = `
-      <div class="notif-art-box">${nf(n.glyph, 30)}</div>
+      <div class="notif-art-tile">${renderNotifArtwork(n, 32)}</div>
       <div class="notif-right-col">
-        <div class="notif-title-clip" style="font-size:13px;font-weight:700;color:var(--fg);line-height:1.2;"><span class="notif-title-static">${n.summary || n.app}</span></div>
-        ${n.critical ? "" : `<div class="notif-drain-track"><div class="notif-drain" style="width:100%;"></div></div>`}
-        <div style="font-size:11px;font-weight:500;color:rgba(var(--fg-rgb),0.90);">${n.body}</div>
-        ${n.action ? `<div style="margin-top:2px;"><button class="pill-btn active">${n.action}</button></div>` : ""}
+        <div class="notif-title-clip" style="font-size:13px;font-weight:700;color:var(--fg);line-height:1.2;"><span class="notif-title-static">${title}</span></div>
+        ${willAutoClose ? `<div class="notif-drain-track"><div class="notif-drain" style="width:100%;"></div></div>` : ""}
+        ${n.body ? `<div class="notif-body-full">${n.body}</div>` : ""}
+        ${n.action ? `
+          <div class="notif-actions-flow">
+            <button class="notif-pill-btn" data-pop-act="1">${n.action}</button>
+            ${isInteractiveAct ? `<button class="notif-pill-btn danger" data-pop-close="1">${tr("closeHint")}</button>` : ""}
+          </div>
+        ` : ""}
       </div>
     `;
     let paused = false, pct = 100;
     const drain = el.querySelector(".notif-drain");
     el.addEventListener("mouseenter", () => { paused = true; });
     el.addEventListener("mouseleave", () => { paused = false; });
+    el.querySelectorAll("[data-pop-close]").forEach(btn => {
+      btn.addEventListener("click", e => { e.stopPropagation(); el.remove(); });
+    });
+    el.querySelectorAll("[data-pop-act]").forEach(btn => {
+      btn.addEventListener("click", e => {
+        e.stopPropagation();
+        if (n.critical) {
+          const item = state.notifications.find(x => x.id === n.id);
+          if (item) item.critical = false;
+        }
+        el.remove();
+        openPanel("notifications");
+      });
+    });
     el.addEventListener("click", () => { el.remove(); openPanel("notifications"); });
     stack.prepend(el);
     wireMarqueeTitles(el);
 
-    if (!n.critical && drain) {
+    if (willAutoClose && drain) {
       const iv = setInterval(() => {
         if (!document.body.contains(el)) { clearInterval(iv); return; }
         const onPopupTour = state.tourActive && TUTORIAL_STEPS[state.tutorialStep]?.tour?.[state.tourIdx]?.target === "#notifPopupsStack .notif-popup-card";
         if (paused || onPopupTour) return;
-        pct -= 2.5;
+        pct -= 1.0;
         drain.style.width = Math.max(0, pct) + "%";
         if (pct <= 0) { clearInterval(iv); el.remove(); }
-      }, 150);
+      }, 100);
     }
   }
 
@@ -5021,54 +5243,63 @@
       renderPanel();
     });
     if ($("subDepthMask")) $("subDepthMask").onclick = () => { state.depthEnabled = !state.depthEnabled; applyThemeCss(); renderPanel(); };
-    if ($("subShotBtn")) $("subShotBtn").onclick = () => spawnNotification("Capture", "Screenshot Saved", "~/Pictures/Screenshots/shot.png", false, "Open");
+    if ($("subShotBtn")) $("subShotBtn").onclick = () => spawnNotification("Capture", "Screenshot Saved", "~/Pictures/Screenshots/shot.png", false, "Open", { img: "./wallpapers/mountain-pink-field-thumb.jpg" });
     if ($("subRecBtn")) $("subRecBtn").onclick = () => { state.recording = !state.recording; renderBarState(); renderPanel(); };
   }
 
   function renderNotificationsPanel(body) {
     let html = `
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-        <strong style="font-size:12.5px;">${nf(NF.bell, 13)} ${tr("notifications")} (${state.notifications.length})</strong>
-        <button id="nmClear" class="pill-btn" style="color:var(--danger)">${nf(NF.trash, 11)} ${tr("clear")}</button>
+      <div style="display:flex;justify-content:space-between;align-items:center;height:28px;margin-bottom:10px;">
+        <div style="display:flex;align-items:center;gap:8px;">
+          ${nf(NF.bell, 15, "color:var(--fg);")}
+          <strong style="font-size:14px;font-weight:700;color:var(--fg);">${tr("notifications")}</strong>
+          ${state.notifications.length > 0 ? `<span class="notif-count-badge">${state.notifications.length}</span>` : ""}
+        </div>
+        ${state.notifications.length > 0 ? `<button id="nmClear" class="notif-clear-circle" title="${tr("clear")}">${nf(NF.trash, 13)}</button>` : ""}
       </div>
     `;
     if (state.notifications.length === 0) {
       html += `
-        <div class="notif-glass card-mini" style="flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:20px 12px;text-align:center;">
-          <span style="color:var(--muted)">${nf(NF.bell, 18)}</span>
+        <div class="notif-glass" style="border-radius:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:20px 12px;text-align:center;">
+          <span style="color:var(--muted)">${nf(NF.bell, 20)}</span>
           <span style="font-size:11px;color:var(--muted)">${state.locale === "pt-BR" ? "Nenhuma notificação" : "No notifications"}</span>
         </div>
       `;
+    } else {
+      html += `<div style="display:flex;flex-direction:column;gap:8px;">`;
+      state.notifications.forEach(n => {
+        html += renderNotifCardHtml(n, "data-nid", false);
+      });
+      html += `</div>`;
     }
-    state.notifications.forEach(n => {
-      html += `
-        <div class="notif-glass card-mini ${n.expanded?"is-expanded":""}" data-nid="${n.id}" style="flex-direction:column;align-items:stretch;margin-bottom:8px;${n.critical?"border-color:var(--power-off);":""}">
-          <div style="display:flex;align-items:center;gap:10px;">
-            <div class="squircle-36" style="${n.critical?"color:var(--power-off);":""}">${nf(n.glyph, 18)}</div>
-            <div style="flex:1;min-width:0;">
-              <div class="notif-title-clip" style="font-size:12px;font-weight:700;color:var(--fg);"><span class="notif-title-static">${n.summary || n.app}</span></div>
-              <div style="font-size:10px;font-weight:500;color:rgba(var(--fg-rgb),0.90);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${n.body}</div>
-            </div>
-          </div>
-          <div class="card-expand-body" style="display:flex;justify-content:flex-end;align-items:center;font-size:11px;gap:6px;">
-            ${n.action ? `<button class="pill-btn active">${n.action}</button>` : ""}
-            <button class="pill-btn" data-ndel="${n.id}" style="color:var(--danger)">${nf(NF.trash, 11)}</button>
-          </div>
-        </div>
-      `;
-    });
     body.innerHTML = html;
     wireMarqueeTitles(body);
-    $("nmClear").onclick = () => { state.notifications = []; renderPanel(); };
+    if ($("nmClear")) $("nmClear").onclick = () => { state.notifications = []; renderPanel(); };
     body.querySelectorAll("[data-nid]").forEach(el => el.onclick = e => {
       if (e.target.closest("[data-ndel]")) {
+        e.stopPropagation();
         const delId = e.target.closest("[data-ndel]").dataset.ndel;
         state.notifications = state.notifications.filter(x => x.id !== delId);
         renderPanel();
         return;
       }
+      if (e.target.closest("[data-nact]")) {
+        e.stopPropagation();
+        const actId = e.target.closest("[data-nact]").dataset.nact;
+        const item = state.notifications.find(x => x.id === actId);
+        if (item) {
+          item.critical = false;
+          item.expanded = false;
+          renderPanel();
+        }
+        return;
+      }
       const item = state.notifications.find(x => x.id === el.dataset.nid);
-      if (item) { item.expanded = !item.expanded; el.classList.toggle("is-expanded", item.expanded); }
+      if (item) {
+        item.expanded = !item.expanded;
+        el.classList.toggle("is-expanded", item.expanded);
+        wireMarqueeTitles(el);
+      }
     });
   }
 
@@ -5737,18 +5968,19 @@
         <div class="lock-stack-wrap" style="padding-bottom:${extraCount>=2?14:(extraCount===1?7:0)}px;">
           ${extraCount >= 2 ? `<div class="lock-stack-back2 notif-glass"></div>` : ""}
           ${extraCount >= 1 ? `<div class="lock-stack-back1 notif-glass"></div>` : ""}
-          <div id="lockFrontMini" class="notif-glass card-mini">
-            <div class="squircle-36" style="${hasMusic ? `color:${trk.color}` : ""}">${nf(hasMusic ? NF.spotify : topNotif.glyph, 18)}</div>
-            <div style="flex:1;min-width:0;">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:12px;font-weight:700;color:var(--fg);">
+          <div id="lockFrontMini" class="notif-glass card-mini" style="min-height:64px;padding:10px 12px;border-radius:15px;">
+            <div class="notif-art-tile mini" style="${hasMusic ? `color:${trk.color};` : ""}">${hasMusic ? nf(NF.spotify, 18) : renderNotifArtwork(topNotif, 18)}</div>
+            <div class="notif-collapsed-col">
+              <div class="notif-title-line" style="font-size:12px;font-weight:700;color:var(--fg);">
                 <div class="notif-title-clip"><span class="notif-title-static">${hasMusic ? trk.title : (topNotif.summary || topNotif.app)}</span></div>
-                ${extraCount > 0 ? `<span style="font-size:9px;color:var(--accent);flex-shrink:0;">${tr("moreCount").replace("{n}", extraCount)}</span>` : ""}
+                ${extraCount > 0 ? `<span style="padding:2px 6px;border-radius:8px;background:var(--accent-surf);font-size:9px;font-weight:700;color:var(--accent);flex-shrink:0;">${tr("moreCount").replace("{n}", extraCount)}</span>` : ""}
               </div>
-              <div style="font-size:10px;font-weight:500;color:rgba(var(--fg-rgb),0.90);">${hasMusic ? trk.artist : topNotif.body}</div>
+              <div class="notif-body-preview">${hasMusic ? trk.artist : topNotif.body}</div>
             </div>
           </div>
         </div>
       `;
+      wireMarqueeTitles(cont);
       $("lockFrontMini").onclick = () => {
         state.lockPromptingAuth = true;
         $("lockPassInput").focus();
@@ -5778,21 +6010,7 @@
       `;
     }
     state.notifications.forEach(n => {
-      html += `
-        <div class="notif-glass card-mini ${n.expanded?"is-expanded":""}" data-lnid="${n.id}" style="flex-direction:column;align-items:stretch;">
-          <div style="display:flex;align-items:center;gap:10px;">
-            <div class="squircle-36" style="${n.critical?"color:var(--power-off);":""}">${nf(n.glyph, 18)}</div>
-            <div style="flex:1;min-width:0;">
-              <div class="notif-title-clip" style="font-size:12px;font-weight:700;color:var(--fg);"><span class="notif-title-static">${n.summary || n.app}</span></div>
-              <div style="font-size:10px;font-weight:500;color:rgba(var(--fg-rgb),0.90);">${n.body}</div>
-            </div>
-          </div>
-          <div class="card-expand-body" style="display:flex;justify-content:flex-end;align-items:center;font-size:11px;gap:6px;">
-            ${n.action ? `<button class="pill-btn active">${n.action}</button>` : ""}
-            <button class="pill-btn" data-lndel="${n.id}" style="color:var(--danger)">${nf(NF.trash, 11)} ${tr("delete")}</button>
-          </div>
-        </div>
-      `;
+      html += renderNotifCardHtml(n, "data-lnid", true);
     });
     cont.innerHTML = html;
     wireMarqueeTitles(cont);
@@ -5813,13 +6031,29 @@
     }
     cont.querySelectorAll("[data-lnid]").forEach(el => el.onclick = e => {
       if (e.target.closest("[data-lndel]")) {
+        e.stopPropagation();
         const delId = e.target.closest("[data-lndel]").dataset.lndel;
         state.notifications = state.notifications.filter(x => x.id !== delId);
         renderLockNotifications();
         return;
       }
+      if (e.target.closest("[data-lnact]")) {
+        e.stopPropagation();
+        const actId = e.target.closest("[data-lnact]").dataset.lnact;
+        const item = state.notifications.find(x => x.id === actId);
+        if (item) {
+          item.critical = false;
+          item.expanded = false;
+          renderLockNotifications();
+        }
+        return;
+      }
       const item = state.notifications.find(x => x.id === el.dataset.lnid);
-      if (item) { item.expanded = !item.expanded; el.classList.toggle("is-expanded", item.expanded); }
+      if (item) {
+        item.expanded = !item.expanded;
+        el.classList.toggle("is-expanded", item.expanded);
+        wireMarqueeTitles(el);
+      }
     });
   }
 
@@ -6962,7 +7196,7 @@
     const sb = getStageBounds();
     state.widgets.sysmon = { id: "sysmon", enabled: true, x: 20, y: 69, w: 344, h: 218, minW: 260, minH: 168, maxW: 728, maxH: 460, pinned: true, editMode: false };
     state.widgets.media  = { id: "media",  enabled: true, x: 20, y: 299, w: 344, h: 142, minW: 240, minH: 104, maxW: 728, maxH: 460, pinned: false, editMode: false, showLyrics: false };
-    state.widgets.notes  = { id: "notes",  enabled: true, x: Math.max(20, sb.maxX - 344), y: 69, w: 344, h: 224, minW: 260, minH: 180, maxW: 728, maxH: 460, pinned: true, editMode: false };
+    state.widgets.notes  = { id: "notes",  enabled: true, x: Math.max(20, sb.maxX - 344), y: 299, w: 344, h: 224, minW: 260, minH: 180, maxW: 728, maxH: 460, pinned: true, editMode: false };
     renderWidgetsLayer();
   }
 
@@ -7400,7 +7634,7 @@
       }
       if (code === "PrintScreen") {
         e.preventDefault();
-        spawnNotification("Capture", "Screenshot Saved", "~/Pictures/Screenshots/shot.png", false, "Open");
+        spawnNotification("Capture", "Screenshot Saved", "~/Pictures/Screenshots/shot.png", false, "Open", { img: "./wallpapers/mountain-pink-field-thumb.jpg" });
         flashKbCombo("Print");
         return true;
       }
