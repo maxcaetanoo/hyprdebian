@@ -51,7 +51,12 @@ Item {
     // Origem da listagem ("saved" = Baixadas, "online" = Online API) e provedor/filtros por site
     property string sourceMode: "saved"
     readonly property bool isSavedMode: root.sourceMode === "saved"
-    property string currentSite: "wallhaven"
+    property string currentSite: "all"
+
+    // Filtros unificados (Perfil "Todas" as APIs)
+    property string allTheme: ""
+    property string allSort: "date_added"
+    property string allResolution: ""
 
     // Filtros específicos: Wallhaven
     property string currentCategory: "all"
@@ -99,8 +104,6 @@ Item {
     property int highlightedOptionIndex: 0
     readonly property int sourceFilterIndex: root.isSavedMode ? 0 : root.activeOnlineFilterSpecs.length
 
-    // Barra superior oculta por padrão; surge ao mover o cursor na área superior, pressionar Tab ou digitar
-    property bool isFiltersVisible: false
     property bool isSearchMode: false
 
     // Modal de salvamento/renomeação permanente com escolha de nome
@@ -113,6 +116,12 @@ Item {
 
     // Buffer total de papéis de parede recebidos da busca (Pool)
     property var wallpapersPool: []
+
+    // Cópia base sem filtro textual para filtragem instantânea durante a digitação
+    property var baseSavedPool: []
+    property var baseOnlinePool: []
+    property int baseOnlineCurrentPage: 1
+    property int baseOnlineLastPage: 1
 
     // Gestão de carrossel contínuo infinito para imagens baixadas (Saved)
     property var rawSavedPool: []
@@ -163,13 +172,20 @@ Item {
     }
 
     readonly property var siteOptions: [
-        { id: "wallhaven", label: "Wallhaven", icon: "󰖟" },
-        { id: "picsum",    label: "Picsum",    icon: "󰄀" },
-        { id: "konachan",  label: "Konachan",  icon: "󰄛" },
-        { id: "yandere",   label: "Yande.re",  icon: "󰄛" },
-        { id: "safebooru", label: "Safebooru", icon: "󰋩" },
-        { id: "wikimedia", label: "Wikimedia", icon: "󰖬" },
-        { id: "bing",      label: "Bing",      icon: "󰍹" }
+        { id: "all",       label: I18n.t("all"), icon: "󰖩" },
+        { id: "wallhaven", label: "Wallhaven",   icon: "󰖟" },
+        { id: "picsum",    label: "Picsum",      icon: "󰄀" },
+        { id: "konachan",  label: "Konachan",    icon: "󰄛" },
+        { id: "yandere",   label: "Yande.re",    icon: "󰄛" },
+        { id: "safebooru", label: "Safebooru",   icon: "󰋩" },
+        { id: "wikimedia", label: "Wikimedia",   icon: "󰖬" },
+        { id: "bing",      label: "Bing",        icon: "󰍹" }
+    ]
+
+    readonly property var allSortOptions: [
+        { id: "date_added", label: I18n.t("latest"), icon: "󰄲" },
+        { id: "score",      label: I18n.t("score"),  icon: "󰓅" },
+        { id: "random",     label: I18n.t("random"), icon: "󰒝" }
     ]
 
     readonly property var categoryOptions: [
@@ -373,7 +389,32 @@ Item {
             }
         ];
 
-        if (root.currentSite === "wallhaven") {
+        if (root.currentSite === "all") {
+            specs.push({
+                key: "all_theme",
+                icon: findOptionById(wallhavenThemeOptions, root.allTheme).icon,
+                prefix: I18n.t("category"),
+                value: findOptionById(wallhavenThemeOptions, root.allTheme).label,
+                options: wallhavenThemeOptions,
+                currentVal: root.allTheme
+            });
+            specs.push({
+                key: "all_sort",
+                icon: findOptionById(allSortOptions, root.allSort).icon,
+                prefix: I18n.t("sorting"),
+                value: findOptionById(allSortOptions, root.allSort).label,
+                options: allSortOptions,
+                currentVal: root.allSort
+            });
+            specs.push({
+                key: "all_res",
+                icon: "󰍹",
+                prefix: I18n.t("resolution"),
+                value: findOptionById(resolutionOptions, root.allResolution).label,
+                options: resolutionOptions,
+                currentVal: root.allResolution
+            });
+        } else if (root.currentSite === "wallhaven") {
             specs.push({
                 key: "wh_category",
                 icon: findOptionById(categoryOptions, root.currentCategory).icon,
@@ -587,7 +628,6 @@ Item {
         root.deleteBackendDone = false;
         root.deleteBackendOk = false;
         root.deleteAnimDone = false;
-        root.isFiltersVisible = false;
         root.isSearchMode = false;
         root.activeFilterIndex = -1;
         root.forceActiveFocus();
@@ -602,35 +642,89 @@ Item {
         root.resetAndFocus();
     }
 
-    // Timer para ocultar a barra superior após 2 segundos de inatividade fora da área superior
-    Timer {
-        id: filterHideTimer
-        interval: 2000
-        repeat: false
-        onTriggered: {
-            if (root.activeFilterIndex < 0
-                && !topAreaHover.hovered
-                && !topBarHover.hovered
-                && !dropdownHoverArea.hovered
-                && (!searchInput || !searchInput.activeFocus)) {
-                root.isFiltersVisible = false;
-                root.isSearchMode = false;
-                root.activeFilterIndex = -1;
-            }
-        }
-    }
-
     function setSourceMode(mode) {
         if (root.sourceMode === mode) return;
         root.sourceMode = mode;
         root.activeFilterIndex = -1;
-        root.isFiltersVisible = true;
+        root.isSearchMode = false;
+        root.baseOnlinePool = [];
         root.searchQuery = "";
         if (searchInput) searchInput.text = "";
         root.reloadSearch(1);
         root.forceActiveFocus();
-        if (!topAreaHover.hovered && !topBarHover.hovered) {
-            filterHideTimer.restart();
+    }
+
+    function normalizeSearchText(raw) {
+        return String(raw || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    }
+
+    function itemMatchesSubstr(it, needle) {
+        if (!it) return false;
+        if (!needle || needle.length === 0) return true;
+        let combined = root.normalizeSearchText(
+            (it.name || "") + " " + (it.id || "") + " " + (it.category || "") + " " + (it.resolution || "")
+        );
+        if (combined.indexOf(needle) >= 0) return true;
+        return combined.replace(/[_\-]+/g, " ").indexOf(needle) >= 0;
+    }
+
+    function filterItemsBySubstr(pool, query) {
+        if (!pool || pool.length === 0) return [];
+        let needle = root.normalizeSearchText(query).trim();
+        if (needle.length === 0) return pool;
+
+        let out = [];
+        for (let i = 0; i < pool.length; i++) {
+            if (root.itemMatchesSubstr(pool[i], needle)) {
+                out.push(pool[i]);
+            }
+        }
+        return out;
+    }
+
+    function applySavedPool(items, targetIdx) {
+        let list = items || [];
+        root.rawSavedPool = list;
+        root.rawSavedCount = list.length;
+        root.wallpapersPool = list;
+
+        if (list.length >= 2) {
+            let circular = [];
+            for (let r = 0; r < 5; r++) {
+                circular = circular.concat(list);
+            }
+            root.wallpapersList = circular;
+            root.rebuildModelFromList(circular);
+            let safeIdx = Math.max(0, Math.min(targetIdx || 0, list.length - 1));
+            root.selectedIndex = safeIdx;
+            root.virtualSavedIndex = 2 * list.length + safeIdx;
+            wallpapersView.currentIndex = root.virtualSavedIndex;
+            wallpapersView.positionViewAtIndex(root.virtualSavedIndex, ListView.Center);
+        } else {
+            root.wallpapersList = list;
+            root.rebuildModelFromList(list);
+            root.selectedIndex = 0;
+            root.virtualSavedIndex = 0;
+            wallpapersView.currentIndex = 0;
+            wallpapersView.positionViewAtIndex(0, ListView.Center);
+        }
+    }
+
+    function applyOnlinePool(items, keepScrollPos) {
+        let list = items || [];
+        root.rawSavedPool = [];
+        root.rawSavedCount = 0;
+        root.wallpapersPool = list;
+        root.wallpapersList = list;
+        root.rebuildModelFromList(list);
+        if (!keepScrollPos || root.selectedIndex >= list.length) {
+            root.selectedIndex = 0;
+            wallpapersView.currentIndex = 0;
+            wallpapersView.positionViewAtIndex(0, ListView.Beginning);
+        } else {
+            let safeIdx = Math.max(0, root.selectedIndex);
+            wallpapersView.currentIndex = safeIdx;
+            wallpapersView.positionViewAtIndex(safeIdx, ListView.Contain);
         }
     }
 
@@ -651,9 +745,6 @@ Item {
     }
 
     function openFilter(index) {
-        root.isFiltersVisible = true;
-        filterHideTimer.stop();
-
         if (root.isSavedMode) {
             root.activeFilterIndex = 0;
             root.forceActiveFocus();
@@ -689,16 +780,6 @@ Item {
 
     function closeFilters() {
         root.activeFilterIndex = -1;
-        if (!topAreaHover.hovered && !topBarHover.hovered && (!searchInput || !searchInput.activeFocus)) {
-            filterHideTimer.restart();
-        }
-        root.forceActiveFocus();
-    }
-
-    function hideTopBar() {
-        filterHideTimer.stop();
-        root.activeFilterIndex = -1;
-        root.isFiltersVisible = false;
         root.isSearchMode = false;
         root.forceActiveFocus();
     }
@@ -710,6 +791,12 @@ Item {
 
         if (spec.key === "site") {
             root.currentSite = chosenId;
+        } else if (spec.key === "all_theme") {
+            root.allTheme = chosenId;
+        } else if (spec.key === "all_sort") {
+            root.allSort = chosenId;
+        } else if (spec.key === "all_res") {
+            root.allResolution = chosenId;
         } else if (spec.key === "wh_category") {
             root.currentCategory = chosenId;
         } else if (spec.key === "wh_theme") {
@@ -746,6 +833,7 @@ Item {
             root.bingResolution = chosenId;
         }
 
+        root.baseOnlinePool = [];
         root.closeFilters();
         root.reloadSearch(1);
     }
@@ -775,13 +863,18 @@ Item {
             root.currentPage = 1;
             root.sparsePageRetries = 0;
             root.hasPendingAdvance = false;
-            root.wallpapersPool = [];
-            root.wallpapersList = [];
-            wallpapersModel.clear();
-            root.rawSavedPool = [];
-            root.rawSavedCount = 0;
-            root.virtualSavedIndex = 0;
-            root.selectedIndex = 0;
+            let keepExistingWhileSearching = (!root.isSavedMode
+                && root.searchQuery.trim().length > 0
+                && root.wallpapersList.length > 0);
+            if (!keepExistingWhileSearching) {
+                root.wallpapersPool = [];
+                root.wallpapersList = [];
+                wallpapersModel.clear();
+                root.rawSavedPool = [];
+                root.rawSavedCount = 0;
+                root.virtualSavedIndex = 0;
+                root.selectedIndex = 0;
+            }
         }
 
         let cmd = [
@@ -793,7 +886,11 @@ Item {
             cmd.push("--category", "saved");
         } else {
             cmd.push("--site", root.currentSite);
-            if (root.currentSite === "wallhaven") {
+            if (root.currentSite === "all") {
+                if (root.allTheme.length > 0) cmd.push("--topic", root.allTheme);
+                cmd.push("--sort", root.allSort);
+                if (root.allResolution.length > 0) cmd.push("--atleast", root.allResolution);
+            } else if (root.currentSite === "wallhaven") {
                 cmd.push("--category", root.currentCategory);
                 if (root.wallhavenTheme.length > 0) cmd.push("--topic", root.wallhavenTheme);
                 cmd.push("--sort", root.currentSort);
@@ -826,7 +923,7 @@ Item {
             }
         }
 
-        if (root.searchQuery.trim().length > 0) {
+        if (!root.isSavedMode && root.searchQuery.trim().length > 0) {
             cmd.push("--query", root.searchQuery.trim());
         }
 
@@ -1043,6 +1140,17 @@ Item {
 
         let nextPool = oldPool.slice();
         nextPool.splice(removeIdx, 1);
+
+        if (root.baseSavedPool && root.baseSavedPool.length > 0) {
+            let nextBase = [];
+            for (let b = 0; b < root.baseSavedPool.length; b++) {
+                if (root.baseSavedPool[b] && root.baseSavedPool[b].id !== root.deletingCardId) {
+                    nextBase.push(root.baseSavedPool[b]);
+                }
+            }
+            root.baseSavedPool = nextBase;
+        }
+
         root.rawSavedPool = nextPool;
         root.rawSavedCount = nextPool.length;
         root.wallpapersPool = nextPool;
@@ -1139,53 +1247,40 @@ Item {
 
                 if (root.currentPage === 1) {
                     root.hasPendingAdvance = false;
-                    root.wallpapersPool = incoming;
-
-                    let targetIdx = 0;
-                    if (root.targetSelectionName && root.targetSelectionName.length > 0) {
-                        for (let i = 0; i < incoming.length; i++) {
-                            if (incoming[i].name === root.targetSelectionName ||
-                                incoming[i].id === root.targetSelectionName ||
-                                incoming[i].id.indexOf(root.targetSelectionName) >= 0) {
-                                targetIdx = i;
-                                break;
-                            }
-                        }
-                        root.targetSelectionName = "";
-                    }
 
                     if (root.isSavedMode) {
-                        root.rawSavedPool = incoming;
-                        root.rawSavedCount = incoming.length;
-
-                        if (incoming.length >= 2) {
-                            let circular = [];
-                            for (let r = 0; r < 5; r++) {
-                                circular = circular.concat(incoming);
+                        root.baseSavedPool = incoming;
+                        let visibleSaved = root.filterItemsBySubstr(incoming, root.searchQuery);
+                        let targetIdx = 0;
+                        if (root.targetSelectionName && root.targetSelectionName.length > 0) {
+                            for (let i = 0; i < visibleSaved.length; i++) {
+                                if (visibleSaved[i].name === root.targetSelectionName ||
+                                    visibleSaved[i].id === root.targetSelectionName ||
+                                    visibleSaved[i].id.indexOf(root.targetSelectionName) >= 0) {
+                                    targetIdx = i;
+                                    break;
+                                }
                             }
-                            root.wallpapersList = circular;
-                            root.rebuildModelFromList(circular);
-                            root.selectedIndex = (incoming.length > 0) ? Math.min(targetIdx, incoming.length - 1) : 0;
-                            root.virtualSavedIndex = 2 * incoming.length + root.selectedIndex;
-                            wallpapersView.currentIndex = root.virtualSavedIndex;
-                            wallpapersView.positionViewAtIndex(root.virtualSavedIndex, ListView.Center);
-                        } else {
-                            root.wallpapersList = incoming;
-                            root.rebuildModelFromList(incoming);
-                            root.selectedIndex = (incoming.length > 0) ? Math.min(targetIdx, incoming.length - 1) : 0;
-                            root.virtualSavedIndex = root.selectedIndex;
-                            wallpapersView.currentIndex = root.selectedIndex;
-                            wallpapersView.positionViewAtIndex(root.selectedIndex, ListView.Center);
+                            root.targetSelectionName = "";
                         }
+                        root.applySavedPool(visibleSaved, targetIdx);
                     } else {
-                        root.rawSavedPool = [];
-                        root.rawSavedCount = 0;
-                        root.wallpapersPool = incoming;
-                        root.wallpapersList = incoming;
-                        root.rebuildModelFromList(incoming);
-                        root.selectedIndex = 0;
-                        wallpapersView.currentIndex = 0;
-                        wallpapersView.positionViewAtIndex(0, ListView.Beginning);
+                        let q = root.searchQuery.trim();
+                        if (q.length === 0) {
+                            root.baseOnlinePool = incoming;
+                            root.baseOnlineCurrentPage = root.currentPage;
+                            root.baseOnlineLastPage = root.lastPage;
+                            root.applyOnlinePool(incoming, false);
+                        } else if (incoming.length > 0) {
+                            root.applyOnlinePool(incoming, false);
+                        } else {
+                            let localFallback = root.filterItemsBySubstr(root.baseOnlinePool, q);
+                            if (localFallback.length > 0) {
+                                root.applyOnlinePool(localFallback, false);
+                            } else {
+                                root.applyOnlinePool([], false);
+                            }
+                        }
                     }
                 } else {
                     // Deduplica por id e anexa incrementalmente ao ListModel sem recriar cards existentes
@@ -1207,6 +1302,11 @@ Item {
                         let merged = root.wallpapersList.concat(uniqueNewItems);
                         root.wallpapersPool = merged;
                         root.wallpapersList = merged;
+                        if (root.searchQuery.trim().length === 0) {
+                            root.baseOnlinePool = merged;
+                            root.baseOnlineCurrentPage = root.currentPage;
+                            root.baseOnlineLastPage = root.lastPage;
+                        }
                         for (let k = 0; k < uniqueNewItems.length; k++) {
                             root.appendNormalizedItem(uniqueNewItems[k]);
                         }
@@ -1358,7 +1458,7 @@ Item {
     }
 
     // ==========================================================
-    // 1. Espaço Superior Dedicado para Filtros e Pesquisa (Vazio até Tab ou Hover)
+    // 1. Espaço Superior Fixo para Busca e Filtros (Sempre visível)
     // ==========================================================
     Item {
         id: topInteractiveArea
@@ -1367,20 +1467,6 @@ Item {
         anchors.right: root.right
         height: root.headerAreaHeight
         z: 75
-
-        HoverHandler {
-            id: topAreaHover
-            onHoveredChanged: {
-                if (hovered) {
-                    filterHideTimer.stop();
-                    if (!root.isSearchMode) {
-                        root.isFiltersVisible = true;
-                    }
-                } else if (root.activeFilterIndex < 0 && !root.isSearchMode) {
-                    filterHideTimer.restart();
-                }
-            }
-        }
     }
 
     // ==========================================================
@@ -1454,20 +1540,18 @@ Item {
                 Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
                 Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutBack; easing.overshoot: 1.08 } }
 
-                // Card arredondado 100% compatível com software e OpenGL (RoundedImage nativo em CPU + sourceSize pré-carregado)
+                // Card arredondado borderless estilo iPhone 17 Liquid Glass
                 Rectangle {
                     id: cardShell
                     anchors.fill: parent
-                    radius: 14
+                    radius: 16
                     color: cardItem.isBeingDeleted ? "transparent" : (model.color || Theme.surface)
-                    border.width: cardItem.isBeingDeleted ? 0 : (isCurrentCard ? 1.5 : 1)
-                    border.color: isCurrentCard ? Qt.rgba(1, 1, 1, 0.28) : Qt.rgba(1, 1, 1, 0.10)
+                    border.width: 0
 
                     RoundedImage {
                         id: thumbImg
                         anchors.fill: parent
-                        anchors.margins: 1
-                        radius: 13
+                        radius: 16
                         visible: !cardItem.isBeingDeleted
                         fillMode: Image.PreserveAspectCrop
                         source: model.thumb_url || ""
@@ -1476,7 +1560,7 @@ Item {
                         cache: true
                     }
 
-                    // Indicativo visual de imagem não baixada (exibido exclusivamente na imagem temporária de wallpaper atual)
+                    // Indicativo visual de imagem não baixada (pílula Liquid Glass borderless)
                     Rectangle {
                         id: unsavedTempBadge
                         visible: cardItem.isUnsavedTempCard && !cardItem.isBeingDeleted
@@ -1484,13 +1568,20 @@ Item {
                         anchors.left: parent.left
                         anchors.topMargin: 8
                         anchors.leftMargin: 8
-                        height: 20
-                        width: unsavedBadgeRow.implicitWidth + 12
-                        radius: 10
+                        height: 22
+                        width: unsavedBadgeRow.implicitWidth + 14
+                        radius: 11
                         z: 24
-                        color: Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, 0.80)
-                        border.width: 1
-                        border.color: Qt.rgba(Theme.lock.r, Theme.lock.g, Theme.lock.b, 0.62)
+                        color: Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, Theme.isDark ? 0.62 : 0.72)
+                        border.width: 0
+
+                        LiquidGlassOverlay {
+                            active: true
+                            radius: 11
+                            showRim: false
+                            showGradient: true
+                            z: 0
+                        }
 
                         Row {
                             id: unsavedBadgeRow
@@ -1685,7 +1776,7 @@ Item {
                         }
                     }
 
-                    // Barra Liquid-Glass inferior: caixa de texto inline para renomear + lixeira sob hover
+                    // Barra Liquid-Glass iPhone 17 inferior: caixa inline borderless + ação lateral
                     Rectangle {
                         id: glassActionBar
                         anchors.left: parent.left
@@ -1693,13 +1784,19 @@ Item {
                         anchors.bottom: parent.bottom
                         anchors.margins: 6
                         height: 30
-                        radius: 9
+                        radius: 13
                         z: 20
 
-                        // Estética iPhone Liquid-Glass
-                        color: Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, 0.88)
-                        border.width: 1
-                        border.color: inlineNameInput.activeFocus ? Theme.accent : Qt.rgba(1, 1, 1, 0.22)
+                        color: Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, Theme.isDark ? 0.62 : 0.72)
+                        border.width: 0
+
+                        LiquidGlassOverlay {
+                            active: true
+                            radius: 13
+                            showRim: false
+                            showGradient: true
+                            z: 0
+                        }
 
                         readonly property bool isCardActive: !cardItem.isBeingDeleted && (isCurrentCard || cardHover.hovered || inlineNameInput.activeFocus)
                         readonly property bool showSideAction: (cardHover.hovered || glassBarHover.hovered || btnSecHover.hovered)
@@ -1708,9 +1805,6 @@ Item {
 
                         Behavior on opacity {
                             NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
-                        }
-                        Behavior on border.color {
-                            ColorAnimation { duration: 120 }
                         }
 
                         // Absorve cliques nas margens da barra para não disparar aplicação da imagem abaixo
@@ -1723,7 +1817,7 @@ Item {
 
                         HoverHandler { id: glassBarHover }
 
-                        // Caixa de texto do nome (editável inline para imagens salvas)
+                        // Caixa de texto do nome (cápsula iOS sem bordas)
                         Rectangle {
                             id: inlineNameBox
                             anchors.left: parent.left
@@ -1732,32 +1826,27 @@ Item {
                             anchors.rightMargin: glassActionBar.showSideAction ? 4 : 0
                             anchors.verticalCenter: parent.verticalCenter
                             height: 22
-                            radius: 6
+                            radius: 10
                             z: 2
                             color: cardItem.isSavedPermanentCard
                                 ? (inlineNameInput.activeFocus
-                                    ? Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, 0.72)
-                                    : (nameBoxHover.hovered ? Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.15) : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.09)))
-                                : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.08)
-                            border.width: 1
-                            border.color: inlineNameInput.activeFocus
-                                ? Theme.accent
-                                : ((cardItem.isSavedPermanentCard && nameBoxHover.hovered)
-                                    ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.48)
-                                    : Qt.rgba(1, 1, 1, 0.14))
+                                    ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20)
+                                    : (nameBoxHover.hovered ? Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.14) : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.07)))
+                                : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.07)
+                            border.width: 0
 
                             Behavior on color { ColorAnimation { duration: 120 } }
-                            Behavior on border.color { ColorAnimation { duration: 120 } }
 
                             HoverHandler { id: nameBoxHover }
 
                             TextInput {
                                 id: inlineNameInput
+                                visible: cardItem.isSavedPermanentCard && inlineNameInput.activeFocus
                                 anchors.fill: parent
                                 anchors.leftMargin: 7
                                 anchors.rightMargin: 7
                                 verticalAlignment: TextInput.AlignVCenter
-                                horizontalAlignment: inlineNameInput.activeFocus ? TextInput.AlignLeft : TextInput.AlignHCenter
+                                horizontalAlignment: TextInput.AlignLeft
                                 font.family: "JetBrainsMono Nerd Font"
                                 font.pixelSize: 10
                                 font.bold: true
@@ -1852,9 +1941,9 @@ Item {
                                 }
                             }
 
-                            // Exibição somente-leitura para categorias online ou temporária (permite clicar no nome)
+                            // Exibição única do nome com reticências (...) quando ultrapassar a largura da barra
                             Text {
-                                visible: !cardItem.isSavedPermanentCard
+                                visible: !inlineNameInput.visible
                                 anchors.fill: parent
                                 anchors.leftMargin: 7
                                 anchors.rightMargin: 7
@@ -1866,12 +1955,24 @@ Item {
                                 font.bold: true
                                 color: Theme.fg
                                 elide: Text.ElideRight
+                                maximumLineCount: 1
+                                wrapMode: Text.NoWrap
+                                clip: true
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                enabled: cardItem.isSavedPermanentCard && !inlineNameInput.activeFocus
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    inlineNameInput.text = inlineNameInput.canonicalDisplayName;
+                                    inlineNameInput.forceActiveFocus();
+                                    inlineNameInput.selectAll();
+                                }
                             }
                         }
 
-                        // Botão lateral (ao lado do nome, surge apenas ao posicionar o cursor sobre o card):
-                        // Se imagem permanente salva: EXCLUIR (ícone de lixeira 󰆴 em Theme.dangerRed)
-                        // Se online ou temporária atual: SALVAR (ícone de disquete 󰆓)
+                        // Botão lateral circular estilo iPhone 17 (lixeira ou disquete sem bordas)
                         Rectangle {
                             id: sideActionBtn
                             anchors.right: parent.right
@@ -1879,18 +1980,15 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                             width: glassActionBar.showSideAction ? 22 : 0
                             height: 22
-                            radius: 6
+                            radius: 11
                             z: 2
                             clip: true
                             opacity: glassActionBar.showSideAction ? 1.0 : 0.0
                             visible: width > 1
                             color: cardItem.isSavedPermanentCard
-                                ? (btnSecHover.hovered ? Qt.rgba(Theme.dangerRed.r, Theme.dangerRed.g, Theme.dangerRed.b, 0.40) : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.14))
-                                : (btnSecHover.hovered ? Qt.rgba(Theme.reboot.r, Theme.reboot.g, Theme.reboot.b, 0.35) : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.14))
-                            border.width: 1
-                            border.color: cardItem.isSavedPermanentCard
-                                ? (btnSecHover.hovered ? Theme.dangerRed : Qt.rgba(1, 1, 1, 0.12))
-                                : (btnSecHover.hovered ? Theme.reboot : Qt.rgba(1, 1, 1, 0.12))
+                                ? (btnSecHover.hovered ? Qt.rgba(Theme.dangerRed.r, Theme.dangerRed.g, Theme.dangerRed.b, 0.38) : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.14))
+                                : (btnSecHover.hovered ? Qt.rgba(Theme.reboot.r, Theme.reboot.g, Theme.reboot.b, 0.34) : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.14))
+                            border.width: 0
 
                             Behavior on width { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
                             Behavior on opacity { NumberAnimation { duration: 140 } }
@@ -2203,7 +2301,7 @@ Item {
     }
 
     // ==========================================================
-    // 3. Barra Superior Unificada (Pesquisa antes dos Filtros, ocupando toda a largura)
+    // 3. Barra Superior Unificada (Sempre visível: Pesquisa antes dos Filtros)
     // ==========================================================
     Item {
         id: topControlBar
@@ -2214,49 +2312,44 @@ Item {
         anchors.rightMargin: root.horizontalPadding
         z: 80
         height: 32
-
-        readonly property bool isTopBarVisible: root.isFiltersVisible
-            || root.isSearchMode
-            || root.activeFilterIndex >= 0
-            || (searchInput ? searchInput.activeFocus : false)
-
-        opacity: isTopBarVisible ? 1.0 : 0.0
-        visible: opacity > 0.01
-
-        Behavior on opacity {
-            NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
-        }
-
-        HoverHandler {
-            id: topBarHover
-            onHoveredChanged: {
-                if (hovered) {
-                    filterHideTimer.stop();
-                } else if (root.activeFilterIndex < 0 && !topAreaHover.hovered && (!searchInput || !searchInput.activeFocus)) {
-                    filterHideTimer.restart();
-                }
-            }
-        }
+        opacity: 1.0
+        visible: true
 
         RowLayout {
             id: topControlRow
             anchors.fill: parent
             spacing: 8
 
-            // 1. Área de Pesquisa (ANTES dos filtros, preenchendo todo o espaço restante)
+            // 1. Área de Pesquisa (Cápsula Liquid Glass borderless iPhone 17)
             Rectangle {
                 id: searchBarBox
                 Layout.fillWidth: true
                 Layout.preferredHeight: 32
                 Layout.minimumWidth: 240
-                radius: 9
-                color: Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, 0.90)
-                border.width: (searchInput && searchInput.activeFocus) ? 1.4 : 1.0
-                border.color: (searchInput && searchInput.activeFocus)
-                    ? Theme.accent
-                    : Qt.rgba(1, 1, 1, 0.22)
+                radius: 16
+                color: (searchInput && searchInput.activeFocus)
+                    ? Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, Theme.isDark ? 0.62 : 0.72)
+                    : Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, Theme.isDark ? 0.48 : 0.60)
+                border.width: 0
 
-                Behavior on border.color { ColorAnimation { duration: 150 } }
+                Behavior on color { ColorAnimation { duration: 150 } }
+
+                LiquidGlassOverlay {
+                    active: true
+                    radius: 16
+                    showRim: false
+                    showGradient: true
+                    z: 0
+                }
+
+                Rectangle {
+                    anchors.fill: parent
+                    radius: 16
+                    color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.10)
+                    opacity: (searchInput && searchInput.activeFocus) ? 1.0 : 0.0
+                    z: 0
+                    Behavior on opacity { NumberAnimation { duration: 150 } }
+                }
 
                 RowLayout {
                     anchors.fill: parent
@@ -2268,7 +2361,7 @@ Item {
                         text: "󰍉"
                         font.family: "JetBrainsMono Nerd Font"
                         font.pixelSize: 11
-                        color: (searchInput && searchInput.activeFocus) ? Theme.accent : Theme.muted
+                        color: Qt.rgba(1, 1, 1, 0.88)
                         Layout.alignment: Qt.AlignVCenter
                     }
 
@@ -2277,7 +2370,7 @@ Item {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         verticalAlignment: TextInput.AlignVCenter
-                        color: Theme.fg
+                        color: "#ffffff"
                         font.family: "JetBrainsMono Nerd Font"
                         font.pixelSize: 10
                         clip: true
@@ -2289,7 +2382,7 @@ Item {
                             text: root.isSavedMode
                                 ? I18n.t("wallpaperSearchPlaceholder")
                                 : I18n.t("wallpaperTagSearchPlaceholder")
-                            color: Theme.muted
+                            color: Qt.rgba(1, 1, 1, 0.60)
                             font.family: "JetBrainsMono Nerd Font"
                             font.pixelSize: 10
                             visible: !searchInput.text && !searchInput.activeFocus
@@ -2298,16 +2391,49 @@ Item {
 
                         onActiveFocusChanged: {
                             if (activeFocus) {
-                                filterHideTimer.stop();
-                                root.isFiltersVisible = true;
                                 root.activeFilterIndex = -1;
-                            } else if (!topAreaHover.hovered && !topBarHover.hovered && root.activeFilterIndex < 0 && !root.isSearchMode) {
-                                filterHideTimer.restart();
+                                root.isSearchMode = true;
+                            } else {
+                                root.isSearchMode = false;
                             }
                         }
 
                         onTextChanged: {
                             root.searchQuery = text;
+                            let trimmed = text.trim();
+
+                            if (root.isSavedMode) {
+                                debounceTimer.stop();
+                                if (root.baseSavedPool && root.baseSavedPool.length > 0) {
+                                    root.applySavedPool(root.filterItemsBySubstr(root.baseSavedPool, trimmed), 0);
+                                } else {
+                                    debounceTimer.restart();
+                                }
+                                return;
+                            }
+
+                            if (trimmed.length === 0) {
+                                debounceTimer.stop();
+                                if (searchProc.running) {
+                                    searchProc.running = false;
+                                }
+                                root.isLoading = false;
+                                if (root.baseOnlinePool && root.baseOnlinePool.length > 0) {
+                                    root.currentPage = root.baseOnlineCurrentPage;
+                                    root.lastPage = root.baseOnlineLastPage;
+                                    root.applyOnlinePool(root.baseOnlinePool, false);
+                                } else {
+                                    root.reloadSearch(1);
+                                }
+                                return;
+                            }
+
+                            if (root.baseOnlinePool && root.baseOnlinePool.length > 0) {
+                                let localHits = root.filterItemsBySubstr(root.baseOnlinePool, trimmed);
+                                if (localHits.length > 0) {
+                                    root.applyOnlinePool(localHits, false);
+                                }
+                            }
                             debounceTimer.restart();
                         }
 
@@ -2316,14 +2442,16 @@ Item {
                             debounceTimer.stop();
                             root.searchQuery = searchInput.text.trim();
                             root.reloadSearch(1);
-                            root.hideTopBar();
+                            root.isSearchMode = false;
+                            root.forceActiveFocus();
                         }
                         Keys.onEnterPressed: event => {
                             event.accepted = true;
                             debounceTimer.stop();
                             root.searchQuery = searchInput.text.trim();
                             root.reloadSearch(1);
-                            root.hideTopBar();
+                            root.isSearchMode = false;
+                            root.forceActiveFocus();
                         }
                         Keys.onEscapePressed: event => {
                             event.accepted = true;
@@ -2332,11 +2460,24 @@ Item {
                                 root.searchQuery = "";
                                 root.reloadSearch(1);
                             }
-                            root.hideTopBar();
+                            root.isSearchMode = false;
+                            root.forceActiveFocus();
                         }
                         Keys.onDownPressed: event => {
                             event.accepted = true;
-                            root.hideTopBar();
+                            root.isSearchMode = false;
+                            root.forceActiveFocus();
+                        }
+                        Keys.onRightPressed: event => {
+                            let hasSelection = (searchInput.selectionStart !== searchInput.selectionEnd);
+                            let atEnd = (searchInput.cursorPosition >= searchInput.text.length);
+                            if (!hasSelection && atEnd && !(event.modifiers & (Qt.ShiftModifier | Qt.ControlModifier))) {
+                                event.accepted = true;
+                                root.isSearchMode = false;
+                                root.forceActiveFocus();
+                                return;
+                            }
+                            event.accepted = false;
                         }
                         Keys.onTabPressed: event => {
                             event.accepted = true;
@@ -2361,16 +2502,13 @@ Item {
                     Rectangle {
                         id: confirmBadge
                         Layout.alignment: Qt.AlignVCenter
-                        height: 20
-                        width: confirmRow.implicitWidth + 10
-                        radius: 5
+                        height: 22
+                        width: confirmRow.implicitWidth + 12
+                        radius: 11
                         color: (searchInput && searchInput.activeFocus)
-                            ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.22)
-                            : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.08)
-                        border.width: 1
-                        border.color: (searchInput && searchInput.activeFocus)
-                            ? Theme.accent
-                            : Qt.rgba(1, 1, 1, 0.15)
+                            ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.34)
+                            : Qt.rgba(1, 1, 1, 0.14)
+                        border.width: 0
                         visible: searchInput.text.length > 0
 
                         Row {
@@ -2381,14 +2519,14 @@ Item {
                                 text: "󰌑"
                                 font.family: "JetBrainsMono Nerd Font"
                                 font.pixelSize: 9
-                                color: (searchInput && searchInput.activeFocus) ? Theme.accent : Theme.muted
+                                color: "#ffffff"
                             }
                             Text {
                                 text: "Enter"
                                 font.family: "JetBrainsMono Nerd Font"
                                 font.pixelSize: 8
                                 font.bold: true
-                                color: (searchInput && searchInput.activeFocus) ? Theme.accent : Theme.muted
+                                color: "#ffffff"
                             }
                         }
 
@@ -2399,28 +2537,36 @@ Item {
                                 debounceTimer.stop();
                                 root.searchQuery = searchInput.text.trim();
                                 root.reloadSearch(1);
-                                root.hideTopBar();
+                                root.isSearchMode = false;
+                                root.forceActiveFocus();
                             }
                         }
                     }
                 }
             }
 
-            // 2. Site + Filtros Específicos do Site Selecionado (ANTES do botão de alternância Online/Baixadas)
+            // 2. Site + Filtros Específicos (Cápsula Liquid Glass borderless iPhone 17)
             Rectangle {
                 id: onlineFiltersContainer
                 visible: !root.isSavedMode
                 Layout.preferredWidth: onlineFiltersRow.implicitWidth + 10
                 Layout.preferredHeight: 32
-                radius: 9
-                color: Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, 0.90)
-                border.width: 1
-                border.color: Qt.rgba(1, 1, 1, 0.22)
+                radius: 16
+                color: Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, Theme.isDark ? 0.48 : 0.60)
+                border.width: 0
+
+                LiquidGlassOverlay {
+                    active: true
+                    radius: 16
+                    showRim: false
+                    showGradient: true
+                    z: 0
+                }
 
                 Row {
                     id: onlineFiltersRow
                     anchors.centerIn: parent
-                    spacing: 6
+                    spacing: 5
 
                     Repeater {
                         id: onlineFiltersRepeater
@@ -2431,15 +2577,14 @@ Item {
                             required property var modelData
                             width: pillInnerRow.implicitWidth + 16
                             height: 24
-                            radius: 6
+                            radius: 12
 
                             readonly property int filterIdx: index
                             readonly property bool isOpen: (root.activeFilterIndex === filterIdx)
                             color: isOpen
-                                ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.28)
-                                : (pillHover.hovered ? Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.12) : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.06))
-                            border.width: isOpen ? 1.2 : 0
-                            border.color: Theme.accent
+                                ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.38)
+                                : (pillHover.hovered ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(1, 1, 1, 0.08))
+                            border.width: 0
 
                             Behavior on color { ColorAnimation { duration: 120 } }
 
@@ -2452,7 +2597,7 @@ Item {
                                     text: modelData.icon
                                     font.family: "JetBrainsMono Nerd Font"
                                     font.pixelSize: 9
-                                    color: isOpen ? Theme.accent : Theme.muted
+                                    color: Qt.rgba(1, 1, 1, 0.88)
                                     anchors.verticalCenter: parent.verticalCenter
                                 }
                                 Text {
@@ -2460,14 +2605,14 @@ Item {
                                     font.family: "JetBrainsMono Nerd Font"
                                     font.pixelSize: 9
                                     font.bold: true
-                                    color: isOpen ? Theme.accent : Theme.fg
+                                    color: "#ffffff"
                                     anchors.verticalCenter: parent.verticalCenter
                                 }
                                 Text {
                                     text: isOpen ? "" : ""
                                     font.family: "JetBrainsMono Nerd Font"
                                     font.pixelSize: 7
-                                    color: isOpen ? Theme.accent : Theme.muted
+                                    color: Qt.rgba(1, 1, 1, 0.80)
                                     anchors.verticalCenter: parent.verticalCenter
                                 }
                             }
@@ -2486,21 +2631,29 @@ Item {
                 }
             }
 
-            // 3. Botão Único de Alternância (Online <-> Baixadas) no fim da área de filtros
+            // 3. Botão Único de Alternância (Online <-> Baixadas) em cápsula Liquid Glass borderless iPhone 17
             Rectangle {
                 id: sourceTogglePill
                 readonly property bool isSourceFocused: (root.activeFilterIndex === root.sourceFilterIndex)
-                Layout.preferredWidth: sourceSingleRow.implicitWidth + 20
+                Layout.preferredWidth: sourceSingleRow.implicitWidth + 22
                 Layout.preferredHeight: 32
-                radius: 9
-                color: !root.isSavedMode
-                    ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, sourceSingleHover.hovered ? 0.30 : 0.22)
-                    : (sourceSingleHover.hovered ? Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.14) : Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, 0.90))
-                border.width: isSourceFocused ? 1.4 : 1.0
-                border.color: (isSourceFocused || !root.isSavedMode) ? Theme.accent : Qt.rgba(1, 1, 1, 0.22)
+                radius: 16
+                color: isSourceFocused
+                    ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.42)
+                    : (!root.isSavedMode
+                        ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, sourceSingleHover.hovered ? 0.34 : 0.26)
+                        : Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, sourceSingleHover.hovered ? 0.64 : (Theme.isDark ? 0.48 : 0.60)))
+                border.width: 0
 
-                Behavior on color { ColorAnimation { duration: 120 } }
-                Behavior on border.color { ColorAnimation { duration: 120 } }
+                Behavior on color { ColorAnimation { duration: 140 } }
+
+                LiquidGlassOverlay {
+                    active: true
+                    radius: 16
+                    showRim: false
+                    showGradient: true
+                    z: 0
+                }
 
                 Row {
                     id: sourceSingleRow
@@ -2511,7 +2664,7 @@ Item {
                         text: root.isSavedMode ? "󰆓" : "󰖟"
                         font.family: "JetBrainsMono Nerd Font"
                         font.pixelSize: 10
-                        color: !root.isSavedMode || sourceTogglePill.isSourceFocused ? Theme.accent : Theme.muted
+                        color: Qt.rgba(1, 1, 1, 0.90)
                         anchors.verticalCenter: parent.verticalCenter
                     }
                     Text {
@@ -2519,15 +2672,14 @@ Item {
                         font.family: "JetBrainsMono Nerd Font"
                         font.pixelSize: 9
                         font.bold: true
-                        color: !root.isSavedMode || sourceTogglePill.isSourceFocused ? Theme.accent : Theme.fg
+                        color: "#ffffff"
                         anchors.verticalCenter: parent.verticalCenter
                     }
                     Text {
                         text: "󰓡"
                         font.family: "JetBrainsMono Nerd Font"
                         font.pixelSize: 9
-                        color: !root.isSavedMode || sourceTogglePill.isSourceFocused ? Theme.accent : Theme.muted
-                        opacity: 0.78
+                        color: Qt.rgba(1, 1, 1, 0.80)
                         anchors.verticalCenter: parent.verticalCenter
                     }
                 }
@@ -2550,19 +2702,15 @@ Item {
         onClicked: root.closeFilters()
     }
 
-    // Dropdown Scroll List flutuante com suporte a rolagem e teclado
+    // Dropdown Scroll List flutuante borderless Liquid Glass iPhone 17
     Rectangle {
         id: filterDropdownPanel
         z: 90
         anchors.top: topControlBar.bottom
-        anchors.topMargin: 4
-        width: 220
-        height: Math.min(170, activeItemCount * 25 + 10)
-        radius: 10
-
-        HoverHandler {
-            id: dropdownHoverArea
-        }
+        anchors.topMargin: 6
+        width: 224
+        height: Math.min(170, activeItemCount * 25 + 12)
+        radius: 18
 
         x: {
             let targetPill = null;
@@ -2581,9 +2729,16 @@ Item {
             return (root.width - width) / 2;
         }
 
-        color: Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, 0.96)
-        border.width: 1.2
-        border.color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.45)
+        color: Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, Theme.isDark ? 0.72 : 0.84)
+        border.width: 0
+
+        LiquidGlassOverlay {
+            active: true
+            radius: 18
+            showRim: false
+            showGradient: true
+            z: 0
+        }
 
         readonly property var currentSpec: root.activeFilterSpec()
         readonly property bool isDropdownVisible: currentSpec !== null
@@ -2614,7 +2769,7 @@ Item {
         ListView {
             id: dropdownListView
             anchors.fill: parent
-            anchors.margins: 5
+            anchors.margins: 6
             clip: true
             spacing: 2
             model: filterDropdownPanel.activeModel
@@ -2628,16 +2783,15 @@ Item {
                 id: optDelegate
                 width: dropdownListView.width
                 height: 25
-                radius: 6
+                radius: 11
 
                 readonly property bool isHighlighted: (index === root.highlightedOptionIndex)
                 readonly property bool isSelected: (modelData.id === filterDropdownPanel.currentSelectedId)
 
                 color: isHighlighted
-                    ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.22)
-                    : (optHover.hovered ? Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.08) : "transparent")
-                border.width: isHighlighted ? 1 : 0
-                border.color: Theme.accent
+                    ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.34)
+                    : (optHover.hovered ? Qt.rgba(1, 1, 1, 0.12) : "transparent")
+                border.width: 0
 
                 Behavior on color { ColorAnimation { duration: 100 } }
 
@@ -2651,7 +2805,7 @@ Item {
                         text: modelData.icon || ""
                         font.family: "JetBrainsMono Nerd Font"
                         font.pixelSize: 10
-                        color: optDelegate.isSelected ? Theme.accent : Theme.muted
+                        color: Qt.rgba(1, 1, 1, 0.88)
                         anchors.verticalCenter: parent.verticalCenter
                     }
 
@@ -2660,7 +2814,7 @@ Item {
                         font.family: "JetBrainsMono Nerd Font"
                         font.pixelSize: 8
                         font.bold: optDelegate.isSelected
-                        color: optDelegate.isSelected ? Theme.accent : Theme.fg
+                        color: "#ffffff"
                         anchors.verticalCenter: parent.verticalCenter
                         elide: Text.ElideRight
                         width: parent.width - 45
@@ -2676,7 +2830,7 @@ Item {
                             text: "󰄵"
                             font.family: "JetBrainsMono Nerd Font"
                             font.pixelSize: 10
-                            color: Theme.accent
+                            color: "#ffffff"
                             visible: optDelegate.isSelected
                         }
                     }
@@ -2704,14 +2858,14 @@ Item {
     }
 
     // ==========================================================
-    // 3. Modal Liquid-Glass para Escolher Nome ao Salvar Permanente
-    // (Preserva estritamente a extensão original sem alteração)
+    // 3. Sheet Liquid-Glass estilo iPhone 17 para Salvamento de Wallpapers
+    // (Borderless com brilho especular no topo e cantos contínuos)
     // ==========================================================
     Rectangle {
         id: nameModalOverlay
         anchors.fill: parent
-        radius: 14
-        color: Qt.rgba(0, 0, 0, 0.65)
+        radius: 18
+        color: Qt.rgba(0, 0, 0, 0.44)
         visible: opacity > 0.01
         opacity: root.isNamingModalOpen ? 1.0 : 0.0
         z: 100
@@ -2728,17 +2882,24 @@ Item {
 
         Rectangle {
             id: modalDialog
-            width: 360
-            height: 135
-            radius: 16
+            width: 376
+            height: 152
+            radius: 24
             anchors.centerIn: parent
 
-            color: Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, 0.92)
-            border.width: 1.5
-            border.color: Qt.rgba(1, 1, 1, 0.22)
+            color: Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, Theme.isDark ? 0.72 : 0.84)
+            border.width: 0
             scale: root.isNamingModalOpen ? 1.0 : 0.92
 
-            Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutBack; easing.overshoot: 1.15 } }
+            Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutBack; easing.overshoot: 1.12 } }
+
+            LiquidGlassOverlay {
+                active: true
+                radius: 24
+                showRim: false
+                showGradient: true
+                z: 0
+            }
 
             MouseArea {
                 anchors.fill: parent
@@ -2746,11 +2907,23 @@ Item {
 
             Column {
                 anchors.fill: parent
-                anchors.margins: 14
+                anchors.leftMargin: 18
+                anchors.rightMargin: 18
+                anchors.topMargin: 10
+                anchors.bottomMargin: 14
                 spacing: 10
 
+                // Alça sutil de folha iOS no topo do cartão
+                Rectangle {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: 36
+                    height: 4
+                    radius: 2
+                    color: Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.22)
+                }
+
                 Row {
-                    spacing: 6
+                    spacing: 7
                     Text {
                         text: root.isRenamingMode ? "󰑕" : "󰆓"
                         font.family: "JetBrainsMono Nerd Font"
@@ -2770,15 +2943,21 @@ Item {
 
                 Rectangle {
                     width: parent.width
-                    height: 34
-                    radius: 8
-                    color: Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.08)
-                    border.width: modalNameInput.activeFocus ? 1.5 : 1
-                    border.color: modalNameInput.activeFocus ? Theme.accent : Qt.rgba(1, 1, 1, 0.15)
+                    height: 36
+                    radius: 14
+                    color: modalNameInput.activeFocus
+                        ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.14)
+                        : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.08)
+                    border.width: 0
+
+                    Behavior on color { ColorAnimation { duration: 140 } }
 
                     Row {
                         anchors.fill: parent
-                        anchors.margins: 4
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 6
+                        anchors.topMargin: 4
+                        anchors.bottomMargin: 4
                         spacing: 6
 
                         TextInput {
@@ -2807,15 +2986,14 @@ Item {
                             }
                         }
 
-                        // Extensão fixa inalterável (ex: .jpg, .png)
+                        // Cápsula iOS para a extensão fixa
                         Rectangle {
                             id: extPill
-                            height: 24
-                            width: extLabel.implicitWidth + 12
-                            radius: 5
+                            height: 26
+                            width: extLabel.implicitWidth + 14
+                            radius: 13
                             color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20)
-                            border.width: 1
-                            border.color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.40)
+                            border.width: 0
                             anchors.verticalCenter: parent.verticalCenter
 
                             Text {
@@ -2833,17 +3011,20 @@ Item {
 
                 Row {
                     width: parent.width
-                    height: 28
+                    height: 32
                     spacing: 8
                     layoutDirection: Qt.RightToLeft
 
                     Rectangle {
-                        width: 90
-                        height: 28
-                        radius: 7
-                        color: btnModalSaveHover.hovered ? Theme.accent : Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.25)
-                        border.width: 1
-                        border.color: Theme.accent
+                        width: 98
+                        height: 32
+                        radius: 16
+                        color: btnModalSaveHover.hovered ? Qt.lighter(Theme.accent, 1.08) : Theme.accent
+                        border.width: 0
+                        scale: btnModalSaveHover.hovered ? 1.03 : 1.0
+
+                        Behavior on color { ColorAnimation { duration: 120 } }
+                        Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
 
                         Text {
                             anchors.centerIn: parent
@@ -2851,7 +3032,7 @@ Item {
                             font.family: "JetBrainsMono Nerd Font"
                             font.pixelSize: 10
                             font.bold: true
-                            color: btnModalSaveHover.hovered ? Theme.bg : Theme.accent
+                            color: Theme.bg
                         }
 
                         HoverHandler { id: btnModalSaveHover }
@@ -2863,19 +3044,23 @@ Item {
                     }
 
                     Rectangle {
-                        width: 80
-                        height: 28
-                        radius: 7
-                        color: btnModalCancelHover.hovered ? Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.16) : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.08)
-                        border.width: 1
-                        border.color: Qt.rgba(1, 1, 1, 0.12)
+                        width: 88
+                        height: 32
+                        radius: 16
+                        color: btnModalCancelHover.hovered
+                            ? Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.18)
+                            : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.10)
+                        border.width: 0
+
+                        Behavior on color { ColorAnimation { duration: 120 } }
 
                         Text {
                             anchors.centerIn: parent
                             text: I18n.t("cancel")
                             font.family: "JetBrainsMono Nerd Font"
                             font.pixelSize: 10
-                            color: Theme.muted
+                            font.bold: true
+                            color: Theme.fg
                         }
 
                         HoverHandler { id: btnModalCancelHover }
@@ -2900,19 +3085,17 @@ Item {
         if (root.isNamingModalOpen || root.focusedCardInputCount > 0) return;
         event.accepted = true;
         if (root.activeFilterIndex >= 0) {
-            root.cycleFilter(-1);
-        } else {
-            root.moveSelection(-1);
+            root.closeFilters();
         }
+        root.moveSelection(-1);
     }
     Keys.onRightPressed: event => {
         if (root.isNamingModalOpen || root.focusedCardInputCount > 0) return;
         event.accepted = true;
         if (root.activeFilterIndex >= 0) {
-            root.cycleFilter(1);
-        } else {
-            root.moveSelection(1);
+            root.closeFilters();
         }
+        root.moveSelection(1);
     }
     Keys.onUpPressed: event => {
         if (root.isNamingModalOpen || root.focusedCardInputCount > 0) return;
@@ -2931,20 +3114,12 @@ Item {
     Keys.onTabPressed: event => {
         if (root.isNamingModalOpen || root.focusedCardInputCount > 0) return;
         event.accepted = true;
-        if (!topControlBar.isTopBarVisible) {
-            root.openFilter(0);
-        } else {
-            root.cycleFilter(1);
-        }
+        root.cycleFilter(1);
     }
     Keys.onBacktabPressed: event => {
         if (root.isNamingModalOpen || root.focusedCardInputCount > 0) return;
         event.accepted = true;
-        if (!topControlBar.isTopBarVisible) {
-            root.openFilter(root.totalFilterCount() - 1);
-        } else {
-            root.cycleFilter(-1);
-        }
+        root.cycleFilter(-1);
     }
     Keys.onReturnPressed: event => {
         if (root.isNamingModalOpen || root.focusedCardInputCount > 0) return;
@@ -2976,13 +3151,6 @@ Item {
             root.forceActiveFocus();
         } else if (filterDropdownPanel.isDropdownVisible || root.activeFilterIndex >= 0) {
             root.closeFilters();
-        } else if (topControlBar.isTopBarVisible) {
-            if (root.searchQuery.length > 0 && root.isSearchMode) {
-                root.searchQuery = "";
-                if (searchInput) searchInput.text = "";
-                root.reloadSearch(1);
-            }
-            root.hideTopBar();
         } else {
             root.closeRequested();
         }
@@ -3024,7 +3192,6 @@ Item {
             && event.key !== Qt.Key_Space && event.key !== Qt.Key_Escape) {
             event.accepted = true;
             root.activeFilterIndex = -1;
-            root.isFiltersVisible = true;
             root.isSearchMode = true;
             if (searchInput) {
                 searchInput.text = searchInput.text + event.text;
