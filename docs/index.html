@@ -3304,16 +3304,16 @@
           "**Move & Resize**: Hold on any widget briefly (or hover its top-right corner and click the pencil `󰏫`) to enter Edit Mode. Drag smoothly with alignment guides (dragging into another widget pushes it aside without overlap) or pull any of the 4 curved corners to resize.",
           "**System Monitor**: Clean frosted glass tiles (`CPU`/`GPU`/`RAM`/`SSD`) with accent metric icons, bold titles, white percentages, and semantic green/yellow/red sparklines and usage bars; resizes automatically between 2x2, 4x1, and 1x4 grids and flips on click for hardware details.",
           "**Spotify Media**: Larger side cover art, clean progress scrubber, pure white Prev / Play-Pause / Next controls, and a hover-revealed microphone (`󰍬`) for Synced Lyrics.",
-          "**Sticky Notes & Radial Hub**: Borderless iPhone Notes aesthetic (matching top/bottom toolbars), live HTML-style clickable checkboxes converted from `[ ]` / `[x]`, yellow unsaved indicator dot that clears automatically on cursor exit save, circle tabs (right-click to delete), bottom-hover formatting/colors, and corner tear-off! Drag the translucent floating circle button anywhere or press `Ctrl` twice for the radial menu."
+          "**Sticky Notes & Radial Hub**: Borderless iPhone Notes aesthetic (matching top/bottom toolbars), live HTML-style clickable checkboxes converted from `[ ]` / `[x]`, yellow unsaved indicator dot that clears automatically on cursor exit save, circle tabs (right-click to delete), bottom-hover formatting/colors, and corner tear-off! Drag the translucent floating circle button anywhere or press `Ctrl` twice for the radial menu. Once expanded, press `1–6` (clockwise from top: `1` Screenshot, `2` Record, `3` Game Mode, `4` Power, `5` Quick Apps, `6` Lock—and `1–6` inside any submenu, numbers kept hidden), or press `0` / `Backspace` to go back from a submenu (or close when on the main ring); the center button always keeps the concentric iPhone AssistiveTouch rings and still steps back on click inside submenus."
         ],
         "pt-BR": [
           "**Mover & Redimensionar**: Segure sobre qualquer widget por meio segundo (ou clique no lápis `󰏫` no canto superior direito) para entrar no Modo Edição. Arraste com guias de alinhamento (empurrando outros widgets sem sobrepor) ou puxe os 4 cantos arredondados para aumentar/diminuir.",
           "**Monitor do Sistema**: Cartões em vidro fosco (`CPU`/`GPU`/`RAM`/`SSD`) com ícones na cor de destaque do sistema, títulos em negrito maiores, percentuais em branco e gráficos + barras semânticas em verde, amarelo e vermelho conforme o uso; ajusta a grade entre 2x2, 4x1 e 1x4 e vira ao clicar.",
           "**Spotify Media**: Capa grande em destaque à esquerda, barra de tempo, controles limpos em branco (Anterior / Play-Pause / Próxima) e microfone (`󰍬`) revelado ao aproximar o cursor para Letras sincronizadas.",
-          "**Notas Adesivas & Hub Circular**: Estilo iPhone Notes sem bordas (barras superior e inferior idênticas), checkboxes estilo HTML clicáveis convertidas ao digitar `[ ]` / `[x]`, ponto amarelo de alteração não salva que some ao salvar automaticamente ao tirar o cursor, troca de páginas pelas bolinhas e destaque pela orelha inferior direita! Arraste o círculo flutuante para qualquer posição ou aperte `Ctrl` duas vezes para abrir o menu radial."
+          "**Notas Adesivas & Hub Circular**: Estilo iPhone Notes sem bordas (barras superior e inferior idênticas), checkboxes estilo HTML clicáveis convertidas ao digitar `[ ]` / `[x]`, ponto amarelo de alteração não salva que some ao salvar automaticamente ao tirar o cursor, troca de páginas pelas bolinhas e destaque pela orelha inferior direita! Arraste o círculo flutuante para qualquer posição ou aperte `Ctrl` duas vezes para abrir o menu radial. Ao expandir, pressione `1–6` em sentido horário a partir do topo (`1` Captura, `2` Gravação, `3` Modo Jogo, `4` Energia, `5` Apps Rápidos, `6` Bloquear — e `1–6` dentro de qualquer submenu, sem exibir números), ou pressione `0` / `Backspace` para voltar de um submenu (e fechar no menu principal); o círculo central mantém sempre os anéis no padrão iPhone e continua voltando ao clicar dentro de um submenu."
         ]
       },
-      keys: "Ctrl x2 (Radial Hub) • Arrow Keys + Enter (Navigate) • Super+D (Overlay + Pin) • Alt+Space (Peek Pinned)",
+      keys: "Ctrl x2 (Radial Hub) • 1–6 (Clockwise Pick, Hidden) • 0 / Backspace (Back / Close) • Arrow Keys + Enter • Super+D (Overlay + Pin) • Alt+Space (Peek Pinned)",
       enterScene: () => {
         exitLockClean();
         state.activeWs = "4";
@@ -3330,7 +3330,7 @@
         { label: { "en-US": "Overlay + Pin (Super+D)", "pt-BR": "Overlay + Fixar (Super+D)" }, cls: "secondary", fn: () => { state.widgetOverlay = !state.widgetOverlay; state.pinnedRevealed = false; applyThemeCss(); renderWidgetsLayer(); } },
         { label: { "en-US": "Peek Pinned (Alt+Space)", "pt-BR": "Espiar Fixados (Alt+Space)" }, cls: "secondary", fn: () => { state.pinnedRevealed = !state.pinnedRevealed; state.widgetOverlay = false; renderWidgetsLayer(); } },
         { label: { "en-US": "Reset Widgets", "pt-BR": "Resetar Widgets" }, cls: "secondary", fn: () => resetAllWidgets() },
-        { label: { "en-US": "Replay 800ms Ring", "pt-BR": "Animar 800ms" }, cls: "secondary", fn: () => { toggleQuickHub(false); setTimeout(() => { state.radialMenuMode = "main"; toggleQuickHub(true); }, 120); } },
+        { label: { "en-US": "Replay Jelly Ring", "pt-BR": "Animar Anel Jelly" }, cls: "secondary", fn: () => { cancelAnimationFrame(hubAnimRaf); hubAnimProgress = 0; hubClosing = false; state.radialMenuMode = "main"; state.quickHubOpen = true; renderQuickHub(); startClockwiseSpawn(); } },
         { label: { "en-US": "Toggle Game Mode", "pt-BR": "Alternar Modo Jogo" }, cls: "secondary", fn: () => toggleGameMode() }
       ],
       tour: [
@@ -3360,8 +3360,8 @@
         },
         {
           target: "#quickHubBtn",
-          title: { "en-US": "Draggable Quick Access Circle", "pt-BR": "Círculo Rápido Arrastável" },
-          text: { "en-US": "Drag this AssistiveTouch button anywhere on screen (both closed and expanded—it stays clear of the top bar). Click it or press Ctrl twice to open clockwise actions & submenus, then navigate by mouse or arrows!", "pt-BR": "Arraste este botão circular para qualquer lugar da tela (fechado ou aberto—ele nunca fica sobre a barra superior). Clique ou aperte Ctrl duas vezes para abrir em sentido horário e navegar por mouse ou setas!" },
+          title: { "en-US": "Draggable Quick Access Circle (1–6, 0 & Backspace)", "pt-BR": "Círculo Rápido Arrastável (1–6, 0 e Backspace)" },
+          text: { "en-US": "Drag this AssistiveTouch button anywhere on screen (always keeping the iPhone rings). Click it or press Ctrl twice to expand clockwise: press hidden keys 1–6 starting from the top (12 o'clock) to pick actions/submenus, press 0 or Backspace to return from a submenu (or close when on the main ring), or click the center circle inside a submenu to step back!", "pt-BR": "Arraste este botão circular para qualquer lugar da tela (mantendo sempre os anéis no padrão iPhone). Clique ou aperte Ctrl duas vezes para expandir em sentido horário: pressione as teclas ocultas 1–6 a partir do topo (12h) para acionar opções/submenus, pressione 0 ou Backspace para voltar de um submenu (ou fechar no menu principal), ou clique no círculo central em submenus para voltar!" },
           prepare: () => { ["sysmon","media","notes"].forEach(id => { state.widgets[id].editMode = false; }); renderWidgetsLayer(); state.radialMenuMode = "main"; toggleQuickHub(true); }
         }
       ]
@@ -4140,29 +4140,40 @@
     };
   }
 
+  function easeOutBackVal(t, s = 1.55) {
+    const u = Math.max(0, Math.min(1, t));
+    const c3 = s + 1, x = u - 1;
+    return 1 + c3 * x * x * x + s * x * x;
+  }
+
   function computeCirclePose(idx, total, progress, radius) {
     const n = Math.max(1, total), p = Math.max(0, Math.min(1, progress)), top = -Math.PI / 2;
     if (n === 1) {
-      const e = 1 - Math.pow(1 - p, 3);
-      return { x: 0, y: -radius * e, scale: 0.35 + 0.65 * e, opacity: Math.min(1, p / 0.25) };
+      const e = easeOutBackVal(p, 1.35), s = easeOutBackVal(p, 1.85);
+      return { x: 0, y: -radius * e, scale: 0.30 + 0.70 * s, opacity: Math.min(1, p / 0.25) };
     }
-    const t0 = 0.16, span = (1 - t0) / (n - 1), step = (Math.PI * 2) / n;
+    const t0 = 0.22, stepStart = (1 - t0) / (n - 0.85), span = stepStart * 1.15, step = (Math.PI * 2) / n;
     if (idx === 0) {
-      const loc = Math.max(0, Math.min(1, p / t0)), e = 1 - Math.pow(1 - loc, 3);
-      return { x: 0, y: -radius * e, scale: 0.35 + 0.65 * e, opacity: Math.min(1, loc / 0.35) };
+      const loc = Math.max(0, Math.min(1, p / t0)), e = easeOutBackVal(loc, 1.35), s = easeOutBackVal(loc, 1.85);
+      return { x: 0, y: -radius * e, scale: 0.30 + 0.70 * s, opacity: Math.min(1, loc / 0.28) };
     }
-    const startT = t0 + ((idx - 1) * span);
-    if (p <= startT) return { x: 0, y: -radius, scale: 0.35, opacity: 0 };
-    const loc = Math.max(0, Math.min(1, (p - startT) / span)), e = 1 - Math.pow(1 - loc, 3);
-    const ang = top + (idx * step * e), pop = Math.min(1, loc / 0.30);
-    return { x: Math.cos(ang) * radius, y: Math.sin(ang) * radius, scale: 0.45 + 0.55 * pop, opacity: Math.min(1, loc / 0.18) };
+    const startT = t0 + ((idx - 1) * stepStart);
+    if (p <= startT) return { x: 0, y: -radius, scale: 0.30, opacity: 0 };
+    const loc = Math.max(0, Math.min(1, (p - startT) / span));
+    const ang = top + (idx * step * easeOutBackVal(loc, 1.20));
+    const pop = easeOutBackVal(Math.min(1, loc / 0.72), 1.90);
+    const rad = radius * (0.86 + 0.14 * easeOutBackVal(loc, 1.15));
+    return { x: Math.cos(ang) * rad, y: Math.sin(ang) * rad, scale: 0.30 + 0.70 * pop, opacity: Math.min(1, loc / 0.22) };
   }
 
+  let hubClosing = false;
+  let hubPostCloseHold = false;
+  let hubIdleDelayTimer = null;
   function positionHubElements() {
     const btn = $("quickHubBtn"), layer = $("quickHubRingLayer"), tip = $("quickHubTooltip"), picker = $("quickAppsPicker");
     if (!btn || !layer) return;
     const ctrs = getHubCenters();
-    const ctr = state.quickHubOpen ? ctrs.expanded : ctrs.collapsed;
+    const ctr = (state.quickHubOpen || hubClosing) ? ctrs.expanded : ctrs.collapsed;
     btn.style.left = Math.round(ctr.x - HUB_SIZE / 2) + "px";
     btn.style.top = Math.round(ctr.y - HUB_SIZE / 2) + "px";
 
@@ -4171,7 +4182,7 @@
       const pose = computeCirclePose(idx, items.length, hubAnimProgress, HUB_RADIUS);
       sat.style.left = Math.round(ctr.x + pose.x - HUB_SIZE / 2) + "px";
       sat.style.top = Math.round(ctr.y + pose.y - HUB_SIZE / 2) + "px";
-      sat.style.opacity = state.quickHubOpen ? String(pose.opacity) : "0";
+      sat.style.opacity = (state.quickHubOpen || hubClosing) ? String(pose.opacity) : "0";
       sat.style.pointerEvents = state.quickHubOpen && pose.opacity > 0.2 ? "auto" : "none";
       const baseScale = state.hubSelectedIdx === idx ? 1.12 : (state.hubHoveredIdx === idx ? 1.06 : 1);
       sat.style.transform = `scale(${(pose.scale * baseScale).toFixed(3)})`;
@@ -4198,12 +4209,10 @@
     if (!wrap || !btn || !layer) return;
     const isSub = state.radialMenuMode !== "main";
     wrap.classList.toggle("open", state.quickHubOpen);
-    wrap.classList.toggle("idle-discreet", !state.quickHubOpen && !state.hubDragging);
+    wrap.classList.toggle("idle-discreet", !state.quickHubOpen && !hubClosing && !hubPostCloseHold && !state.hubDragging);
     wrap.classList.toggle("dragging", state.hubDragging);
 
-    btn.innerHTML = isSub
-      ? nf(NF.caretL, 18, `color:#ffffff;opacity:${state.hubHoveredIdx===-2?"1":"0.72"}`)
-      : `<div class="hub-rings-wrap"><span class="hub-ring-outer"></span><span class="hub-ring-mid"></span><span class="hub-dot-inner"></span></div>`;
+    btn.innerHTML = `<div class="hub-rings-wrap"><span class="hub-ring-outer"></span><span class="hub-ring-mid"></span><span class="hub-dot-inner"></span></div>`;
 
     const items = getHubItems();
     layer.innerHTML = items.map((it, i) => {
@@ -4249,23 +4258,68 @@
 
   function startClockwiseSpawn() {
     cancelAnimationFrame(hubAnimRaf);
-    hubAnimProgress = 0;
+    hubClosing = false;
+    const fromP = hubAnimProgress;
+    const dur = Math.max(180, Math.round(1100 * (1 - fromP)));
     const tStart = performance.now();
     const tick = now => {
-      hubAnimProgress = Math.min(1, (now - tStart) / 800);
+      const frac = Math.min(1, (now - tStart) / dur);
+      hubAnimProgress = fromP + (1 - fromP) * frac;
       positionHubElements();
-      if (hubAnimProgress < 1 && state.quickHubOpen) hubAnimRaf = requestAnimationFrame(tick);
+      if (frac < 1 && state.quickHubOpen) hubAnimRaf = requestAnimationFrame(tick);
+    };
+    hubAnimRaf = requestAnimationFrame(tick);
+  }
+
+  function startReverseCollapse(onDone, durMs = 900) {
+    cancelAnimationFrame(hubAnimRaf);
+    const fromP = hubAnimProgress;
+    if (fromP <= 0.01) {
+      hubAnimProgress = 0; hubClosing = false; positionHubElements();
+      if (onDone) onDone();
+      return;
+    }
+    hubClosing = true;
+    const dur = Math.max(140, Math.round(durMs * fromP));
+    const tStart = performance.now();
+    const tick = now => {
+      const frac = Math.min(1, (now - tStart) / dur);
+      hubAnimProgress = fromP * (1 - frac);
+      positionHubElements();
+      if (frac < 1 && !state.quickHubOpen) {
+        hubAnimRaf = requestAnimationFrame(tick);
+      } else if (!state.quickHubOpen) {
+        hubAnimProgress = 0; hubClosing = false; positionHubElements();
+        if (onDone) onDone();
+      }
     };
     hubAnimRaf = requestAnimationFrame(tick);
   }
 
   function switchHubSubmenu(nextMode) {
-    state.radialMenuMode = nextMode;
     state.hubHoveredIdx = -1;
     state.hubSelectedIdx = -1;
     state.hubAppPickerOpen = false;
-    renderQuickHub();
-    startClockwiseSpawn();
+    const fromP = hubAnimProgress;
+    cancelAnimationFrame(hubAnimRaf);
+    if (fromP <= 0.01) {
+      state.radialMenuMode = nextMode; renderQuickHub(); startClockwiseSpawn();
+      return;
+    }
+    const dur = Math.max(180, Math.round(900 * fromP));
+    const tStart = performance.now();
+    const tick = now => {
+      const frac = Math.min(1, (now - tStart) / dur);
+      hubAnimProgress = fromP * (1 - frac);
+      positionHubElements();
+      if (frac < 1 && state.quickHubOpen) {
+        hubAnimRaf = requestAnimationFrame(tick);
+      } else if (state.quickHubOpen) {
+        hubAnimProgress = 0; state.radialMenuMode = nextMode;
+        renderQuickHub(); startClockwiseSpawn();
+      }
+    };
+    hubAnimRaf = requestAnimationFrame(tick);
   }
 
   function triggerHubItem(item) {
@@ -4332,13 +4386,28 @@
 
   function toggleQuickHub(forceState) {
     const next = forceState !== undefined ? Boolean(forceState) : !state.quickHubOpen;
+    if (next === state.quickHubOpen && !hubClosing) return;
+    clearTimeout(hubIdleDelayTimer);
     state.quickHubOpen = next;
     state.hubHoveredIdx = -1;
     state.hubSelectedIdx = -1;
     state.hubAppPickerOpen = false;
-    if (!next) { state.radialMenuMode = "main"; cancelAnimationFrame(hubAnimRaf); hubAnimProgress = 0; }
-    renderQuickHub();
-    if (next) startClockwiseSpawn();
+    if (next) {
+      hubPostCloseHold = false;
+      renderQuickHub();
+      startClockwiseSpawn();
+    } else {
+      hubPostCloseHold = true;
+      renderQuickHub();
+      startReverseCollapse(() => {
+        state.radialMenuMode = "main";
+        renderQuickHub();
+        hubIdleDelayTimer = setTimeout(() => {
+          hubPostCloseHold = false;
+          renderQuickHub();
+        }, 1000);
+      }, 900);
+    }
   }
 
   // ------------------------------------------------------------------
@@ -7913,14 +7982,32 @@
     } else if (state.tourActive && e.key === "ArrowLeft") {
       stepTour(-1);
     } else if (state.quickHubOpen && !state.tourActive && !e.target.closest("input, textarea")) {
-      if (e.key === "ArrowLeft") { e.preventDefault(); selectHubDirection(-1, 0); }
+      if (!e.ctrlKey && !e.altKey && !e.metaKey && !state.hubAppPickerOpen && e.key === "0") {
+        e.preventDefault();
+        if (state.radialMenuMode !== "main") switchHubSubmenu("main");
+        else toggleQuickHub(false);
+        flashKbCombo("0");
+      } else if (!e.ctrlKey && !e.altKey && !e.metaKey && !state.hubAppPickerOpen && e.key >= "1" && e.key <= "6") {
+        const idx = parseInt(e.key, 10) - 1;
+        const items = getHubItems();
+        if (idx >= 0 && idx < items.length) {
+          e.preventDefault();
+          state.hubSelectedIdx = idx;
+          renderQuickHub();
+          triggerHubItem(items[idx]);
+          flashKbCombo(e.key);
+        }
+      } else if (e.key === "ArrowLeft") { e.preventDefault(); selectHubDirection(-1, 0); }
       else if (e.key === "ArrowRight") { e.preventDefault(); selectHubDirection(1, 0); }
       else if (e.key === "ArrowUp") { e.preventDefault(); selectHubDirection(0, -1); }
       else if (e.key === "ArrowDown") { e.preventDefault(); selectHubDirection(0, 1); }
       else if (e.key === "Enter" && state.hubSelectedIdx >= 0) {
         e.preventDefault(); triggerHubItem(getHubItems()[state.hubSelectedIdx]);
-      } else if (e.key === "Backspace" && state.radialMenuMode !== "main") {
-        e.preventDefault(); switchHubSubmenu("main");
+      } else if (e.key === "Backspace") {
+        e.preventDefault();
+        if (state.radialMenuMode !== "main") switchHubSubmenu("main");
+        else toggleQuickHub(false);
+        flashKbCombo("Backspace");
       } else if (e.key === "Delete" && state.radialMenuMode === "apps" && state.hubSelectedIdx >= 0) {
         const it = getHubItems()[state.hubSelectedIdx];
         if (it && it.kind === "app") {

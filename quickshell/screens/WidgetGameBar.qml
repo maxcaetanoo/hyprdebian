@@ -25,9 +25,9 @@ Scope {
     readonly property bool isQuickAccessExpanded: WidgetManager.quickAccessExpanded
     property bool isRingMorphingOut: false
     property bool isClosingRing: false
+    property bool isHubPostCloseHold: false
     property bool isBackdropActive: WidgetManager.overlayActive
     property real ringAnimProgress: 0.0
-    property real collapseBlend: 0.0
     property string radialMenuMode: "main"
     property string pendingSubmenuMode: "main"
     property bool isAppPickerOpen: false
@@ -302,66 +302,81 @@ Scope {
         gameBarScope.savedHubNy = gameBarScope.clamp01((resolved.y - b.minY) / spanY);
     }
 
-    // Coreografia polar em 800ms: item 0 nasce no topo e os demais saem dele um a um em sentido horário
+    function easeOutBack(t, overshoot): real {
+        let u = Math.max(0.0, Math.min(1.0, t));
+        let c1 = (overshoot !== undefined) ? overshoot : 1.55;
+        let c3 = c1 + 1.0;
+        let x = u - 1.0;
+        return 1.0 + (c3 * x * x * x) + (c1 * x * x);
+    }
+
+    // Coreografia polar em 1100ms: item 0 nasce no topo e os demais saem quase um a um com efeito jelly em sentido horário
     function computeCirclePose(idx, totalCount, progress, radius): var {
         let n = Math.max(1, totalCount);
         let p = Math.max(0.0, Math.min(1.0, progress));
         let topAngle = -Math.PI / 2;
 
         if (n === 1) {
-            let e = 1.0 - Math.pow(1.0 - p, 3);
+            let e = gameBarScope.easeOutBack(p, 1.35);
+            let s = gameBarScope.easeOutBack(p, 1.85);
             return {
                 x: 0,
                 y: -radius * e,
-                scale: 0.35 + (0.65 * e),
+                scale: 0.30 + (0.70 * s),
                 opacity: Math.min(1.0, p / 0.25)
             };
         }
 
-        let t0End = 0.16;
-        let slotSpan = (1.0 - t0End) / (n - 1);
+        let t0End = 0.22;
+        let stepStart = (1.0 - t0End) / (n - 0.85);
+        let itemSpan = stepStart * 1.15;
         let stepAngle = (Math.PI * 2) / n;
 
         if (idx === 0) {
             let local = Math.max(0.0, Math.min(1.0, p / t0End));
-            let e = 1.0 - Math.pow(1.0 - local, 3);
+            let e = gameBarScope.easeOutBack(local, 1.35);
+            let s = gameBarScope.easeOutBack(local, 1.85);
             return {
                 x: 0,
                 y: -radius * e,
-                scale: 0.35 + (0.65 * e),
-                opacity: Math.min(1.0, local / 0.35)
+                scale: 0.30 + (0.70 * s),
+                opacity: Math.min(1.0, local / 0.28)
             };
         }
 
-        let startT = t0End + ((idx - 1) * slotSpan);
+        let startT = t0End + ((idx - 1) * stepStart);
         if (p <= startT) {
             return {
                 x: 0,
                 y: -radius,
-                scale: 0.35,
+                scale: 0.30,
                 opacity: 0.0
             };
         }
 
-        let local = Math.max(0.0, Math.min(1.0, (p - startT) / slotSpan));
-        let e = 1.0 - Math.pow(1.0 - local, 3);
-        let curAngle = topAngle + (idx * stepAngle * e);
-        let popT = Math.min(1.0, local / 0.30);
+        let local = Math.max(0.0, Math.min(1.0, (p - startT) / itemSpan));
+        let angEase = gameBarScope.easeOutBack(local, 1.20);
+        let popEase = gameBarScope.easeOutBack(Math.min(1.0, local / 0.72), 1.90);
+        let radPull = radius * (0.86 + (0.14 * gameBarScope.easeOutBack(local, 1.15)));
+        let curAngle = topAngle + (idx * stepAngle * angEase);
 
         return {
-            x: Math.cos(curAngle) * radius,
-            y: Math.sin(curAngle) * radius,
-            scale: 0.45 + (0.55 * popT),
-            opacity: Math.min(1.0, local / 0.18)
+            x: Math.cos(curAngle) * radPull,
+            y: Math.sin(curAngle) * radPull,
+            scale: 0.30 + (0.70 * popEase),
+            opacity: Math.min(1.0, local / 0.22)
         };
     }
 
     function startClockwiseReveal(): void {
-        ringOpenAnim.stop();
+        hubIdleDiscreetDelayTimer.stop();
         collapseAnim.stop();
+        ringOpenAnim.stop();
+        gameBarScope.isHubPostCloseHold = false;
         gameBarScope.isClosingRing = false;
-        gameBarScope.collapseBlend = 1.0;
-        gameBarScope.ringAnimProgress = 0.0;
+        let rem = Math.max(0.0, 1.0 - gameBarScope.ringAnimProgress);
+        ringOpenAnim.from = gameBarScope.ringAnimProgress;
+        ringOpenAnim.duration = Math.max(180, Math.round(1100 * rem));
         ringOpenAnim.start();
     }
 
@@ -448,13 +463,21 @@ Scope {
     function switchSubmenu(nextMode): void {
         if (gameBarScope.radialMenuMode === nextMode && !gameBarScope.isRingMorphingOut) return;
         ringOpenAnim.stop();
+        collapseAnim.stop();
         gameBarScope.isAppPickerOpen = false;
         gameBarScope.hoveredCircleIndex = -1;
         gameBarScope.selectedCircleIndex = -1;
         gameBarScope.pendingSubmenuMode = nextMode;
+        if (gameBarScope.ringAnimProgress <= 0.01) {
+            gameBarScope.radialMenuMode = nextMode;
+            gameBarScope.isRingMorphingOut = false;
+            Qt.callLater(() => gameBarScope.startClockwiseReveal());
+            return;
+        }
         gameBarScope.isRingMorphingOut = true;
-        collapseAnim.restart();
-        submenuSwitchTimer.restart();
+        collapseAnim.from = gameBarScope.ringAnimProgress;
+        collapseAnim.duration = Math.max(180, Math.round(900 * gameBarScope.ringAnimProgress));
+        collapseAnim.start();
     }
 
     function stepRingSelection(delta): void {
@@ -465,6 +488,31 @@ Scope {
         } else {
             gameBarScope.selectedCircleIndex = (gameBarScope.selectedCircleIndex + delta + count) % count;
         }
+    }
+
+    // Atalhos numéricos ocultos em sentido horário (1..6 a partir do topo; 0 retorna de submenus ou fecha no menu principal)
+    function handleNumberShortcut(key): bool {
+        if (!gameBarScope.isQuickAccessExpanded || gameBarScope.isAppPickerOpen || gameBarScope.isRingMorphingOut) {
+            return false;
+        }
+        if (key === Qt.Key_0) {
+            if (gameBarScope.radialMenuMode !== "main") {
+                gameBarScope.switchSubmenu("main");
+            } else {
+                gameBarScope.setQuickAccessExpanded(false);
+            }
+            return true;
+        }
+        if (key >= Qt.Key_1 && key <= Qt.Key_6) {
+            let targetIdx = key - Qt.Key_1;
+            let items = gameBarScope.activeRingItems;
+            if (targetIdx >= 0 && targetIdx < items.length && items[targetIdx]) {
+                gameBarScope.selectedCircleIndex = targetIdx;
+                gameBarScope.triggerRingItem(items[targetIdx]);
+                return true;
+            }
+        }
+        return false;
     }
 
     function selectRingDirection(dirX, dirY): void {
@@ -736,21 +784,39 @@ Scope {
         property: "ringAnimProgress"
         from: 0.0
         to: 1.0
-        duration: 800
+        duration: 1100
         easing.type: Easing.Linear
     }
 
     NumberAnimation {
         id: collapseAnim
         target: gameBarScope
-        property: "collapseBlend"
+        property: "ringAnimProgress"
+        from: 1.0
         to: 0.0
-        duration: 155
-        easing.type: Easing.OutCubic
+        duration: 900
+        easing.type: Easing.Linear
         onFinished: {
-            if (!gameBarScope.isQuickAccessExpanded && !gameBarScope.isRingMorphingOut) {
+            if (gameBarScope.isRingMorphingOut) {
+                gameBarScope.radialMenuMode = gameBarScope.pendingSubmenuMode;
+                gameBarScope.isRingMorphingOut = false;
+                Qt.callLater(() => gameBarScope.startClockwiseReveal());
+            } else if (!gameBarScope.isQuickAccessExpanded) {
                 gameBarScope.isClosingRing = false;
+                gameBarScope.radialMenuMode = "main";
+                gameBarScope.pendingSubmenuMode = "main";
+                gameBarScope.isHubPostCloseHold = true;
+                hubIdleDiscreetDelayTimer.restart();
             }
+        }
+    }
+
+    Timer {
+        id: hubIdleDiscreetDelayTimer
+        interval: 1000
+        repeat: false
+        onTriggered: {
+            gameBarScope.isHubPostCloseHold = false;
         }
     }
 
@@ -849,17 +915,6 @@ Scope {
     }
 
     Timer {
-        id: submenuSwitchTimer
-        interval: 160
-        repeat: false
-        onTriggered: {
-            gameBarScope.radialMenuMode = gameBarScope.pendingSubmenuMode;
-            gameBarScope.isRingMorphingOut = false;
-            Qt.callLater(() => gameBarScope.startClockwiseReveal());
-        }
-    }
-
-    Timer {
         id: screenRecPollTimer
         interval: 1000
         repeat: true
@@ -916,19 +971,25 @@ Scope {
                 gameBarScope.startClockwiseReveal();
             } else {
                 ringOpenAnim.stop();
-                submenuSwitchTimer.stop();
+                collapseAnim.stop();
                 gameBarScope.isRingMorphingOut = false;
-                if (gameBarScope.collapseBlend > 0.01) {
-                    gameBarScope.isClosingRing = true;
-                    collapseAnim.restart();
-                } else {
-                    gameBarScope.isClosingRing = false;
-                }
-                gameBarScope.radialMenuMode = "main";
-                gameBarScope.pendingSubmenuMode = "main";
                 gameBarScope.isAppPickerOpen = false;
                 gameBarScope.selectedCircleIndex = -1;
                 gameBarScope.hoveredCircleIndex = -1;
+                if (gameBarScope.ringAnimProgress > 0.01) {
+                    hubIdleDiscreetDelayTimer.stop();
+                    gameBarScope.isHubPostCloseHold = false;
+                    gameBarScope.isClosingRing = true;
+                    collapseAnim.from = gameBarScope.ringAnimProgress;
+                    collapseAnim.duration = Math.max(180, Math.round(900 * gameBarScope.ringAnimProgress));
+                    collapseAnim.start();
+                } else {
+                    gameBarScope.isClosingRing = false;
+                    gameBarScope.radialMenuMode = "main";
+                    gameBarScope.pendingSubmenuMode = "main";
+                    gameBarScope.isHubPostCloseHold = true;
+                    hubIdleDiscreetDelayTimer.restart();
+                }
             }
             gameBarScope.syncEscapeGuard();
         }
@@ -1166,6 +1227,8 @@ Scope {
 
                 readonly property bool isHubIdleDiscreet: !WidgetManager.overlayActive
                     && !gameBarScope.isQuickAccessExpanded
+                    && !gameBarScope.isClosingRing
+                    && !gameBarScope.isHubPostCloseHold
                     && !hubButton.isHovered
                     && !gameBarScope.isHubDragging
 
@@ -1242,8 +1305,8 @@ Scope {
                     id: hubScene
 
                     property bool hasInitializedGeo: false
-                    property real animCenterX: gameBarScope.isQuickAccessExpanded ? quickAccessWin.expandedCenter.x : quickAccessWin.collapsedCenter.x
-                    property real animCenterY: gameBarScope.isQuickAccessExpanded ? quickAccessWin.expandedCenter.y : quickAccessWin.collapsedCenter.y
+                    property real animCenterX: (gameBarScope.isQuickAccessExpanded || gameBarScope.isClosingRing) ? quickAccessWin.expandedCenter.x : quickAccessWin.collapsedCenter.x
+                    property real animCenterY: (gameBarScope.isQuickAccessExpanded || gameBarScope.isClosingRing) ? quickAccessWin.expandedCenter.y : quickAccessWin.collapsedCenter.y
 
                     function syncGeoInitialization(): void {
                         if (!quickAccessWin.visible) {
@@ -1353,6 +1416,11 @@ Scope {
                         event.accepted = true;
                     }
                     Keys.onPressed: event => {
+                        let hasChordMod = Boolean(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier));
+                        if (!hasChordMod && gameBarScope.handleNumberShortcut(event.key)) {
+                            event.accepted = true;
+                            return;
+                        }
                         if (event.key === Qt.Key_Delete) {
                             let targetIdx = (gameBarScope.selectedCircleIndex >= 0)
                                 ? gameBarScope.selectedCircleIndex
@@ -1363,8 +1431,10 @@ Scope {
                         } else if (event.key === Qt.Key_Backspace) {
                             if (gameBarScope.radialMenuMode !== "main") {
                                 gameBarScope.switchSubmenu("main");
-                                event.accepted = true;
+                            } else {
+                                gameBarScope.setQuickAccessExpanded(false);
                             }
+                            event.accepted = true;
                         } else if (event.key === Qt.Key_Escape) {
                             if (gameBarScope.isAppPickerOpen) {
                                 gameBarScope.isAppPickerOpen = false;
@@ -1427,12 +1497,10 @@ Scope {
                                         circleSize: gameBarScope.optionSize
                                         baseColor: gameBarScope.hubBaseColor
                                         selectionAccentColor: gameBarScope.hubAccentColor
-                                        x: Math.round(hubScene.animCenterX + (pose.x * gameBarScope.collapseBlend) - (width / 2))
-                                        y: Math.round(hubScene.animCenterY + (pose.y * gameBarScope.collapseBlend) - (height / 2))
-                                        opacity: pose.opacity * gameBarScope.collapseBlend
-                                        scale: gameBarScope.isRingVisibleState
-                                            ? pose.scale
-                                            : (0.35 + (0.65 * gameBarScope.collapseBlend))
+                                        x: Math.round(hubScene.animCenterX + pose.x - (width / 2))
+                                        y: Math.round(hubScene.animCenterY + pose.y - (height / 2))
+                                        opacity: pose.opacity
+                                        scale: pose.scale
                                         visible: opacity > 0.01
                                         z: (optionBtn.index === 0) ? 15 : (optionBtn.isSelected ? 14 : (14 - optionBtn.index))
 
@@ -1626,24 +1694,10 @@ Scope {
                             }
                         }
 
-                        Text {
-                            anchors.centerIn: parent
-                            visible: hubButton.isSubmenu
-                            text: ""
-                            font.family: "JetBrainsMono Nerd Font Propo"
-                            font.pixelSize: 18
-                            renderType: Text.CurveRendering
-                            antialiasing: true
-                            color: "#ffffff"
-                            opacity: hubButton.isHovered ? 1.0 : 0.72
-                            Behavior on opacity { NumberAnimation { duration: 150 } }
-                        }
-
                         Item {
                             anchors.centerIn: parent
                             width: 28
                             height: 28
-                            visible: !hubButton.isSubmenu
 
                             SmoothRect {
                                 anchors.centerIn: parent
