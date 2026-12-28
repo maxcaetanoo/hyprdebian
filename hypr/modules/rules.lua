@@ -188,6 +188,12 @@ function M.setup(ctx)
         no_anim = true,
     })
 
+    hl.layer_rule({
+        name    = "qs-colorpicker-no-anim",
+        match   = { namespace = "^qs-colorpicker$" },
+        no_anim = true,
+    })
+
     local glassIgnoreAlpha = ctx.isLightMode and 0.05 or 0.06
     hl.layer_rule({
         name         = "qs-glass-surfaces-blur",

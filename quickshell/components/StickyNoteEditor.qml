@@ -1911,8 +1911,12 @@ Item {
                             required property string modelData
 
                             readonly property color swatchColor: Theme[modelData] !== undefined ? Theme[modelData] : "#89b4fa"
-                            readonly property bool isSelected: editorRoot.noteData
-                                && StickyNotesStore.normalizeColorKey(editorRoot.noteData.paperColor) === modelData
+                            readonly property string swatchHex: Qt.color(swatchColor).toString().toLowerCase()
+                            readonly property bool isSelected: {
+                                if (!editorRoot.noteData) return false;
+                                let cur = StickyNotesStore.normalizeColorKey(editorRoot.noteData.paperColor);
+                                return cur === modelData || (cur.charAt(0) === "#" && cur === swatchItem.swatchHex);
+                            }
 
                             width: 24
                             height: 24
@@ -1962,7 +1966,7 @@ Item {
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: {
                                     if (editorRoot.noteData) {
-                                        StickyNotesStore.setNoteColor(editorRoot.noteData.id, swatchItem.modelData);
+                                        StickyNotesStore.setNoteColor(editorRoot.noteData.id, swatchItem.swatchHex);
                                     }
                                     editorRoot.isColorPickerOpen = false;
                                 }
@@ -1978,18 +1982,30 @@ Item {
                     }
 
                     Item {
+                        id: eyedropperItem
                         width: 24
                         height: 24
                         anchors.verticalCenter: parent.verticalCenter
+
+                        readonly property bool isCustomPickerColor: {
+                            if (!editorRoot.palette.isCustomHex) return false;
+                            let cur = editorRoot.palette.id;
+                            let keys = StickyNotesStore.paperColors;
+                            for (let i = 0; i < keys.length; i++) {
+                                let c = Theme[keys[i]];
+                                if (c !== undefined && Qt.color(c).toString().toLowerCase() === cur) return false;
+                            }
+                            return true;
+                        }
 
                         Rectangle {
                             anchors.fill: parent
                             radius: 12
                             color: eyedropperMouse.containsMouse
                                 ? Theme.accentSurface
-                                : (editorRoot.palette.isCustomHex ? Qt.rgba(editorRoot.palette.paper.r, editorRoot.palette.paper.g, editorRoot.palette.paper.b, 0.22) : "transparent")
-                            border.width: editorRoot.palette.isCustomHex ? 1.5 : 0
-                            border.color: editorRoot.palette.isCustomHex ? editorRoot.palette.paper : "transparent"
+                                : (eyedropperItem.isCustomPickerColor ? Qt.rgba(editorRoot.palette.paper.r, editorRoot.palette.paper.g, editorRoot.palette.paper.b, 0.22) : "transparent")
+                            border.width: eyedropperItem.isCustomPickerColor ? 1.5 : 0
+                            border.color: eyedropperItem.isCustomPickerColor ? editorRoot.palette.paper : "transparent"
 
                             Behavior on color { ColorAnimation { duration: 120 } }
                         }

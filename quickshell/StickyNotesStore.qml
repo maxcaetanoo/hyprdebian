@@ -635,11 +635,20 @@ QtObject {
         commitMutation(true);
     }
 
-    // Alterar cor no bloco principal define a cor padrão do bloco (mantida para as próximas folhas);
+    function resolveFixedHexColor(colorId): string {
+        let normalized = normalizeColorKey(colorId);
+        if (normalized.charAt(0) === "#") {
+            return normalized;
+        }
+        let col = Theme[normalized] !== undefined ? Theme[normalized] : Theme.color3;
+        return Qt.color(col).toString().toLowerCase();
+    }
+
+    // Alterar cor no bloco principal define a cor padrão fixa em HEX (preservada entre wallpapers);
     // alterar cor em uma folha destacada modifica exclusivamente aquela folha destacada.
     function setNoteColor(noteId, colorId): void {
         if (!noteId || !colorId) return;
-        let normalized = normalizeColorKey(colorId);
+        let fixedHex = resolveFixedHexColor(colorId);
         let next = notes.slice();
         let targetIdx = -1;
         for (let i = 0; i < next.length; i++) {
@@ -651,14 +660,14 @@ QtObject {
         if (targetIdx < 0) return;
 
         if (!next[targetIdx].detached) {
-            root.padDefaultColor = normalized;
+            root.padDefaultColor = fixedHex;
             for (let j = 0; j < next.length; j++) {
                 if (next[j] && !next[j].detached) {
-                    next[j] = Object.assign({}, next[j], { paperColor: normalized });
+                    next[j] = Object.assign({}, next[j], { paperColor: fixedHex });
                 }
             }
         } else {
-            next[targetIdx] = Object.assign({}, next[targetIdx], { paperColor: normalized });
+            next[targetIdx] = Object.assign({}, next[targetIdx], { paperColor: fixedHex });
         }
 
         notes = next;
@@ -672,9 +681,17 @@ QtObject {
             if (notes[i] && notes[i].id === noteId) {
                 let curKey = normalizeColorKey(notes[i].paperColor);
                 let idx = paperColors.indexOf(curKey);
+                if (idx < 0 && curKey.charAt(0) === "#") {
+                    for (let k = 0; k < paperColors.length; k++) {
+                        if (resolveFixedHexColor(paperColors[k]) === curKey) {
+                            idx = k;
+                            break;
+                        }
+                    }
+                }
                 if (idx < 0) idx = 0;
                 let nextKey = paperColors[(idx + delta + paperColors.length) % paperColors.length];
-                setNoteColor(noteId, nextKey);
+                setNoteColor(noteId, resolveFixedHexColor(nextKey));
                 return;
             }
         }

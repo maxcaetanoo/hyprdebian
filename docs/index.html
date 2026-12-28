@@ -6489,8 +6489,9 @@
   }
 
   function getPaperPalette(colorKey) {
-    const key = PAPER_BASE[colorKey] ? colorKey : "color3";
-    const paper = key === "color4" ? state.accent : PAPER_BASE[key];
+    const isFixedHex = typeof colorKey === "string" && /^#[0-9a-fA-F]{6}$/.test(colorKey);
+    const key = isFixedHex ? colorKey.toLowerCase() : (PAPER_BASE[colorKey] ? colorKey : "color3");
+    const paper = isFixedHex ? key : (key === "color4" ? state.accent : PAPER_BASE[key]);
     const [r, g, b] = hexToRgb(paper);
     const lum = (r * 0.299 + g * 0.587 + b * 0.114) / 255;
     const isLight = lum > 0.45;
@@ -7001,9 +7002,10 @@
         ${showPopover ? `
           <div class="sn-color-popover">
             ${Object.keys(PAPER_BASE).map(ck => {
-              const swCol = getPaperPalette(ck).paper;
-              const isSel = note.paperColor === ck;
-              return `<button class="sn-paper-swatch ${isSel?"sel":""}" data-ncolor="${note.id}:${ck}" style="background:${swCol}"></button>`;
+              const swCol = getPaperPalette(ck).paper.toLowerCase();
+              const curCol = typeof note.paperColor === "string" ? note.paperColor.toLowerCase() : "";
+              const isSel = curCol === ck || curCol === swCol;
+              return `<button class="sn-paper-swatch ${isSel?"sel":""}" data-ncolor="${note.id}:${swCol}" style="background:${swCol}"></button>`;
             }).join("")}
           </div>` : ""}
         <div class="sn-footer">
@@ -7144,8 +7146,10 @@
     });
     el.querySelectorAll("[data-ncolor]").forEach(sw => sw.onclick = e => {
       e.stopPropagation();
-      const [, ck] = sw.dataset.ncolor.split(":");
-      note.paperColor = ck;
+      const idx = sw.dataset.ncolor.indexOf(":");
+      if (idx > 0) {
+        note.paperColor = sw.dataset.ncolor.slice(idx + 1).toLowerCase();
+      }
       st.colorPickerId = "";
       renderStickyAll();
     });
