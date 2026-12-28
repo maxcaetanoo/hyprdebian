@@ -18,6 +18,7 @@ QtObject {
         "color5",
         "color7"
     ]
+    readonly property string classicStickyYellowHex: "#ffe36e"
 
     function normalizeColorKey(colorId): string {
         if (!colorId) return "color3";
@@ -66,6 +67,9 @@ QtObject {
     }
     property bool isDetachedHoveringPad: false
     property string colorPickTargetNoteId: ""
+    property int colorPickTargetSlot: -1
+    readonly property int customColorSlotCount: 8
+    property var customColors: ["", "", "", "", "", "", "", ""]
     readonly property bool isColorPickerActive: colorPickTargetNoteId.length > 0
     property var dirtyNoteIds: ({})
     property int dirtyVersion: 0
@@ -154,21 +158,53 @@ QtObject {
         return getPaperPalette(root.padDefaultColor);
     }
 
-    function startColorPicker(noteId): void {
+    function normalizeCustomColors(rawList): var {
+        let out = [];
+        for (let i = 0; i < root.customColorSlotCount; i++) {
+            let v = (Array.isArray(rawList) && i < rawList.length && typeof rawList[i] === "string")
+                ? rawList[i].trim().toLowerCase()
+                : "";
+            out.push(/^#[0-9a-f]{6}$/.test(v) ? v : "");
+        }
+        return out;
+    }
+
+    function startColorPicker(noteId, slotIndex): void {
         if (!noteId) return;
+        root.colorPickTargetSlot = (typeof slotIndex === "number" && slotIndex >= 0 && slotIndex < root.customColorSlotCount)
+            ? slotIndex
+            : -1;
         root.colorPickTargetNoteId = noteId;
     }
 
     function finishColorPicker(hexColor): void {
         let targetId = root.colorPickTargetNoteId;
+        let targetSlot = root.colorPickTargetSlot;
         root.colorPickTargetNoteId = "";
+        root.colorPickTargetSlot = -1;
         if (targetId.length > 0 && hexColor && /^#[0-9a-fA-F]{6}$/.test(hexColor)) {
-            setNoteColor(targetId, hexColor.toLowerCase());
+            let normalized = hexColor.toLowerCase();
+            if (targetSlot >= 0 && targetSlot < root.customColorSlotCount) {
+                let nextColors = root.normalizeCustomColors(root.customColors);
+                nextColors[targetSlot] = normalized;
+                root.customColors = nextColors;
+            }
+            setNoteColor(targetId, normalized);
         }
     }
 
     function cancelColorPicker(): void {
         root.colorPickTargetNoteId = "";
+        root.colorPickTargetSlot = -1;
+    }
+
+    function removeCustomColorSlot(slotIndex): void {
+        if (typeof slotIndex !== "number" || slotIndex < 0 || slotIndex >= root.customColorSlotCount) return;
+        let nextColors = root.normalizeCustomColors(root.customColors);
+        if (!nextColors[slotIndex]) return;
+        nextColors[slotIndex] = "";
+        root.customColors = nextColors;
+        commitMutation(true);
     }
 
     function generateId(prefix): string {
@@ -1037,6 +1073,7 @@ QtObject {
         let payload = JSON.stringify({
             activePadIndex: root.activePadIndex,
             padDefaultColor: root.padDefaultColor,
+            customColors: root.normalizeCustomColors(root.customColors),
             notes: root.notes
         });
         saverProc.command = [
@@ -1076,6 +1113,9 @@ QtObject {
                 if (trimmed.length === 0) return;
                 try {
                     let parsed = JSON.parse(trimmed);
+                    if (parsed && Array.isArray(parsed.customColors)) {
+                        root.customColors = root.normalizeCustomColors(parsed.customColors);
+                    }
                     if (parsed && Array.isArray(parsed.notes) && parsed.notes.length > 0) {
                         let normalized = [];
                         for (let i = 0; i < parsed.notes.length; i++) {

@@ -1883,9 +1883,9 @@ Item {
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: 6
                 anchors.horizontalCenter: parent.horizontalCenter
-                width: Math.min(parent.width - 12, colorSwatchesRow.implicitWidth + 16)
-                height: 36
-                radius: 18
+                width: Math.min(parent.width - 12, colorSwatchesGrid.implicitWidth + 16)
+                height: colorSwatchesGrid.implicitHeight + 12
+                radius: 16
                 color: Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, 0.92)
                 border.width: 1
                 border.color: Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.16)
@@ -1898,10 +1898,12 @@ Item {
                     id: colorPopoverHover
                 }
 
-                Row {
-                    id: colorSwatchesRow
+                Grid {
+                    id: colorSwatchesGrid
                     anchors.centerIn: parent
-                    spacing: 5
+                    columns: 8
+                    columnSpacing: 5
+                    rowSpacing: 4
 
                     Repeater {
                         model: StickyNotesStore.paperColors
@@ -1920,7 +1922,6 @@ Item {
 
                             width: 24
                             height: 24
-                            anchors.verticalCenter: parent.verticalCenter
 
                             Rectangle {
                                 anchors.fill: parent
@@ -1974,61 +1975,162 @@ Item {
                         }
                     }
 
-                    Rectangle {
-                        width: 1
-                        height: 16
-                        anchors.verticalCenter: parent.verticalCenter
-                        color: Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.18)
-                    }
-
+                    // 8ª cor da linha superior: Amarelo clássico de nota adesiva (fixo, independente do wallpaper)
                     Item {
-                        id: eyedropperItem
+                        id: stickyYellowItem
+
+                        readonly property color swatchColor: Qt.color(StickyNotesStore.classicStickyYellowHex)
+                        readonly property bool isSelected: editorRoot.noteData
+                            && StickyNotesStore.normalizeColorKey(editorRoot.noteData.paperColor) === StickyNotesStore.classicStickyYellowHex
+
                         width: 24
                         height: 24
-                        anchors.verticalCenter: parent.verticalCenter
-
-                        readonly property bool isCustomPickerColor: {
-                            if (!editorRoot.palette.isCustomHex) return false;
-                            let cur = editorRoot.palette.id;
-                            let keys = StickyNotesStore.paperColors;
-                            for (let i = 0; i < keys.length; i++) {
-                                let c = Theme[keys[i]];
-                                if (c !== undefined && Qt.color(c).toString().toLowerCase() === cur) return false;
-                            }
-                            return true;
-                        }
 
                         Rectangle {
                             anchors.fill: parent
                             radius: 12
-                            color: eyedropperMouse.containsMouse
-                                ? Theme.accentSurface
-                                : (eyedropperItem.isCustomPickerColor ? Qt.rgba(editorRoot.palette.paper.r, editorRoot.palette.paper.g, editorRoot.palette.paper.b, 0.22) : "transparent")
-                            border.width: eyedropperItem.isCustomPickerColor ? 1.5 : 0
-                            border.color: eyedropperItem.isCustomPickerColor ? editorRoot.palette.paper : "transparent"
+                            color: "transparent"
+                            border.width: stickyYellowItem.isSelected ? 2 : 0
+                            border.color: stickyYellowItem.swatchColor
+                            opacity: stickyYellowItem.isSelected ? 1.0 : 0.0
 
-                            Behavior on color { ColorAnimation { duration: 120 } }
+                            Behavior on opacity { NumberAnimation { duration: 140 } }
                         }
 
-                        Text {
+                        Rectangle {
                             anchors.centerIn: parent
-                            text: "󰈊"
-                            font.family: "JetBrainsMono Nerd Font"
-                            font.pixelSize: 13
-                            color: eyedropperMouse.containsMouse ? Theme.accent : Theme.fg
+                            width: stickyYellowItem.isSelected ? 16 : (stickyYellowMouse.containsMouse ? 20 : 18)
+                            height: width
+                            radius: width / 2
+                            color: stickyYellowItem.swatchColor
+                            border.width: 1
+                            border.color: Qt.rgba(0, 0, 0, 0.25)
+
+                            Behavior on width { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+
+                            Text {
+                                anchors.centerIn: parent
+                                visible: stickyYellowItem.isSelected
+                                text: "󰄬"
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.bold: true
+                                font.pixelSize: 9
+                                color: "#11111b"
+                            }
                         }
 
                         MouseArea {
-                            id: eyedropperMouse
+                            id: stickyYellowMouse
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
-                                if (!editorRoot.noteData) return;
-                                let targetId = editorRoot.noteData.id;
+                                if (editorRoot.noteData) {
+                                    StickyNotesStore.setNoteColor(editorRoot.noteData.id, StickyNotesStore.classicStickyYellowHex);
+                                }
                                 editorRoot.isColorPickerOpen = false;
-                                editorRoot.clearTypingFocus();
-                                StickyNotesStore.startColorPicker(targetId);
+                            }
+                        }
+                    }
+
+                    Repeater {
+                        model: StickyNotesStore.customColors
+
+                        delegate: Item {
+                            id: customSwatchItem
+                            required property int index
+                            required property string modelData
+
+                            readonly property bool hasColor: modelData.length === 7 && modelData.charAt(0) === "#"
+                            readonly property color swatchColor: hasColor ? Qt.color(modelData) : "transparent"
+                            readonly property bool isSelected: hasColor
+                                && editorRoot.noteData
+                                && StickyNotesStore.normalizeColorKey(editorRoot.noteData.paperColor) === modelData.toLowerCase()
+
+                            width: 24
+                            height: 24
+
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: 12
+                                color: "transparent"
+                                border.width: customSwatchItem.isSelected ? 2 : 0
+                                border.color: customSwatchItem.swatchColor
+                                opacity: customSwatchItem.isSelected ? 1.0 : 0.0
+
+                                Behavior on opacity { NumberAnimation { duration: 140 } }
+                            }
+
+                            Rectangle {
+                                id: customSwatchCircle
+                                anchors.centerIn: parent
+                                width: customSwatchItem.isSelected ? 16 : (customSwatchMouse.containsMouse ? 20 : 18)
+                                height: width
+                                radius: width / 2
+                                color: customSwatchItem.hasColor
+                                    ? customSwatchItem.swatchColor
+                                    : (customSwatchMouse.containsMouse
+                                        ? Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.14)
+                                        : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.05))
+                                border.width: 1
+                                border.color: customSwatchItem.hasColor
+                                    ? Qt.rgba(0, 0, 0, 0.25)
+                                    : (customSwatchMouse.containsMouse
+                                        ? Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.48)
+                                        : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.22))
+
+                                Behavior on width { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    visible: customSwatchItem.isSelected
+                                    text: "󰄬"
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.bold: true
+                                    font.pixelSize: 9
+                                    color: {
+                                        let lum = customSwatchCircle.color.r * 0.299 + customSwatchCircle.color.g * 0.587 + customSwatchCircle.color.b * 0.114;
+                                        return lum > 0.55 ? "#11111b" : "#ffffff";
+                                    }
+                                }
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    visible: !customSwatchItem.hasColor
+                                    text: "󰐕"
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: 9
+                                    color: customSwatchMouse.containsMouse
+                                        ? Theme.fg
+                                        : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.55)
+                                }
+                            }
+
+                            MouseArea {
+                                id: customSwatchMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                onClicked: mouse => {
+                                    if (!editorRoot.noteData) return;
+                                    if (mouse.button === Qt.RightButton) {
+                                        if (customSwatchItem.hasColor) {
+                                            StickyNotesStore.removeCustomColorSlot(customSwatchItem.index);
+                                        }
+                                        return;
+                                    }
+                                    if (mouse.button !== Qt.LeftButton) return;
+                                    if (customSwatchItem.hasColor) {
+                                        StickyNotesStore.setNoteColor(editorRoot.noteData.id, customSwatchItem.modelData);
+                                        editorRoot.isColorPickerOpen = false;
+                                    } else {
+                                        let targetId = editorRoot.noteData.id;
+                                        editorRoot.isColorPickerOpen = false;
+                                        editorRoot.clearTypingFocus();
+                                        StickyNotesStore.startColorPicker(targetId, customSwatchItem.index);
+                                    }
+                                }
                             }
                         }
                     }
