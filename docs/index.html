@@ -1592,6 +1592,15 @@
     backdrop-filter: blur(22px) saturate(170%);
     display: flex; align-items: center; gap: 8px; transition: background 0.15s ease;
   }
+  .wp-similar-chip {
+    height: 22px; max-width: 165px; border-radius: 11px; padding: 0 8px 0 4px;
+    border: 0; background: rgba(137,180,250,0.26); color: #fff; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 5px; font-size: 9px; font-weight: 700;
+    flex-shrink: 0; transition: background 0.12s;
+  }
+  .wp-similar-chip:hover { background: rgba(137,180,250,0.40); }
+  .wp-similar-chip img { width: 14px; height: 14px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
+  .wp-similar-chip span.lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .wp-search-box:focus-within {
     background: linear-gradient(180deg, rgba(var(--accent-rgb), 0.20) 0%, rgba(var(--bg-rgb), 0.64) 40%, rgba(var(--bg-rgb), 0.58) 100%);
   }
@@ -2550,6 +2559,8 @@
     iconFamily: "whitesur",
     cursorFamily: "bibata-modern",
     wpSourceMode: "saved",
+    wpSimilar: null,
+    wpRestoreSaved: false,
     wpSite: "all",
     wpAllTheme: "",
     wpAllSort: "date_added",
@@ -2993,20 +3004,22 @@
         "en-US": [
           "**5-Card Widescreen Carousel (`Left`/`Right` thumbnails only)**: Shows 5 wallpaper cards side by side. Left and Right arrow keys always browse image thumbnails (never filters); click any card or press Enter to apply immediately.",
           "**Inline Rename & Trash/Save**: Hover any saved card to reveal its bottom glass bar—click the centered name box to rename directly inline, or click the trash button (`󰆴`) on the right. Online cards show `󰆓` to save permanently.",
-          "**Always-Visible Search & `Tab`-Only Filters**: The full-width search and filter bar stays visible at the top (`Tab` / `Shift+Tab` switches strictly between filter pills without wrapping back to the beginning and never selects the search input). The default `Site: All` profile aggregates Wallhaven, Bing, Wikimedia, Konachan, Yande.re, Safebooru, and Picsum in parallel for unified keyword searches, with the single `Online / Downloaded` toggle at the end."
+          "**Always-Visible Search, `Tab`-Only Filters & Right-Click Similar**: The full-width search and filter bar stays visible at the top (`Tab` / `Shift+Tab` switches strictly between filter pills without wrapping back to the beginning). The default `Site: All` profile aggregates Wallhaven, Bing, Wikimedia, Konachan, Yande.re, Safebooru, and Picsum in parallel, with the single `Online / Downloaded` toggle at the end. Right-click any wallpaper card (downloaded or online) to launch a visual similarity filter (`dHash` + palette + tags) that opens the `Similar` chip in the search bar—click the chip or press `Esc` to exit."
         ],
         "pt-BR": [
           "**Carrossel de 5 Imagens (`←`/`→` só nas miniaturas)**: Exibe sempre 5 papéis de parede lado a lado. As setas esquerda/direita navegam apenas pelas miniaturas (nunca pelos filtros); clique ou aperte Enter para aplicar na hora.",
           "**Renomear Inline & Excluir/Salvar**: Passe o cursor sobre um card salvo para abrir a barra inferior—clique no nome para editar direto no cartão ou na lixeira (`󰆴`) à direita. Cards online exibem `󰆓` para baixar.",
-          "**Barra Sempre Visível & Busca Unificada (`Todas` + `Tab`)**: A busca e os filtros permanecem visíveis no topo com texto sempre branco (`Tab` alterna entre filtros sem voltar ao começo). O perfil padrão `Site: Todas` une todas as 7 APIs em paralelo para pesquisar em tudo de uma vez, e o botão único `Online / Baixadas` fica no final."
+          "**Barra Sempre Visível, `Tab` nos Filtros & Similares no Botão Direito**: A busca e os filtros permanecem visíveis no topo com texto sempre branco (`Tab` alterna entre filtros sem voltar ao começo). O perfil padrão `Site: Todas` une todas as 7 APIs em paralelo, e o botão único `Online / Baixadas` fica no final. Clique com o botão direito em qualquer card (baixado ou online) para ativar o filtro por imagem similar (`dHash` + paleta + tags), exibindo a pílula `Similares` na busca—clique nela ou aperte `Esc` para limpar."
         ]
       },
-      keys: "Super+W (Open) • Left/Right (Thumbnails) • Tab (Filters) • Type (Search) • Enter (Apply) • Del (Delete)",
+      keys: "Super+W (Open) • Right-Click (Find Similar) • Left/Right (Thumbnails) • Tab (Filters) • Type (Search) • Enter (Apply) • Del (Delete)",
       enterScene: () => {
         exitLockClean();
         state.activeWs = "4";
         state.activePanel = "wallpaper";
         state.wpSourceMode = "saved";
+        state.wpSimilar = null;
+        state.wpRestoreSaved = false;
         state.wpSearchMode = false;
         state.wpDropdownIdx = -1;
         state.ccSubmenu = "main";
@@ -4697,13 +4710,29 @@
           ...WALLPAPERS.map((w, idx) => ({ w, idx, isSaved: true })),
           ...state.wpExtraOnline.map((w, idx) => ({ w, idx: WALLPAPERS.length + idx, isSaved: false }))
         ];
-    const list = pool.filter(({ w }) => {
-      if (!isSavedCat && state.wpCategory === "general" && w.sub !== "general") return false;
-      if (!isSavedCat && state.wpCategory === "anime" && w.sub !== "anime") return false;
+    let list = pool.filter(({ w }) => {
+      if (state.wpSimilar && w.id === state.wpSimilar.id) return false;
+      if (!state.wpSimilar && !isSavedCat && state.wpCategory === "general" && w.sub !== "general") return false;
+      if (!state.wpSimilar && !isSavedCat && state.wpCategory === "anime" && w.sub !== "anime") return false;
       if (!q) return true;
       const hay = normSearch(`${w.name || ""} ${w.id || ""} ${w.sub || ""}`);
       return hay.includes(q) || hay.replace(/[_\-]+/g, " ").includes(q);
     });
+    if (state.wpSimilar) {
+      const refSub = state.wpSimilar.sub || "";
+      const refHex = (state.wpSimilar.color || "#89b4fa").replace("#", "");
+      const hexRgb = h => [parseInt(h.slice(0,2),16)||0, parseInt(h.slice(2,4),16)||0, parseInt(h.slice(4,6),16)||0];
+      const [rr, rg, rb] = hexRgb(refHex);
+      list = list.slice().sort((a, b) => {
+        const subA = (a.w.sub === refSub) ? 0 : 1;
+        const subB = (b.w.sub === refSub) ? 0 : 1;
+        if (subA !== subB) return subA - subB;
+        const cA = (a.w.dark && a.w.dark.color4 ? a.w.dark.color4 : "#89b4fa").replace("#", "");
+        const cB = (b.w.dark && b.w.dark.color4 ? b.w.dark.color4 : "#89b4fa").replace("#", "");
+        const [ar, ag, ab] = hexRgb(cA), [br, bg, bb] = hexRgb(cB);
+        return ((ar-rr)**2 + (ag-rg)**2 + (ab-rb)**2) - ((br-rr)**2 + (bg-rg)**2 + (bb-rb)**2);
+      });
+    }
 
     const siteLabels = { all: tr("allWp"), wallhaven: "Wallhaven", picsum: "Picsum", konachan: "Konachan", yandere: "Yande.re", safebooru: "Safebooru", wikimedia: "Wikimedia", bing: "Bing" };
     const catLabels = { all: tr("allWp"), general: tr("generalWp"), anime: tr("animeWp"), people: "People" };
@@ -4806,6 +4835,12 @@
         <div id="wpFilterBar" class="wp-top-bar">
           <div class="wp-search-box">
             ${nf(NF.search, 11, "color:#ffffff")}
+            ${state.wpSimilar ? `
+              <button id="wpSimilarChip" class="wp-similar-chip" title="Click to clear similar filter">
+                <img src="${state.wpSimilar.thumb}" alt="">
+                <span class="lbl">${state.locale==="pt-BR"?"Similares":"Similar"}: ${state.wpSimilar.name.replace(/</g,"&lt;")}</span>
+              </button>
+            ` : ""}
             <input id="wpSearchInput" type="text" value="${state.wpSearch.replace(/"/g, "&quot;")}" placeholder="${tr("searchWp")}" style="flex:1;border:0;background:transparent;outline:none;font-size:10px;color:#ffffff;">
           </div>
 
@@ -4855,7 +4890,22 @@
       </div>
     `;
 
-    $("wpSrcToggle").onclick = e => { e.stopPropagation(); state.wpSourceMode = isSavedCat ? "online" : "saved"; state.wpDropdownIdx = -1; renderPanel(); };
+    $("wpSrcToggle").onclick = e => {
+      e.stopPropagation();
+      state.wpSimilar = null;
+      state.wpRestoreSaved = false;
+      state.wpSourceMode = isSavedCat ? "online" : "saved";
+      state.wpDropdownIdx = -1;
+      renderPanel();
+    };
+    if ($("wpSimilarChip")) $("wpSimilarChip").onclick = e => {
+      e.stopPropagation();
+      const backSaved = state.wpRestoreSaved;
+      state.wpSimilar = null;
+      state.wpRestoreSaved = false;
+      if (backSaved) state.wpSourceMode = "saved";
+      renderPanel();
+    };
     body.querySelectorAll("[data-wppill]").forEach(btn => btn.onclick = e => {
       e.stopPropagation();
       const idx = Number(btn.dataset.wppill);
@@ -4868,6 +4918,7 @@
       wpSearch.oninput = () => {
         const pos = wpSearch.selectionStart;
         state.wpSearch = wpSearch.value;
+        if (state.wpSearch.trim()) { state.wpSimilar = null; state.wpRestoreSaved = false; }
         renderPanel();
         const ni = $("wpSearchInput");
         if (ni) { ni.focus(); ni.setSelectionRange(pos, pos); }
@@ -4916,6 +4967,26 @@
     });
 
     body.querySelectorAll(".wp-card").forEach(card => {
+      card.oncontextmenu = e => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.target.closest(".wp-glass-bar")) return;
+        const idx = Number(card.dataset.wpidx);
+        const item = idx < WALLPAPERS.length ? WALLPAPERS[idx] : state.wpExtraOnline[idx - WALLPAPERS.length];
+        if (!item) return;
+        state.wpRestoreSaved = isSavedCat;
+        state.wpSimilar = {
+          id: item.id,
+          name: item.name,
+          thumb: item.thumb,
+          sub: item.sub || "general",
+          color: (item.dark && item.dark.color4) ? item.dark.color4 : "#89b4fa"
+        };
+        state.wpSearch = "";
+        state.wpDropdownIdx = -1;
+        state.wpSourceMode = "online";
+        renderPanel();
+      };
       card.onclick = e => {
         if (e.target.closest(".wp-glass-bar")) return;
         const idx = Number(card.dataset.wpidx);

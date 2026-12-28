@@ -19,6 +19,8 @@ SYSTEMD_CFLAGS := $(shell $(PKG_CONFIG) --cflags libsystemd 2>/dev/null)
 SYSTEMD_LIBS   := $(shell $(PKG_CONFIG) --libs libsystemd 2>/dev/null || echo -lsystemd)
 PNG_CFLAGS     := $(shell $(PKG_CONFIG) --cflags libpng 2>/dev/null)
 PNG_LIBS       := $(shell $(PKG_CONFIG) --libs libpng 2>/dev/null || echo -lpng)
+JPEG_CFLAGS    := $(shell $(PKG_CONFIG) --cflags libjpeg 2>/dev/null)
+JPEG_LIBS      := $(shell $(PKG_CONFIG) --libs libjpeg 2>/dev/null || echo -ljpeg)
 ZLIB_CFLAGS    := $(shell $(PKG_CONFIG) --cflags zlib 2>/dev/null)
 ZLIB_LIBS      := $(shell $(PKG_CONFIG) --libs zlib 2>/dev/null || echo -lz)
 PAM_CFLAGS     ?=
@@ -80,7 +82,7 @@ check-deps:
 	@command -v $(CC) >/dev/null 2>&1 || { echo "❌ Compilador '$(CC)' não encontrado."; exit 1; }
 	@command -v $(WAYLAND_SCANNER) >/dev/null 2>&1 || { echo "❌ '$(WAYLAND_SCANNER)' não encontrado."; exit 1; }
 	@if command -v $(PKG_CONFIG) >/dev/null 2>&1; then \
-		for lib in wayland-client libsystemd libpng zlib; do \
+		for lib in wayland-client libsystemd libpng libjpeg zlib; do \
 			$(PKG_CONFIG) --exists $$lib || { echo "❌ Biblioteca pkg-config '$$lib' ausente."; exit 1; }; \
 		done; \
 	fi
@@ -120,7 +122,7 @@ $(BIN_DIR)/qs-audio: qs-audio.c | $(BIN_DIR)
 	$(CC) $(CFLAGS) $< -o $@.tmp && mv -f $@.tmp $@
 
 $(BIN_DIR)/qs-wallpaper: qs-wallpaper.c qs-paths.h | $(BIN_DIR)
-	$(CC) $(CFLAGS) $< -o $@.tmp && mv -f $@.tmp $@
+	$(CC) $(CFLAGS) $(JPEG_CFLAGS) $< $(JPEG_LIBS) -o $@.tmp && mv -f $@.tmp $@
 
 $(BIN_DIR)/qs-auth: qs-auth.c | $(BIN_DIR)
 	$(CC) $(CFLAGS) $(SYSTEMD_CFLAGS) $< -ldl $(SYSTEMD_LIBS) -o $@.tmp && mv -f $@.tmp $@

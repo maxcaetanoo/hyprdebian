@@ -13,6 +13,8 @@
 #include <stdint.h>
 #include <time.h>
 #include <errno.h>
+#include <setjmp.h>
+#include <jpeglib.h>
 #include "qs-paths.h"
 
 #define CACHE_DIR (qs_cache_dir())
@@ -2563,6 +2565,1034 @@ static int do_search(const char *site, const char *query, const char *category, 
     return search_wallhaven(query, category, topic, sort, top_range, atleast, ratios, page);
 }
 
+typedef struct {
+    int valid;
+    uint64_t dhash;
+    uint8_t dom_r;
+    uint8_t dom_g;
+    uint8_t dom_b;
+    uint8_t grid[9][3];
+    double hist[16];
+    int avg_lum;
+    double avg_sat;
+} ImageSig;
+
+typedef struct {
+    struct jpeg_error_mgr pub;
+    jmp_buf env;
+} SafeJpegErr;
+
+static void safe_jpeg_error_exit(j_common_ptr cinfo) {
+    SafeJpegErr *err = (SafeJpegErr *)cinfo->err;
+    longjmp(err->env, 1);
+}
+
+static const char *map_rgb_to_wallhaven_hex(uint8_t r, uint8_t g, uint8_t b);
+static int parse_hex_color(const char *hex, uint8_t *r, uint8_t *g, uint8_t *b);
+
+static void rgb_to_hsv_info(uint8_t r, uint8_t g, uint8_t b, double *out_h, double *out_s, double *out_v) {
+    double rf = (double)r / 255.0;
+    double gf = (double)g / 255.0;
+    double bf = (double)b / 255.0;
+    double mx = (rf > gf) ? ((rf > bf) ? rf : bf) : ((gf > bf) ? gf : bf);
+    double mn = (rf < gf) ? ((rf < bf) ? rf : bf) : ((gf < bf) ? gf : bf);
+    double diff = mx - mn;
+    double h = 0.0;
+    if (diff > 1e-5) {
+        if (mx == rf) {
+            h = (gf - bf) / diff + (gf < bf ? 6.0 : 0.0);
+        } else if (mx == gf) {
+            h = (bf - rf) / diff + 2.0;
+        } else {
+            h = (rf - gf) / diff + 4.0;
+        }
+        h /= 6.0;
+    }
+    *out_h = h;
+    *out_s = (mx > 1e-5) ? (diff / mx) : 0.0;
+    *out_v = mx;
+}
+
+static void populate_sig_from_rgb(const uint8_t *rgb, int w, int h, ImageSig *sig) {
+    if (!rgb || w <= 0 || h <= 0 || !sig) return;
+    memset(sig, 0, sizeof(*sig));
+
+    double luma_grid[8][9];
+    for (int gy = 0; gy < 8; gy++) {
+        int y0 = (gy * h) / 8;
+        int y1 = ((gy + 1) * h) / 8;
+        if (y1 <= y0) y1 = y0 + 1;
+        if (y1 > h) y1 = h;
+        for (int gx = 0; gx < 9; gx++) {
+            int x0 = (gx * w) / 9;
+            int x1 = ((gx + 1) * w) / 9;
+            if (x1 <= x0) x1 = x0 + 1;
+            if (x1 > w) x1 = w;
+            uint64_t sum = 0;
+            uint64_t cnt = 0;
+            for (int y = y0; y < y1; y++) {
+                const uint8_t *row = rgb + ((size_t)y * (size_t)w * 3);
+                for (int x = x0; x < x1; x++) {
+                    const uint8_t *p = row + (size_t)x * 3;
+                    sum += (uint64_t)p[0] * 299ULL + (uint64_t)p[1] * 587ULL + (uint64_t)p[2] * 114ULL;
+                    cnt++;
+                }
+            }
+            luma_grid[gy][gx] = cnt > 0 ? ((double)sum / (double)(cnt * 1000ULL)) : 0.0;
+        }
+    }
+
+    uint64_t hash = 0;
+    for (int gy = 0; gy < 8; gy++) {
+        for (int gx = 0; gx < 8; gx++) {
+            if (luma_grid[gy][gx] > luma_grid[gy][gx + 1]) {
+                hash |= (1ULL << (gy * 8 + gx));
+            }
+        }
+    }
+    sig->dhash = hash;
+
+    // 3x3 layout espacial + histograma HSV de 16 faixas + cor dominante ponderada por saturação
+    uint64_t gr[9] = {0}, gg[9] = {0}, gb[9] = {0}, gc[9] = {0};
+    double w_r = 0.0, w_g = 0.0, w_b = 0.0, w_sum = 0.0;
+    double sat_sum = 0.0;
+    uint64_t lum_sum = 0, total_cnt = 0;
+
+    // Sub-histograma de cor vibrante por 12 setores de matiz para achar a cor mais marcante real
+    double hue_weight[12] = {0};
+    double hue_r[12] = {0}, hue_g[12] = {0}, hue_b[12] = {0};
+
+    for (int y = 0; y < h; y++) {
+        const uint8_t *row = rgb + ((size_t)y * (size_t)w * 3);
+        int gy = (y * 3) / h;
+        if (gy > 2) gy = 2;
+        for (int x = 0; x < w; x++) {
+            const uint8_t *p = row + (size_t)x * 3;
+            int gx = (x * 3) / w;
+            if (gx > 2) gx = 2;
+            int gi = gy * 3 + gx;
+
+            gr[gi] += p[0];
+            gg[gi] += p[1];
+            gb[gi] += p[2];
+            gc[gi]++;
+
+            uint64_t lum = ((uint64_t)p[0] * 299ULL + (uint64_t)p[1] * 587ULL + (uint64_t)p[2] * 114ULL) / 1000ULL;
+            lum_sum += lum;
+            total_cnt++;
+
+            double hh = 0.0, ss = 0.0, vv = 0.0;
+            rgb_to_hsv_info(p[0], p[1], p[2], &hh, &ss, &vv);
+            sat_sum += ss;
+
+            // Bins 0..11 = matizes cromáticos; bins 12..15 = luminância acromática (preto/cinza/branco)
+            if (ss >= 0.18 && vv >= 0.12) {
+                int hbin = (int)(hh * 12.0);
+                if (hbin < 0) hbin = 0;
+                if (hbin >= 12) hbin = 11;
+                double wt = 0.35 + ss * vv;
+                sig->hist[hbin] += wt;
+                hue_weight[hbin] += ss * ss * (0.25 + vv);
+                hue_r[hbin] += (double)p[0] * ss;
+                hue_g[hbin] += (double)p[1] * ss;
+                hue_b[hbin] += (double)p[2] * ss;
+                w_r += (double)p[0] * (ss * ss);
+                w_g += (double)p[1] * (ss * ss);
+                w_b += (double)p[2] * (ss * ss);
+                w_sum += ss * ss;
+            } else {
+                int lbin = 12 + (int)((lum * 4) / 256);
+                if (lbin > 15) lbin = 15;
+                sig->hist[lbin] += 0.6;
+            }
+        }
+    }
+
+    double hist_sum = 0.0;
+    for (int i = 0; i < 16; i++) hist_sum += sig->hist[i];
+    if (hist_sum > 1e-6) {
+        for (int i = 0; i < 16; i++) sig->hist[i] /= hist_sum;
+    }
+
+    for (int i = 0; i < 9; i++) {
+        if (gc[i] > 0) {
+            sig->grid[i][0] = (uint8_t)(gr[i] / gc[i]);
+            sig->grid[i][1] = (uint8_t)(gg[i] / gc[i]);
+            sig->grid[i][2] = (uint8_t)(gb[i] / gc[i]);
+        }
+    }
+
+    if (total_cnt > 0) {
+        sig->avg_lum = (int)(lum_sum / total_cnt);
+        sig->avg_sat = sat_sum / (double)total_cnt;
+    }
+
+    // Escolhe a faixa de matiz vibrante dominante (evita colapsar cores distintas em cinza #424153)
+    int best_h = -1;
+    double best_hw = 0.0;
+    for (int i = 0; i < 12; i++) {
+        if (hue_weight[i] > best_hw) {
+            best_hw = hue_weight[i];
+            best_h = i;
+        }
+    }
+    if (best_h >= 0 && hue_weight[best_h] > (double)total_cnt * 0.015) {
+        double denom = 0.0;
+        // Soma apenas pixels contribuintes aproximados via normalização de canal RGB médio
+        for (int y = 0; y < h; y++) {
+            const uint8_t *row = rgb + ((size_t)y * (size_t)w * 3);
+            for (int x = 0; x < w; x++) {
+                const uint8_t *p = row + (size_t)x * 3;
+                double hh = 0.0, ss = 0.0, vv = 0.0;
+                rgb_to_hsv_info(p[0], p[1], p[2], &hh, &ss, &vv);
+                if (ss >= 0.18 && vv >= 0.12) {
+                    int hb = (int)(hh * 12.0);
+                    if (hb >= 12) hb = 11;
+                    if (hb == best_h) denom += ss;
+                }
+            }
+        }
+        if (denom > 1e-5) {
+            sig->dom_r = (uint8_t)(hue_r[best_h] / denom);
+            sig->dom_g = (uint8_t)(hue_g[best_h] / denom);
+            sig->dom_b = (uint8_t)(hue_b[best_h] / denom);
+        }
+    } else if (w_sum > 1e-5) {
+        sig->dom_r = (uint8_t)(w_r / w_sum);
+        sig->dom_g = (uint8_t)(w_g / w_sum);
+        sig->dom_b = (uint8_t)(w_b / w_sum);
+    } else {
+        uint8_t lum8 = (uint8_t)(sig->avg_lum < 0 ? 0 : (sig->avg_lum > 255 ? 255 : sig->avg_lum));
+        sig->dom_r = lum8;
+        sig->dom_g = lum8;
+        sig->dom_b = lum8;
+    }
+
+    sig->valid = 1;
+}
+
+static int compute_jpeg_signature(const char *path, ImageSig *sig) {
+    if (!path || !sig) return -1;
+    FILE *f = fopen(path, "rb");
+    if (!f) return -1;
+
+    struct jpeg_decompress_struct cinfo;
+    SafeJpegErr jerr;
+    uint8_t * volatile rgb = NULL;
+    int rc = -1;
+
+    memset(&cinfo, 0, sizeof(cinfo));
+    cinfo.err = jpeg_std_error(&jerr.pub);
+    jerr.pub.error_exit = safe_jpeg_error_exit;
+    if (setjmp(jerr.env)) {
+        goto cleanup;
+    }
+
+    jpeg_create_decompress(&cinfo);
+    jpeg_stdio_src(&cinfo, f);
+    if (jpeg_read_header(&cinfo, TRUE) != JPEG_HEADER_OK) {
+        goto cleanup;
+    }
+    cinfo.scale_num = 1;
+    cinfo.scale_denom = 8;
+    cinfo.out_color_space = JCS_RGB;
+    jpeg_start_decompress(&cinfo);
+
+    int w = (int)cinfo.output_width;
+    int h = (int)cinfo.output_height;
+    int comps = (int)cinfo.output_components;
+    if (w <= 0 || h <= 0 || comps != 3 || w > 4096 || h > 4096) {
+        goto cleanup;
+    }
+
+    size_t row_bytes = 0;
+    size_t total_bytes = 0;
+    if (__builtin_mul_overflow((size_t)w, 3U, &row_bytes) ||
+        __builtin_mul_overflow(row_bytes, (size_t)h, &total_bytes)) {
+        goto cleanup;
+    }
+    rgb = malloc(total_bytes);
+    if (!rgb) goto cleanup;
+
+    while (cinfo.output_scanline < cinfo.output_height) {
+        JSAMPROW row_ptr = rgb + ((size_t)cinfo.output_scanline * row_bytes);
+        jpeg_read_scanlines(&cinfo, &row_ptr, 1);
+    }
+    jpeg_finish_decompress(&cinfo);
+
+    populate_sig_from_rgb(rgb, w, h, sig);
+    rc = 0;
+
+cleanup:
+    if (rgb) {
+        free(rgb);
+        rgb = NULL;
+    }
+    jpeg_destroy_decompress(&cinfo);
+    fclose(f);
+    return rc;
+}
+
+static int compute_ffmpeg_signature(const char *path, ImageSig *sig) {
+    if (!path || !sig) return -1;
+    int pipefd[2] = {-1, -1};
+    if (pipe(pipefd) != 0) return -1;
+
+    pid_t pid = fork();
+    if (pid < 0) {
+        close(pipefd[0]);
+        close(pipefd[1]);
+        return -1;
+    }
+    if (pid == 0) {
+        close(pipefd[0]);
+        dup2(pipefd[1], STDOUT_FILENO);
+        close(pipefd[1]);
+        int dn = open("/dev/null", O_RDWR);
+        if (dn >= 0) {
+            dup2(dn, STDIN_FILENO);
+            dup2(dn, STDERR_FILENO);
+            if (dn > 2) close(dn);
+        }
+        char *const argv[] = {
+            "ffmpeg", "-v", "error", "-i", (char *)path,
+            "-vf", "scale=32:24", "-frames:v", "1",
+            "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1", NULL
+        };
+        execvp("ffmpeg", argv);
+        _exit(127);
+    }
+    close(pipefd[1]);
+
+    const size_t expected = 32U * 24U * 3U;
+    uint8_t buf[32U * 24U * 3U];
+    size_t got = 0;
+    while (got < expected) {
+        ssize_t n = read(pipefd[0], buf + got, expected - got);
+        if (n <= 0) break;
+        got += (size_t)n;
+    }
+    close(pipefd[0]);
+
+    int status = 0;
+    waitpid(pid, &status, 0);
+    if (WIFEXITED(status) && WEXITSTATUS(status) == 0 && got == expected) {
+        populate_sig_from_rgb(buf, 32, 24, sig);
+        return 0;
+    }
+    return -1;
+}
+
+static int compute_image_signature(const char *path_or_url, ImageSig *sig) {
+    if (!path_or_url || path_or_url[0] == '\0' || !sig) return -1;
+    memset(sig, 0, sizeof(*sig));
+
+    const char *local = path_or_url;
+    if (strncmp(local, "file://", 7) == 0) {
+        local += 7;
+    }
+    if (local[0] == '/' && access(local, R_OK) == 0) {
+        if (compute_jpeg_signature(local, sig) == 0) return 0;
+        return compute_ffmpeg_signature(local, sig);
+    }
+    return -1;
+}
+
+static int parse_hex_color(const char *hex, uint8_t *r, uint8_t *g, uint8_t *b) {
+    if (!hex || hex[0] != '#' || strlen(hex) < 7) return 0;
+    int h[6];
+    for (int i = 0; i < 6; i++) {
+        h[i] = hex_nibble(hex[i + 1]);
+        if (h[i] < 0) return 0;
+    }
+    *r = (uint8_t)((h[0] << 4) | h[1]);
+    *g = (uint8_t)((h[2] << 4) | h[3]);
+    *b = (uint8_t)((h[4] << 4) | h[5]);
+    return 1;
+}
+
+static const char *map_rgb_to_wallhaven_hex(uint8_t r, uint8_t g, uint8_t b) {
+    static const struct {
+        const char *hex;
+        uint8_t r;
+        uint8_t g;
+        uint8_t b;
+    } wh_pal[] = {
+        { "660000", 0x66, 0x00, 0x00 }, { "990000", 0x99, 0x00, 0x00 },
+        { "cc0000", 0xcc, 0x00, 0x00 }, { "cc3333", 0xcc, 0x33, 0x33 },
+        { "ea4c88", 0xea, 0x4c, 0x88 }, { "993399", 0x99, 0x33, 0x99 },
+        { "663399", 0x66, 0x33, 0x99 }, { "333399", 0x33, 0x33, 0x99 },
+        { "0066cc", 0x00, 0x66, 0xcc }, { "0099cc", 0x00, 0x99, 0xcc },
+        { "66cccc", 0x66, 0xcc, 0xcc }, { "77cc33", 0x77, 0xcc, 0x33 },
+        { "669900", 0x66, 0x99, 0x00 }, { "336600", 0x33, 0x66, 0x00 },
+        { "666600", 0x66, 0x66, 0x00 }, { "999900", 0x99, 0x99, 0x00 },
+        { "cccc33", 0xcc, 0xcc, 0x33 }, { "ffff00", 0xff, 0xff, 0x00 },
+        { "ffcc33", 0xff, 0xcc, 0x33 }, { "ff9900", 0xff, 0x99, 0x00 },
+        { "ff6600", 0xff, 0x66, 0x00 }, { "cc6633", 0xcc, 0x66, 0x33 },
+        { "996633", 0x99, 0x66, 0x33 }, { "663300", 0x66, 0x33, 0x00 },
+        { "000000", 0x00, 0x00, 0x00 }, { "999999", 0x99, 0x99, 0x99 },
+        { "cccccc", 0xcc, 0xcc, 0xcc }, { "ffffff", 0xff, 0xff, 0xff },
+        { "424153", 0x42, 0x41, 0x53 }
+    };
+    uint32_t best_dist = UINT32_MAX;
+    const char *best = "424153";
+    for (size_t i = 0; i < sizeof(wh_pal) / sizeof(wh_pal[0]); i++) {
+        int dr = (int)r - (int)wh_pal[i].r;
+        int dg = (int)g - (int)wh_pal[i].g;
+        int db = (int)b - (int)wh_pal[i].b;
+        uint32_t dist = (uint32_t)(dr * dr + dg * dg + db * db);
+        if (dist < best_dist) {
+            best_dist = dist;
+            best = wh_pal[i].hex;
+        }
+    }
+    return best;
+}
+
+static const char *derive_rgb_mood_keywords(uint8_t r, uint8_t g, uint8_t b) {
+    int max_c = (r > g) ? ((r > b) ? r : b) : ((g > b) ? g : b);
+    int min_c = (r < g) ? ((r < b) ? r : b) : ((g < b) ? g : b);
+    int spread = max_c - min_c;
+    int lum = ((int)r * 299 + (int)g * 587 + (int)b * 114) / 1000;
+
+    if (spread < 22) {
+        if (lum < 75) return "dark night black";
+        if (lum > 195) return "white minimal snow";
+        return "monochrome aesthetic";
+    }
+    if (r >= g + 35 && r >= b + 35) {
+        return (g > 110) ? "sunset orange aesthetic" : "red crimson aesthetic";
+    }
+    if (g >= r + 20 && g >= b + 20) {
+        return "green forest nature";
+    }
+    if (b >= r + 25 && b >= g + 15) {
+        return (lum < 95) ? "night blue sky" : "ocean blue aesthetic";
+    }
+    if (r > 130 && b > 130 && g < 110) {
+        return "purple neon aesthetic";
+    }
+    if (r > 150 && g > 140 && b < 100) {
+        return "golden warm aesthetic";
+    }
+    return (lum < 90) ? "dark atmosphere" : "colorful landscape";
+}
+
+static int is_noise_keyword(const char *tok) {
+    if (!tok || strlen(tok) < 2) return 1;
+    static const char *const noise[] = {
+        "wallpaper", "wallpapers", "wallhaven", "konachan", "yandere", "safebooru",
+        "wikimedia", "picsum", "bing", "saved", "temp", "local",
+        "highres", "absurdres", "commentary", "request", "translated",
+        "jpg", "jpeg", "png", "webp", "image", "photo", "img",
+        "and", "the", "for", "with", "from", "into", "over", "under",
+        "com", "para", "por", "uma", "das", "dos", "macos", "windows",
+        "desktop", "background", "backgrounds", "hd", "uhd", "4k", "2k", "1080p",
+        "characters", "flew"
+    };
+    for (size_t i = 0; i < sizeof(noise) / sizeof(noise[0]); i++) {
+        if (strcasecmp(tok, noise[i]) == 0) return 1;
+    }
+    int has_alpha = 0;
+    for (size_t i = 0; tok[i] != '\0'; i++) {
+        if (isalpha((unsigned char)tok[i])) {
+            has_alpha = 1;
+            break;
+        }
+    }
+    return !has_alpha;
+}
+
+static void extract_clean_keywords(const char *src, char *out, size_t out_sz, int max_words) {
+    if (!out || out_sz == 0) return;
+    out[0] = '\0';
+    if (!src || src[0] == '\0') return;
+
+    char buf[256] = {0};
+    snprintf(buf, sizeof(buf), "%.255s", src);
+    size_t d = 0;
+    int words = 0;
+
+    char *p = buf;
+    while (*p != '\0' && words < max_words) {
+        while (*p != '\0' && !isalnum((unsigned char)*p)) p++;
+        if (*p == '\0') break;
+        char *start = p;
+        while (*p != '\0' && isalnum((unsigned char)*p)) p++;
+        char saved = *p;
+        *p = '\0';
+        if (!is_noise_keyword(start) && strlen(start) <= 24) {
+            if (d > 0 && d + 1 < out_sz) out[d++] = ' ';
+            size_t len = strlen(start);
+            if (d + len < out_sz) {
+                memcpy(out + d, start, len);
+                d += len;
+                out[d] = '\0';
+                words++;
+            }
+        }
+        if (saved == '\0') break;
+        p++;
+    }
+}
+
+static int extract_wallhaven_id(const char *raw_id, const char *full_url, char *out_wh, size_t out_sz) {
+    if (!out_wh || out_sz < 7) return 0;
+    out_wh[0] = '\0';
+
+    const char *cand = raw_id ? raw_id : "";
+    if (strncmp(cand, "temp_", 5) == 0) cand += 5;
+    if (strncmp(cand, "wallhaven_", 10) == 0) cand += 10;
+
+    char token[16] = {0};
+    size_t len = 0;
+    while (cand[len] != '\0' && cand[len] != '.' && len < sizeof(token) - 1) {
+        if (!isalnum((unsigned char)cand[len]) || isupper((unsigned char)cand[len])) {
+            len = 0;
+            break;
+        }
+        token[len] = cand[len];
+        len++;
+    }
+    if (len == 6) {
+        snprintf(out_wh, out_sz, "%s", token);
+        return 1;
+    }
+
+    if (full_url) {
+        const char *marker = strstr(full_url, "wallhaven-");
+        if (marker) {
+            marker += 10;
+            len = 0;
+            while (marker[len] != '\0' && marker[len] != '.' && len < sizeof(token) - 1) {
+                if (!isalnum((unsigned char)marker[len])) {
+                    len = 0;
+                    break;
+                }
+                token[len] = marker[len];
+                len++;
+            }
+            if (len == 6) {
+                snprintf(out_wh, out_sz, "%s", token);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+static void fetch_booru_similar_tags(const char *ref_id, char *out_tags, size_t out_sz) {
+    if (!ref_id || !out_tags || out_sz == 0) return;
+    out_tags[0] = '\0';
+
+    int is_kn = (strncmp(ref_id, "kn_", 3) == 0);
+    int is_yd = (strncmp(ref_id, "yd_", 3) == 0);
+    int is_sb = (strncmp(ref_id, "sb_", 3) == 0);
+    if (!is_kn && !is_yd && !is_sb) return;
+
+    long post_id = strtol(ref_id + 3, NULL, 10);
+    if (post_id <= 0) return;
+
+    char url[256] = {0};
+    if (is_kn) {
+        snprintf(url, sizeof(url), "https://konachan.net/post.json?tags=id:%ld", post_id);
+    } else if (is_yd) {
+        snprintf(url, sizeof(url), "https://yande.re/post.json?tags=id:%ld", post_id);
+    } else {
+        snprintf(url, sizeof(url), "https://safebooru.org/index.php?page=dapi&s=post&q=index&json=1&id=%ld", post_id);
+    }
+
+    char *buf = fetch_urls_to_buffer(url, NULL);
+    if (!buf) return;
+    char tags_raw[512] = {0};
+    if (json_extract_string(buf, "tags", tags_raw, sizeof(tags_raw)) && tags_raw[0] != '\0') {
+        extract_clean_keywords(tags_raw, out_tags, out_sz, 3);
+    }
+    free(buf);
+}
+
+static void fetch_wallhaven_tags(const char *wh_id, char *out_tags, size_t out_sz, char *out_cat, size_t cat_sz) {
+    if (!wh_id || wh_id[0] == '\0' || !out_tags || out_sz == 0) return;
+    out_tags[0] = '\0';
+    if (out_cat && cat_sz > 0) out_cat[0] = '\0';
+    char url[256] = {0};
+    snprintf(url, sizeof(url), "https://wallhaven.cc/api/v1/w/%.16s", wh_id);
+    char *buf = fetch_urls_to_buffer(url, NULL);
+    if (!buf) return;
+
+    if (out_cat && cat_sz > 0) {
+        json_extract_string(buf, "category", out_cat, cat_sz);
+    }
+    const char *tags_arr = strstr(buf, "\"tags\":");
+    if (tags_arr) {
+        size_t d = 0;
+        int count = 0;
+        const char *p = tags_arr;
+        while ((p = strstr(p, "\"name\":")) != NULL && count < 3) {
+            char name_buf[64] = {0};
+            if (json_extract_string(p, "name", name_buf, sizeof(name_buf)) &&
+                name_buf[0] != '\0' && !is_noise_keyword(name_buf)) {
+                size_t len = strlen(name_buf);
+                if (d + len + 2 < out_sz) {
+                    if (d > 0) out_tags[d++] = ' ';
+                    memcpy(out_tags + d, name_buf, len);
+                    d += len;
+                    out_tags[d] = '\0';
+                    count++;
+                }
+            }
+            p += 7;
+        }
+    }
+    free(buf);
+}
+
+static int fetch_wallhaven_by_url(const char *url1, const char *url2, int page, SearchBatch *out_batch) {
+    if (!url1 || !out_batch) return 1;
+    memset(out_batch, 0, sizeof(*out_batch));
+    out_batch->last_page = page;
+
+    char *buffer = fetch_urls_to_buffer(url1, url2);
+    if (!buffer) return 1;
+
+    const char *meta_pos = strstr(buffer, "\"meta\":");
+    if (meta_pos) {
+        int raw_last = 1;
+        json_extract_int(meta_pos, "last_page", &raw_last);
+        out_batch->last_page = (raw_last > 1) ? ((raw_last + 1) / 2) : 1;
+    }
+
+    const char *data_pos = strstr(buffer, "\"data\":");
+    if (!data_pos) {
+        free(buffer);
+        return 0;
+    }
+
+    const char *ptr = data_pos;
+    while ((ptr = strstr(ptr, "{\"id\":")) != NULL && out_batch->count < MAX_WALLPAPERS) {
+        const char *obj_end = find_matching_brace(ptr);
+        if (!obj_end) break;
+
+        size_t obj_len = (size_t)(obj_end - ptr + 1);
+        char *obj_buf = malloc(obj_len + 1);
+        if (obj_buf) {
+            memcpy(obj_buf, ptr, obj_len);
+            obj_buf[obj_len] = '\0';
+
+            WallpaperItem *it = &out_batch->items[out_batch->count];
+            memset(it, 0, sizeof(*it));
+            json_extract_string(obj_buf, "id", it->id, sizeof(it->id));
+            json_extract_string(obj_buf, "category", it->category, sizeof(it->category));
+            json_extract_string(obj_buf, "resolution", it->resolution, sizeof(it->resolution));
+            json_extract_string(obj_buf, "path", it->full_url, sizeof(it->full_url));
+
+            const char *thumbs_pos = strstr(obj_buf, "\"thumbs\":");
+            if (thumbs_pos) {
+                if (!json_extract_string(thumbs_pos, "small", it->thumb_url, sizeof(it->thumb_url))) {
+                    json_extract_string(thumbs_pos, "large", it->thumb_url, sizeof(it->thumb_url));
+                }
+            }
+            const char *colors_pos = strstr(obj_buf, "\"colors\":");
+            if (colors_pos) {
+                const char *hex = strstr(colors_pos, "#");
+                if (hex && strlen(hex) >= 7) {
+                    snprintf(it->color, sizeof(it->color), "%.7s", hex);
+                }
+            }
+            if (it->color[0] == '\0') snprintf(it->color, sizeof(it->color), "#1e1e2e");
+            if (it->id[0] != '\0' && it->full_url[0] != '\0') {
+                out_batch->count++;
+            }
+            free(obj_buf);
+        }
+        ptr = obj_end + 1;
+    }
+    free(buffer);
+    return 0;
+}
+
+typedef struct {
+    WallpaperItem item;
+    double score;
+} ScoredWallpaper;
+
+static int compare_scored_wallpaper(const void *a, const void *b) {
+    const ScoredWallpaper *sa = (const ScoredWallpaper *)a;
+    const ScoredWallpaper *sb = (const ScoredWallpaper *)b;
+    if (sa->score < sb->score) return -1;
+    if (sa->score > sb->score) return 1;
+    return 0;
+}
+
+static double score_item_similarity(const ImageSig *ref, const WallpaperItem *cand, int orig_rank, int has_wh_like) {
+    if (!cand) return 1e9;
+    double base_rank = (double)orig_rank * (has_wh_like ? 0.55 : 0.28);
+    if (!ref || !ref->valid) {
+        return base_rank;
+    }
+
+    ImageSig csig;
+    if (compute_image_signature(cand->thumb_url, &csig) == 0 && csig.valid) {
+        // 1. Histograma de matiz+luminância (Bhattacharyya/interseção: compara paleta real)
+        double inter = 0.0;
+        for (int i = 0; i < 16; i++) {
+            inter += (ref->hist[i] < csig.hist[i]) ? ref->hist[i] : csig.hist[i];
+        }
+        double hist_dist = (1.0 - inter) * 42.0;
+
+        // 2. Layout espacial 3x3 de cores
+        double gsum = 0.0;
+        for (int g = 0; g < 9; g++) {
+            int dr = (int)ref->grid[g][0] - (int)csig.grid[g][0];
+            int dg = (int)ref->grid[g][1] - (int)csig.grid[g][1];
+            int db = (int)ref->grid[g][2] - (int)csig.grid[g][2];
+            gsum += (double)(dr * dr + dg * dg + db * db) / 195075.0;
+        }
+        double spatial_dist = (gsum / 9.0) * 33.0;
+
+        // 3. Estrutura / gradientes (dHash 64-bit)
+        int ham = __builtin_popcountll(ref->dhash ^ csig.dhash);
+        double dhash_dist = ((double)ham / 64.0) * 25.0;
+
+        return hist_dist + spatial_dist + dhash_dist + base_rank;
+    }
+
+    uint8_t cr = 0, cg = 0, cb = 0;
+    if (parse_hex_color(cand->color, &cr, &cg, &cb)) {
+        int dr = (int)ref->dom_r - (int)cr;
+        int dg = (int)ref->dom_g - (int)cg;
+        int db = (int)ref->dom_b - (int)cb;
+        return 40.0 + ((double)(dr * dr + dg * dg + db * db) / 195075.0) * 45.0 + base_rank;
+    }
+    return 85.0 + base_rank;
+}
+
+static void fetch_clean_booru_similar(const char *site, const char *query, int page, SearchBatch *out_batch) {
+    if (!site || !out_batch) return;
+    int is_yd = (strcmp(site, "yandere") == 0);
+    const char *base_url = is_yd ? "https://yande.re/post.json" : "https://konachan.net/post.json";
+    const char *prefix = is_yd ? "yd" : "kn";
+    const char *site_label = is_yd ? "Yande.re" : "Konachan";
+
+    // Boorus aceitam poucas tags exatas sem asterisco (evita corrupção por dan* -> dangmyo)
+    char raw_tags[256] = "rating:safe";
+    if (query && query[0] != '\0') {
+        size_t d = strlen(raw_tags);
+        int added = 0;
+        const char *p = query;
+        while (*p && added < 2) {
+            while (*p == ' ') p++;
+            if (!*p) break;
+            char tok[48] = {0};
+            size_t t = 0;
+            while (p[t] && p[t] != ' ' && t < sizeof(tok) - 1) {
+                tok[t] = (char)tolower((unsigned char)p[t]);
+                t++;
+            }
+            p += t;
+            if (t >= 3) {
+                int n = snprintf(raw_tags + d, sizeof(raw_tags) - d, " %s", tok);
+                if (n > 0) {
+                    d += (size_t)n;
+                    added++;
+                }
+            }
+        }
+    }
+
+    char enc[384] = {0};
+    url_encode(raw_tags, enc, sizeof(enc));
+    char url[640] = {0};
+    snprintf(url, sizeof(url), "%s?limit=32&page=%d&tags=%s", base_url, page, enc);
+
+    char *buf = fetch_urls_to_buffer(url, NULL);
+    if (!buf) return;
+
+    const char *ptr = buf;
+    int raw_objects = 0;
+    while ((ptr = strchr(ptr, '{')) != NULL && out_batch->count < MAX_WALLPAPERS) {
+        const char *obj_end = find_matching_brace(ptr);
+        if (!obj_end) break;
+        size_t obj_len = (size_t)(obj_end - ptr + 1);
+        char *obj_buf = malloc(obj_len + 1);
+        if (obj_buf) {
+            raw_objects++;
+            memcpy(obj_buf, ptr, obj_len);
+            obj_buf[obj_len] = '\0';
+            int post_id = 0, w = 0, h = 0;
+            json_extract_int(obj_buf, "id", &post_id);
+            json_extract_int(obj_buf, "width", &w);
+            json_extract_int(obj_buf, "height", &h);
+
+            WallpaperItem *it = &out_batch->items[out_batch->count];
+            memset(it, 0, sizeof(*it));
+            if (post_id > 0) snprintf(it->id, sizeof(it->id), "%s_%d", prefix, post_id);
+            snprintf(it->category, sizeof(it->category), "%s", site);
+            if (w > 0 && h > 0) snprintf(it->resolution, sizeof(it->resolution), "%dx%d", w, h);
+            if (!json_extract_string(obj_buf, "jpeg_url", it->full_url, sizeof(it->full_url)) || it->full_url[0] == '\0') {
+                if (!json_extract_string(obj_buf, "file_url", it->full_url, sizeof(it->full_url)) || it->full_url[0] == '\0') {
+                    json_extract_string(obj_buf, "sample_url", it->full_url, sizeof(it->full_url));
+                }
+            }
+            json_extract_string(obj_buf, "preview_url", it->thumb_url, sizeof(it->thumb_url));
+            if (it->thumb_url[0] == '\0') {
+                size_t flen = strlen(it->full_url);
+                if (flen >= sizeof(it->thumb_url)) flen = sizeof(it->thumb_url) - 1;
+                memcpy(it->thumb_url, it->full_url, flen);
+                it->thumb_url[flen] = '\0';
+            }
+            char tags_buf[256] = {0}, num_str[24] = {0};
+            json_extract_string(obj_buf, "tags", tags_buf, sizeof(tags_buf));
+            snprintf(num_str, sizeof(num_str), "%d", post_id);
+            build_tag_display_name(site_label, tags_buf, num_str, it->name, sizeof(it->name));
+            snprintf(it->color, sizeof(it->color), "#1e1e2e");
+            if (it->id[0] != '\0' && it->full_url[0] != '\0') out_batch->count++;
+            free(obj_buf);
+        }
+        ptr = obj_end + 1;
+    }
+    out_batch->last_page = (raw_objects >= 32) ? (page + 1) : page;
+    free(buf);
+}
+
+static int find_similar_wallpapers(const char *site, const char *ref_id, const char *ref_thumb,
+                                   const char *ref_full, const char *ref_name, const char *ref_color,
+                                   int page) {
+    ensure_directories();
+    if (page < 1) page = 1;
+
+    // 1. Extrai assinatura visual perceptual (histograma HSV + layout 3x3 + dHash 64-bit)
+    ImageSig ref_sig;
+    memset(&ref_sig, 0, sizeof(ref_sig));
+    char downloaded_ref[PATH_MAX] = {0};
+
+    if (ref_thumb && ref_thumb[0] != '\0') {
+        if (compute_image_signature(ref_thumb, &ref_sig) != 0 && strncmp(ref_thumb, "http", 4) == 0) {
+            snprintf(downloaded_ref, sizeof(downloaded_ref), "%s/.sim_ref_%ld.img", get_temp_wall_dir(), (long)getpid());
+            if (download_url_to_file(ref_thumb, downloaded_ref) == 0) {
+                compute_image_signature(downloaded_ref, &ref_sig);
+            }
+            unlink(downloaded_ref);
+        }
+    }
+    if (!ref_sig.valid && ref_full && ref_full[0] != '\0') {
+        compute_image_signature(ref_full, &ref_sig);
+    }
+    if (!ref_sig.valid) {
+        uint8_t pr = 0, pg = 0, pb = 0;
+        if (parse_hex_color(ref_color, &pr, &pg, &pb)) {
+            ref_sig.valid = 1;
+            ref_sig.dom_r = pr;
+            ref_sig.dom_g = pg;
+            ref_sig.dom_b = pb;
+        }
+    }
+
+    const char *wh_hex = ref_sig.valid
+        ? map_rgb_to_wallhaven_hex(ref_sig.dom_r, ref_sig.dom_g, ref_sig.dom_b)
+        : "424153";
+    const char *mood_kw = ref_sig.valid
+        ? derive_rgb_mood_keywords(ref_sig.dom_r, ref_sig.dom_g, ref_sig.dom_b)
+        : "landscape";
+
+    char wh_id[16] = {0};
+    extract_wallhaven_id(ref_id, ref_full, wh_id, sizeof(wh_id));
+
+    char wh_cat[32] = {0};
+    char query_kw[256] = {0};
+    if (ref_id && (strncmp(ref_id, "kn_", 3) == 0 || strncmp(ref_id, "yd_", 3) == 0 || strncmp(ref_id, "sb_", 3) == 0)) {
+        fetch_booru_similar_tags(ref_id, query_kw, sizeof(query_kw));
+    } else if (wh_id[0] != '\0') {
+        fetch_wallhaven_tags(wh_id, query_kw, sizeof(query_kw), wh_cat, sizeof(wh_cat));
+    }
+    if (query_kw[0] == '\0' && ref_name && ref_name[0] != '\0') {
+        extract_clean_keywords(ref_name, query_kw, sizeof(query_kw), 4);
+    }
+
+    int is_anime_ref = (ref_id && (strncmp(ref_id, "kn_", 3) == 0 || strncmp(ref_id, "yd_", 3) == 0 || strncmp(ref_id, "sb_", 3) == 0))
+        || (wh_cat[0] != '\0' && strcmp(wh_cat, "anime") == 0)
+        || (strcasestr(query_kw, "anime") != NULL);
+
+    const char *eff_query = (query_kw[0] != '\0') ? query_kw : mood_kw;
+    const char *eff_site = (site && site[0] != '\0') ? site : "all";
+    int has_wh_like = (wh_id[0] != '\0');
+
+    SearchBatch *batch = calloc(1, sizeof(SearchBatch));
+    if (!batch) {
+        emit_wallpapers_to_stream(stdout, page, page, NULL, 0);
+        return 1;
+    }
+
+    // 2. Coleta paralela focada apenas em sinais reais (Wallhaven like:/tags+cor, Bing "wallpaper", e Boorus só para anime)
+    if (strcmp(eff_site, "wallhaven") == 0) {
+        int wp1 = (page - 1) * 2 + 1;
+        int wp2 = (page - 1) * 2 + 2;
+        char u1[512] = {0}, u2[512] = {0};
+        if (has_wh_like) {
+            snprintf(u1, sizeof(u1), "https://wallhaven.cc/api/v1/search?q=like%%3A%.16s&purity=100&sorting=relevance&page=%d", wh_id, wp1);
+            snprintf(u2, sizeof(u2), "https://wallhaven.cc/api/v1/search?q=like%%3A%.16s&purity=100&sorting=relevance&page=%d", wh_id, wp2);
+            fetch_wallhaven_by_url(u1, u2, page, batch);
+        } else if (query_kw[0] != '\0') {
+            char enc_q[256] = {0};
+            url_encode(query_kw, enc_q, sizeof(enc_q));
+            snprintf(u1, sizeof(u1), "https://wallhaven.cc/api/v1/search?q=%.200s&purity=100&sorting=relevance&page=%d", enc_q, wp1);
+            snprintf(u2, sizeof(u2), "https://wallhaven.cc/api/v1/search?q=%.200s&colors=%.8s&purity=100&sorting=relevance&page=%d", enc_q, wh_hex, wp1);
+            fetch_wallhaven_by_url(u1, u2, page, batch);
+        }
+        if (batch->count < 8) {
+            char enc_m[256] = {0};
+            url_encode(mood_kw, enc_m, sizeof(enc_m));
+            snprintf(u1, sizeof(u1), "https://wallhaven.cc/api/v1/search?colors=%.8s&purity=100&sorting=favorites&page=%d", wh_hex, wp1);
+            snprintf(u2, sizeof(u2), "https://wallhaven.cc/api/v1/search?q=%.200s&colors=%.8s&purity=100&sorting=relevance&page=%d", enc_m, wh_hex, wp1);
+            fetch_wallhaven_by_url(u1, u2, page, batch);
+        }
+    } else if (strcmp(eff_site, "all") == 0) {
+        int n_workers = is_anime_ref ? 3 : 2;
+        int pipefd[3][2] = {{-1, -1}, {-1, -1}, {-1, -1}};
+        pid_t pids[3] = {-1, -1, -1};
+
+        for (int i = 0; i < n_workers; i++) {
+            if (pipe(pipefd[i]) != 0) continue;
+            pid_t pid = fork();
+            if (pid == 0) {
+                close(pipefd[i][0]);
+                for (int j = 0; j < i; j++) if (pipefd[j][0] >= 0) close(pipefd[j][0]);
+
+                SearchBatch *wb = calloc(1, sizeof(SearchBatch));
+                if (wb) {
+                    if (i == 0) {
+                        int wp1 = (page - 1) * 2 + 1;
+                        char u1[512] = {0}, u2[512] = {0};
+                        if (has_wh_like) {
+                            snprintf(u1, sizeof(u1), "https://wallhaven.cc/api/v1/search?q=like%%3A%.16s&purity=100&sorting=relevance&page=%d", wh_id, wp1);
+                            snprintf(u2, sizeof(u2), "https://wallhaven.cc/api/v1/search?q=like%%3A%.16s&purity=100&sorting=relevance&page=%d", wh_id, wp1 + 1);
+                            fetch_wallhaven_by_url(u1, u2, page, wb);
+                        } else if (query_kw[0] != '\0') {
+                            char enc_q[256] = {0};
+                            url_encode(query_kw, enc_q, sizeof(enc_q));
+                            snprintf(u1, sizeof(u1), "https://wallhaven.cc/api/v1/search?q=%.200s&purity=100&sorting=relevance&page=%d", enc_q, wp1);
+                            snprintf(u2, sizeof(u2), "https://wallhaven.cc/api/v1/search?q=%.200s&colors=%.8s&purity=100&sorting=relevance&page=%d", enc_q, wh_hex, wp1);
+                            fetch_wallhaven_by_url(u1, u2, page, wb);
+                        } else {
+                            snprintf(u1, sizeof(u1), "https://wallhaven.cc/api/v1/search?colors=%.8s&purity=100&sorting=favorites&page=%d", wh_hex, wp1);
+                            snprintf(u2, sizeof(u2), "https://wallhaven.cc/api/v1/search?colors=%.8s&purity=100&sorting=toplist&page=%d", wh_hex, wp1);
+                            fetch_wallhaven_by_url(u1, u2, page, wb);
+                        }
+                    } else if (i == 1) {
+                        char bing_q[320] = {0};
+                        snprintf(bing_q, sizeof(bing_q), "%.240s wallpaper", eff_query);
+                        g_collect_batch = wb;
+                        search_bing(bing_q, "all", "en-US", "", page);
+                        g_collect_batch = NULL;
+                    } else if (i == 2) {
+                        fetch_clean_booru_similar("konachan", eff_query, page, wb);
+                    }
+                    int hdr[2] = { wb->last_page, wb->count > 40 ? 40 : wb->count };
+                    if (hdr[1] < 0) hdr[1] = 0;
+                    write_all_fd(pipefd[i][1], hdr, sizeof(hdr));
+                    if (hdr[1] > 0) write_all_fd(pipefd[i][1], wb->items, (size_t)hdr[1] * sizeof(WallpaperItem));
+                    free(wb);
+                }
+                close(pipefd[i][1]);
+                _exit(0);
+            }
+            close(pipefd[i][1]);
+            pids[i] = pid;
+        }
+
+        SearchBatch *parts = calloc((size_t)n_workers, sizeof(SearchBatch));
+        for (int i = 0; i < n_workers; i++) {
+            if (pipefd[i][0] >= 0) {
+                int hdr[2] = { page, 0 };
+                if (parts && read_all_fd(pipefd[i][0], hdr, sizeof(hdr)) == 0) {
+                    parts[i].last_page = hdr[0];
+                    int cnt = hdr[1];
+                    if (cnt < 0) cnt = 0;
+                    if (cnt > 40) cnt = 40;
+                    if (cnt > 0 && read_all_fd(pipefd[i][0], parts[i].items, (size_t)cnt * sizeof(WallpaperItem)) == 0) {
+                        parts[i].count = cnt;
+                    }
+                }
+                close(pipefd[i][0]);
+            }
+            if (pids[i] > 0) waitpid(pids[i], NULL, 0);
+        }
+
+        if (parts) {
+            int any_more = 0;
+            for (int i = 0; i < n_workers; i++) {
+                if (parts[i].last_page > page) any_more = 1;
+            }
+            batch->last_page = any_more ? (page + 1) : page;
+            for (int r = 0; r < 40 && batch->count < MAX_WALLPAPERS; r++) {
+                for (int i = 0; i < n_workers && batch->count < MAX_WALLPAPERS; i++) {
+                    if (r < parts[i].count) {
+                        batch->items[batch->count++] = parts[i].items[r];
+                    }
+                }
+            }
+            free(parts);
+        }
+    } else {
+        if (strcmp(eff_site, "konachan") == 0 || strcmp(eff_site, "yandere") == 0) {
+            fetch_clean_booru_similar(eff_site, eff_query, page, batch);
+        } else {
+            g_collect_batch = batch;
+            if (strcmp(eff_site, "safebooru") == 0) {
+                search_safebooru(eff_query, "", "score", "", page);
+            } else if (strcmp(eff_site, "wikimedia") == 0) {
+                search_wikimedia(eff_query, "featured", "", page);
+            } else if (strcmp(eff_site, "bing") == 0) {
+                char bing_q[320] = {0};
+                snprintf(bing_q, sizeof(bing_q), "%.240s wallpaper", eff_query);
+                search_bing(bing_q, "all", "en-US", "", page);
+            } else if (strcmp(eff_site, "picsum") == 0) {
+                search_picsum("", "", "", page);
+            }
+            g_collect_batch = NULL;
+        }
+    }
+
+    // 3. Deduplica e remove a própria imagem de referência
+    WallpaperItem dedup[MAX_WALLPAPERS];
+    int dcount = 0;
+    for (int i = 0; i < batch->count && dcount < MAX_WALLPAPERS; i++) {
+        WallpaperItem *cand = &batch->items[i];
+        if (ref_id && ref_id[0] != '\0' && strcmp(cand->id, ref_id) == 0) continue;
+        if (ref_full && ref_full[0] != '\0' && strcmp(cand->full_url, ref_full) == 0) continue;
+        int dup = 0;
+        for (int j = 0; j < dcount; j++) {
+            if (strcmp(dedup[j].id, cand->id) == 0 || strcmp(dedup[j].full_url, cand->full_url) == 0) {
+                dup = 1;
+                break;
+            }
+        }
+        if (!dup) dedup[dcount++] = *cand;
+    }
+    int final_last_page = batch->last_page;
+    free(batch);
+
+    // 4. Baixa miniaturas em paralelo e ordena por similaridade visual (histograma HSV + layout 3x3 + dHash)
+    if (dcount > 0) {
+        prefetch_online_thumbs(dedup, dcount);
+        ScoredWallpaper *scored = calloc((size_t)dcount, sizeof(ScoredWallpaper));
+        if (scored) {
+            for (int i = 0; i < dcount; i++) {
+                scored[i].item = dedup[i];
+                scored[i].score = score_item_similarity(&ref_sig, &dedup[i], i, has_wh_like);
+            }
+            qsort(scored, (size_t)dcount, sizeof(ScoredWallpaper), compare_scored_wallpaper);
+            for (int i = 0; i < dcount; i++) {
+                dedup[i] = scored[i].item;
+            }
+            free(scored);
+        }
+    }
+
+    emit_wallpapers_to_stream(stdout, page, final_last_page, dedup, dcount);
+    return 0;
+}
+
 // Aplica papel de parede temporário (imagens online não salvas vão exclusivamente para /tmp)
 static int set_temp_wallpaper(const char *url, const char *id) {
     ensure_directories();
@@ -3016,6 +4046,36 @@ int main(int argc, char *argv[]) {
             }
         }
         return do_search(site, query, category, topic, sort, top_range, atleast, ratios, license_type, mkt, page);
+    }
+
+    if (strcmp(argv[1], "similar") == 0) {
+        const char *site = "all";
+        const char *ref_id = "";
+        const char *ref_thumb = "";
+        const char *ref_full = "";
+        const char *ref_name = "";
+        const char *ref_color = "";
+        int page = 1;
+
+        for (int i = 2; i < argc; i++) {
+            if (strcmp(argv[i], "--site") == 0 && i + 1 < argc) {
+                site = argv[++i];
+            } else if (strcmp(argv[i], "--id") == 0 && i + 1 < argc) {
+                ref_id = argv[++i];
+            } else if (strcmp(argv[i], "--thumb") == 0 && i + 1 < argc) {
+                ref_thumb = argv[++i];
+            } else if (strcmp(argv[i], "--full") == 0 && i + 1 < argc) {
+                ref_full = argv[++i];
+            } else if (strcmp(argv[i], "--name") == 0 && i + 1 < argc) {
+                ref_name = argv[++i];
+            } else if (strcmp(argv[i], "--color") == 0 && i + 1 < argc) {
+                ref_color = argv[++i];
+            } else if (strcmp(argv[i], "--page") == 0 && i + 1 < argc) {
+                page = atoi(argv[++i]);
+                if (page < 1) page = 1;
+            }
+        }
+        return find_similar_wallpapers(site, ref_id, ref_thumb, ref_full, ref_name, ref_color, page);
     }
 
     if ((strcmp(argv[1], "delete-saved") == 0 || strcmp(argv[1], "delete") == 0) && argc >= 3) {

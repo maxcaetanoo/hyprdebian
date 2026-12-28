@@ -673,7 +673,7 @@ PanelWindow {
                 z: 36
                 visible: WidgetManager.overlayActive
 
-                Rectangle {
+                SmoothRect {
                     anchors.centerIn: parent
                     width: 20
                     height: 20
@@ -681,7 +681,6 @@ PanelWindow {
                     color: root.isPinned
                         ? (Theme.isDark ? Qt.rgba(1, 1, 1, 0.22) : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.16))
                         : (pinMouse.containsMouse ? (Theme.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.10)) : "transparent")
-                    border.width: 0
                     Behavior on color { ColorAnimation { duration: 150 } }
                 }
 
@@ -719,7 +718,7 @@ PanelWindow {
                 opacity: (root.isEditMode || editMouse.containsMouse) ? 1.0 : (cardContainer.isPointerOverWidget ? 0.35 : 0.0)
                 Behavior on opacity { NumberAnimation { duration: 150 } }
 
-                Rectangle {
+                SmoothRect {
                     anchors.centerIn: parent
                     width: 20
                     height: 20
@@ -727,7 +726,6 @@ PanelWindow {
                     color: root.isEditMode
                         ? (Theme.isDark ? Qt.rgba(1, 1, 1, 0.22) : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.16))
                         : (editMouse.containsMouse ? (Theme.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.10)) : "transparent")
-                    border.width: 0
                     Behavior on color { ColorAnimation { duration: 150 } }
                 }
 

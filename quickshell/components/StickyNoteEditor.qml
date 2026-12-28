@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Shapes
 import Quickshell
 import Quickshell.Io
 import ".."
@@ -815,17 +816,68 @@ Item {
         spacing: 0
 
         // ----------------------------------------------------------
-        // 1. FAIXA SUPERIOR ÚNICA (Abas em círculos expansíveis no título ou título simples em folha destacada)
+        // 1. FAIXA SUPERIOR ÚNICA (CurveRenderer sem serrilhado + abas em círculos expansíveis)
         // ----------------------------------------------------------
-        Rectangle {
+        Item {
             id: headerStrip
             Layout.fillWidth: true
             Layout.preferredHeight: editorRoot.isCompactMode ? 28 : 34
-            color: editorRoot.palette.header
-            topLeftRadius: editorRoot.topLeftFlat ? 0 : editorRoot.cornerRadius
-            topRightRadius: editorRoot.topRightFlat ? 0 : editorRoot.cornerRadius
-            bottomLeftRadius: 0
-            bottomRightRadius: 0
+
+            Shape {
+                id: headerBg
+                anchors.fill: parent
+                preferredRendererType: Shape.CurveRenderer
+                antialiasing: true
+                enabled: false
+
+                readonly property real tl: Math.max(0, Math.min(editorRoot.topLeftFlat ? 0 : editorRoot.cornerRadius, width * 0.5, height))
+                readonly property real tr: Math.max(0, Math.min(editorRoot.topRightFlat ? 0 : editorRoot.cornerRadius, width * 0.5, height))
+
+                ShapePath {
+                    strokeColor: "transparent"
+                    strokeWidth: 0
+                    fillColor: editorRoot.palette.header
+
+                    startX: 0
+                    startY: headerBg.tl
+
+                    PathArc {
+                        x: headerBg.tl
+                        y: 0
+                        radiusX: headerBg.tl
+                        radiusY: headerBg.tl
+                        direction: PathArc.Clockwise
+                    }
+
+                    PathLine {
+                        x: Math.max(headerBg.tl, headerBg.width - headerBg.tr)
+                        y: 0
+                    }
+
+                    PathArc {
+                        x: headerBg.width
+                        y: headerBg.tr
+                        radiusX: headerBg.tr
+                        radiusY: headerBg.tr
+                        direction: PathArc.Clockwise
+                    }
+
+                    PathLine {
+                        x: headerBg.width
+                        y: headerBg.height
+                    }
+
+                    PathLine {
+                        x: 0
+                        y: headerBg.height
+                    }
+
+                    PathLine {
+                        x: 0
+                        y: headerBg.tl
+                    }
+                }
+            }
 
             readonly property int rightMarginReserved: (editorRoot.isDetachedMode || !editorRoot.reserveTopRightControls)
                 ? 12
@@ -1834,8 +1886,9 @@ Item {
                 z: pageCounterOverlay.z - 1
             }
 
-            Rectangle {
+            Item {
                 id: pageCounterOverlay
+                readonly property real radius: 10
                 visible: !editorRoot.isDetachedMode && editorRoot.padPageCount > 1 && opacity > 0.01
                 opacity: editorRoot.isPageBadgeVisible ? 1.0 : 0.0
                 anchors.top: parent.top
@@ -1844,13 +1897,17 @@ Item {
                 anchors.rightMargin: 10
                 height: 20
                 width: pageCounterText.implicitWidth + 14
-                radius: 10
-                color: editorRoot.palette.header
-                border.width: 1
-                border.color: editorRoot.palette.border
                 z: 20
 
                 Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+
+                SmoothRect {
+                    anchors.fill: parent
+                    radius: pageCounterOverlay.radius
+                    color: editorRoot.palette.header
+                    borderWidth: 1
+                    borderColor: editorRoot.palette.border
+                }
 
                 Text {
                     id: pageCounterText
@@ -1863,7 +1920,7 @@ Item {
                 }
             }
 
-            // Popover flutuante de seleção de cor (Círculos estilo ThemeScreen.qml + Conta-Gotas do sistema)
+            // Popover flutuante de seleção de cor (CurveRenderer + Círculos alinhados 8x2)
             GlassOuterShadow {
                 anchors.fill: colorPopover
                 active: colorPopover.visible && colorPopover.opacity > 0.05
@@ -1874,8 +1931,9 @@ Item {
                 z: colorPopover.z - 1
             }
 
-            Rectangle {
+            Item {
                 id: colorPopover
+                readonly property real radius: 16
                 visible: opacity > 0.01 && !editorRoot.isEditLocked
                 opacity: editorRoot.isColorPickerOpen ? 1.0 : 0.0
                 scale: editorRoot.isColorPickerOpen ? 1.0 : 0.92
@@ -1885,14 +1943,18 @@ Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: Math.min(parent.width - 12, colorSwatchesGrid.implicitWidth + 16)
                 height: colorSwatchesGrid.implicitHeight + 12
-                radius: 16
-                color: Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, 0.92)
-                border.width: 1
-                border.color: Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.16)
                 z: 30
 
                 Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
                 Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+
+                SmoothRect {
+                    anchors.fill: parent
+                    radius: colorPopover.radius
+                    color: Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, 0.92)
+                    borderWidth: 1
+                    borderColor: Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.16)
+                }
 
                 HoverHandler {
                     id: colorPopoverHover
@@ -2147,8 +2209,9 @@ Item {
                 z: statusToastRect.z - 1
             }
 
-            Rectangle {
+            Item {
                 id: statusToastRect
+                readonly property real radius: 9
                 visible: opacity > 0.01
                 opacity: editorRoot.statusToastText.length > 0 ? 1.0 : 0.0
                 anchors.bottom: parent.bottom
@@ -2157,11 +2220,15 @@ Item {
                 anchors.rightMargin: 10
                 height: 18
                 width: toastText.implicitWidth + 12
-                radius: 9
-                color: editorRoot.palette.accent
                 z: 21
 
                 Behavior on opacity { NumberAnimation { duration: 150 } }
+
+                SmoothRect {
+                    anchors.fill: parent
+                    radius: statusToastRect.radius
+                    color: editorRoot.palette.accent
+                }
 
                 Text {
                     id: toastText
@@ -2176,7 +2243,7 @@ Item {
         }
 
         // ----------------------------------------------------------
-        // 3. BARRA INFERIOR AUTO-OCULTÁVEL (Esquerda: Formatação + Vim | Direita: Ações da Nota)
+        // 3. BARRA INFERIOR AUTO-OCULTÁVEL (CurveRenderer sem serrilhado)
         // ----------------------------------------------------------
         Item {
             id: footerSlot
@@ -2188,17 +2255,67 @@ Item {
                 NumberAnimation { duration: 190; easing.type: Easing.OutCubic }
             }
 
-            Rectangle {
+            Item {
                 id: footerBar
                 anchors.left: parent.left
                 anchors.right: parent.right
-                y: 0
+                y: Math.min(0, footerSlot.height - height)
                 height: editorRoot.footerFullHeight
-                color: editorRoot.palette.header
-                topLeftRadius: 0
-                topRightRadius: 0
-                bottomLeftRadius: editorRoot.cornerRadius
-                bottomRightRadius: editorRoot.cornerRadius
+
+                Shape {
+                    id: footerBg
+                    anchors.fill: parent
+                    preferredRendererType: Shape.CurveRenderer
+                    antialiasing: true
+                    enabled: false
+
+                    readonly property real br: Math.max(0, Math.min(editorRoot.cornerRadius, width * 0.5, height))
+
+                    ShapePath {
+                        strokeColor: "transparent"
+                        strokeWidth: 0
+                        fillColor: editorRoot.palette.header
+
+                        startX: 0
+                        startY: 0
+
+                        PathLine {
+                            x: footerBg.width
+                            y: 0
+                        }
+
+                        PathLine {
+                            x: footerBg.width
+                            y: Math.max(0, footerBg.height - footerBg.br)
+                        }
+
+                        PathArc {
+                            x: Math.max(0, footerBg.width - footerBg.br)
+                            y: footerBg.height
+                            radiusX: footerBg.br
+                            radiusY: footerBg.br
+                            direction: PathArc.Clockwise
+                        }
+
+                        PathLine {
+                            x: footerBg.br
+                            y: footerBg.height
+                        }
+
+                        PathArc {
+                            x: 0
+                            y: Math.max(0, footerBg.height - footerBg.br)
+                            radiusX: footerBg.br
+                            radiusY: footerBg.br
+                            direction: PathArc.Clockwise
+                        }
+
+                        PathLine {
+                            x: 0
+                            y: 0
+                        }
+                    }
+                }
 
                 HoverHandler {
                     id: footerHoverHandler

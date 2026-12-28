@@ -52,6 +52,9 @@ Item {
     property string sourceMode: "saved"
     readonly property bool isSavedMode: root.sourceMode === "saved"
     property string currentSite: "all"
+    property var similarSourceItem: null
+    readonly property bool isSimilarMode: similarSourceItem !== null
+    property bool restoreSavedAfterSimilar: false
 
     // Filtros unificados (Perfil "Todas" as APIs)
     property string allTheme: ""
@@ -643,7 +646,9 @@ Item {
     }
 
     function setSourceMode(mode) {
-        if (root.sourceMode === mode) return;
+        if (root.sourceMode === mode && !root.isSimilarMode) return;
+        root.similarSourceItem = null;
+        root.restoreSavedAfterSimilar = false;
         root.sourceMode = mode;
         root.activeFilterIndex = -1;
         root.isSearchMode = false;
@@ -652,6 +657,42 @@ Item {
         if (searchInput) searchInput.text = "";
         root.reloadSearch(1);
         root.forceActiveFocus();
+    }
+
+    function startSimilarSearch(it): void {
+        if (!it || root.isDeleteAnimating) return;
+        root.restoreSavedAfterSimilar = root.isSavedMode;
+        root.similarSourceItem = {
+            id: String(it.id || ""),
+            name: root.getItemDisplayName(it),
+            thumb_url: String(it.thumb_url || ""),
+            full_url: String(it.full_url || ""),
+            category: String(it.category || ""),
+            color: String(it.color || "#1e1e2e")
+        };
+        root.activeFilterIndex = -1;
+        root.isSearchMode = false;
+        root.baseOnlinePool = [];
+        root.searchQuery = "";
+        if (searchInput) searchInput.text = "";
+        if (root.isSavedMode) {
+            root.sourceMode = "online";
+        }
+        root.forceActiveFocus();
+        root.reloadSearch(1);
+    }
+
+    function clearSimilarSearch(): void {
+        if (!root.isSimilarMode) return;
+        let backToSaved = root.restoreSavedAfterSimilar;
+        root.similarSourceItem = null;
+        root.restoreSavedAfterSimilar = false;
+        root.baseOnlinePool = [];
+        if (backToSaved) {
+            root.sourceMode = "saved";
+        }
+        root.forceActiveFocus();
+        root.reloadSearch(1);
     }
 
     function normalizeSearchText(raw) {
@@ -833,6 +874,10 @@ Item {
             root.bingResolution = chosenId;
         }
 
+        if (spec.key !== "site" && root.isSimilarMode) {
+            root.similarSourceItem = null;
+            root.restoreSavedAfterSimilar = false;
+        }
         root.baseOnlinePool = [];
         root.closeFilters();
         root.reloadSearch(1);
@@ -877,54 +922,69 @@ Item {
             }
         }
 
-        let cmd = [
-            Theme.binDir + "/qs-wallpaper", "search",
-            "--page", page.toString()
-        ];
-
-        if (root.isSavedMode) {
-            cmd.push("--category", "saved");
+        let cmd = [];
+        if (!root.isSavedMode && root.isSimilarMode && root.similarSourceItem) {
+            let sim = root.similarSourceItem;
+            cmd = [
+                Theme.binDir + "/qs-wallpaper", "similar",
+                "--site", root.currentSite,
+                "--id", String(sim.id || ""),
+                "--thumb", String(sim.thumb_url || ""),
+                "--full", String(sim.full_url || ""),
+                "--name", String(sim.name || ""),
+                "--color", String(sim.color || "#1e1e2e"),
+                "--page", page.toString()
+            ];
         } else {
-            cmd.push("--site", root.currentSite);
-            if (root.currentSite === "all") {
-                if (root.allTheme.length > 0) cmd.push("--topic", root.allTheme);
-                cmd.push("--sort", root.allSort);
-                if (root.allResolution.length > 0) cmd.push("--atleast", root.allResolution);
-            } else if (root.currentSite === "wallhaven") {
-                cmd.push("--category", root.currentCategory);
-                if (root.wallhavenTheme.length > 0) cmd.push("--topic", root.wallhavenTheme);
-                cmd.push("--sort", root.currentSort);
-                if (root.currentSort === "toplist") cmd.push("--top-range", root.currentTopRange);
-                if (root.currentResolution.length > 0) cmd.push("--atleast", root.currentResolution);
-                if (root.currentRatio.length > 0) cmd.push("--ratios", root.currentRatio);
-            } else if (root.currentSite === "konachan") {
-                cmd.push("--category", root.booruCategory.length > 0 ? root.booruCategory : "anime");
-                if (root.booruOrder.length > 0) cmd.push("--sort", root.booruOrder);
-                if (root.booruResolution.length > 0) cmd.push("--atleast", root.booruResolution);
-            } else if (root.currentSite === "yandere") {
-                cmd.push("--category", root.yandereCategory.length > 0 ? root.yandereCategory : "anime");
-                if (root.booruOrder.length > 0) cmd.push("--sort", root.booruOrder);
-                if (root.booruResolution.length > 0) cmd.push("--atleast", root.booruResolution);
-            } else if (root.currentSite === "safebooru") {
-                cmd.push("--category", root.booruCategory.length > 0 ? root.booruCategory : "anime");
-                if (root.safebooruSort.length > 0) cmd.push("--sort", root.safebooruSort);
-                if (root.booruResolution.length > 0) cmd.push("--atleast", root.booruResolution);
-            } else if (root.currentSite === "wikimedia") {
-                cmd.push("--category", root.wikimediaCategory);
-                if (root.wikimediaResolution.length > 0) cmd.push("--atleast", root.wikimediaResolution);
-            } else if (root.currentSite === "bing") {
-                cmd.push("--category", root.bingCategory);
-                cmd.push("--mkt", root.bingMarket);
-                if (root.bingResolution.length > 0) cmd.push("--atleast", root.bingResolution);
-            } else if (root.currentSite === "picsum") {
-                cmd.push("--category", "general");
-                if (root.picsumStyle.length > 0) cmd.push("--topic", root.picsumStyle);
-                if (root.booruResolution.length > 0) cmd.push("--atleast", root.booruResolution);
-            }
-        }
+            cmd = [
+                Theme.binDir + "/qs-wallpaper", "search",
+                "--page", page.toString()
+            ];
 
-        if (!root.isSavedMode && root.searchQuery.trim().length > 0) {
-            cmd.push("--query", root.searchQuery.trim());
+            if (root.isSavedMode) {
+                cmd.push("--category", "saved");
+            } else {
+                cmd.push("--site", root.currentSite);
+                if (root.currentSite === "all") {
+                    if (root.allTheme.length > 0) cmd.push("--topic", root.allTheme);
+                    cmd.push("--sort", root.allSort);
+                    if (root.allResolution.length > 0) cmd.push("--atleast", root.allResolution);
+                } else if (root.currentSite === "wallhaven") {
+                    cmd.push("--category", root.currentCategory);
+                    if (root.wallhavenTheme.length > 0) cmd.push("--topic", root.wallhavenTheme);
+                    cmd.push("--sort", root.currentSort);
+                    if (root.currentSort === "toplist") cmd.push("--top-range", root.currentTopRange);
+                    if (root.currentResolution.length > 0) cmd.push("--atleast", root.currentResolution);
+                    if (root.currentRatio.length > 0) cmd.push("--ratios", root.currentRatio);
+                } else if (root.currentSite === "konachan") {
+                    cmd.push("--category", root.booruCategory.length > 0 ? root.booruCategory : "anime");
+                    if (root.booruOrder.length > 0) cmd.push("--sort", root.booruOrder);
+                    if (root.booruResolution.length > 0) cmd.push("--atleast", root.booruResolution);
+                } else if (root.currentSite === "yandere") {
+                    cmd.push("--category", root.yandereCategory.length > 0 ? root.yandereCategory : "anime");
+                    if (root.booruOrder.length > 0) cmd.push("--sort", root.booruOrder);
+                    if (root.booruResolution.length > 0) cmd.push("--atleast", root.booruResolution);
+                } else if (root.currentSite === "safebooru") {
+                    cmd.push("--category", root.booruCategory.length > 0 ? root.booruCategory : "anime");
+                    if (root.safebooruSort.length > 0) cmd.push("--sort", root.safebooruSort);
+                    if (root.booruResolution.length > 0) cmd.push("--atleast", root.booruResolution);
+                } else if (root.currentSite === "wikimedia") {
+                    cmd.push("--category", root.wikimediaCategory);
+                    if (root.wikimediaResolution.length > 0) cmd.push("--atleast", root.wikimediaResolution);
+                } else if (root.currentSite === "bing") {
+                    cmd.push("--category", root.bingCategory);
+                    cmd.push("--mkt", root.bingMarket);
+                    if (root.bingResolution.length > 0) cmd.push("--atleast", root.bingResolution);
+                } else if (root.currentSite === "picsum") {
+                    cmd.push("--category", "general");
+                    if (root.picsumStyle.length > 0) cmd.push("--topic", root.picsumStyle);
+                    if (root.booruResolution.length > 0) cmd.push("--atleast", root.booruResolution);
+                }
+            }
+
+            if (!root.isSavedMode && root.searchQuery.trim().length > 0) {
+                cmd.push("--query", root.searchQuery.trim());
+            }
         }
 
         searchProc.command = cmd;
@@ -1494,7 +1554,7 @@ Item {
         Text {
             anchors.centerIn: parent
             text: root.isLoading && root.wallpapersList.length === 0
-                ? ("󰑮 " + I18n.t("loadingWallpapers"))
+                ? ("󰑮 " + (root.isSimilarMode ? I18n.t("loadingSimilar") : I18n.t("loadingWallpapers")))
                 : (root.wallpapersList.length === 0 ? ("󰋔 " + I18n.t("noWallpapersFound")) : "")
             font.family: "JetBrainsMono Nerd Font"
             font.pixelSize: 11
@@ -1540,13 +1600,18 @@ Item {
                 Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
                 Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutBack; easing.overshoot: 1.08 } }
 
-                // Card arredondado borderless estilo iPhone 17 Liquid Glass
-                Rectangle {
+                // Card arredondado borderless estilo iPhone 17 Liquid Glass (CurveRenderer + SSAA 2x)
+                Item {
                     id: cardShell
                     anchors.fill: parent
-                    radius: 16
-                    color: cardItem.isBeingDeleted ? "transparent" : (model.color || Theme.surface)
-                    border.width: 0
+
+                    SmoothRect {
+                        anchors.fill: parent
+                        radius: 16
+                        color: (!cardItem.isBeingDeleted && thumbImg.status !== Image.Ready)
+                            ? (model.color || Theme.surface)
+                            : "transparent"
+                    }
 
                     RoundedImage {
                         id: thumbImg
@@ -1555,13 +1620,13 @@ Item {
                         visible: !cardItem.isBeingDeleted
                         fillMode: Image.PreserveAspectCrop
                         source: model.thumb_url || ""
-                        sourceSize: Qt.size(320, 192)
+                        sourceSize: Qt.size(root.cardWidth * 2, root.cardHeight * 2)
                         asynchronous: true
                         cache: true
                     }
 
                     // Indicativo visual de imagem não baixada (pílula Liquid Glass borderless)
-                    Rectangle {
+                    Item {
                         id: unsavedTempBadge
                         visible: cardItem.isUnsavedTempCard && !cardItem.isBeingDeleted
                         anchors.top: parent.top
@@ -1570,10 +1635,13 @@ Item {
                         anchors.leftMargin: 8
                         height: 22
                         width: unsavedBadgeRow.implicitWidth + 14
-                        radius: 11
                         z: 24
-                        color: Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, Theme.isDark ? 0.62 : 0.72)
-                        border.width: 0
+
+                        SmoothRect {
+                            anchors.fill: parent
+                            radius: 11
+                            color: Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, Theme.isDark ? 0.62 : 0.72)
+                        }
 
                         LiquidGlassOverlay {
                             active: true
@@ -1638,23 +1706,32 @@ Item {
                             checkRevealAnim.restart();
                         }
 
-                        Rectangle {
+                        SmoothRect {
                             anchors.fill: parent
                             radius: 10
                             color: Qt.rgba(0.05, 0.09, 0.06, 0.72)
-                            border.width: 0
                         }
 
                         Canvas {
                             id: appliedCheckCanvas
-                            anchors.fill: parent
+                            x: 0
+                            y: 0
+                            width: Math.max(0, Math.round(parent.width)) * 2
+                            height: Math.max(0, Math.round(parent.height)) * 2
+                            scale: 0.5
+                            transformOrigin: Item.TopLeft
                             renderTarget: Canvas.Image
+                            antialiasing: true
+                            smooth: true
 
                             onPaint: {
                                 let ctx = getContext("2d");
                                 ctx.clearRect(0, 0, width, height);
                                 let p = Math.max(0.0, Math.min(1.0, appliedCheckBadge.drawProgress));
                                 if (p <= 0.005) return;
+
+                                ctx.save();
+                                ctx.scale(2, 2);
 
                                 let ax = 5.2;
                                 let ay = 10.5;
@@ -1679,6 +1756,7 @@ Item {
                                 ctx.lineCap = "round";
                                 ctx.lineJoin = "round";
                                 ctx.stroke();
+                                ctx.restore();
                             }
                         }
 
@@ -1750,13 +1828,21 @@ Item {
                         }
                     }
 
-                    // Clique direto na imagem aplica o wallpaper imediatamente (sem botão dedicado)
+                    // Clique esquerdo aplica imediatamente; botão direito busca imagens similares
                     MouseArea {
                         id: cardApplyArea
                         anchors.fill: parent
                         z: 5
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: {
+                        onClicked: mouse => {
+                            if (mouse.button === Qt.RightButton) {
+                                if (root.isSearchMode) {
+                                    root.isSearchMode = false;
+                                }
+                                root.startSimilarSearch(cardItem.cardData);
+                                return;
+                            }
                             if (root.isSavedMode) {
                                 root.virtualSavedIndex = index;
                                 let rawTotal = root.rawSavedCount;
@@ -2137,7 +2223,9 @@ Item {
                                     height: crumpleBundle.height
                                     fillMode: Image.PreserveAspectCrop
                                     source: thumbImg.source
-                                    sourceSize: Qt.size(320, 192)
+                                    sourceSize: Qt.size(root.cardWidth * 2, root.cardHeight * 2)
+                                    smooth: true
+                                    mipmap: true
                                     asynchronous: false
                                     cache: true
                                 }
@@ -2365,6 +2453,59 @@ Item {
                         Layout.alignment: Qt.AlignVCenter
                     }
 
+                    Item {
+                        id: similarFilterChip
+                        visible: root.isSimilarMode
+                        Layout.alignment: Qt.AlignVCenter
+                        height: 22
+                        width: Math.min(182, similarChipRow.implicitWidth + 14)
+
+                        SmoothRect {
+                            anchors.fill: parent
+                            radius: 11
+                            color: similarChipMouse.containsMouse
+                                ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.38)
+                                : Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.24)
+                            Behavior on color { ColorAnimation { duration: 120 } }
+                        }
+
+                        Row {
+                            id: similarChipRow
+                            anchors.centerIn: parent
+                            spacing: 5
+
+                            RoundedImage {
+                                width: 14
+                                height: 14
+                                radius: 7
+                                anchors.verticalCenter: parent.verticalCenter
+                                source: (root.similarSourceItem && root.similarSourceItem.thumb_url)
+                                    ? root.similarSourceItem.thumb_url
+                                    : ""
+                                sourceSize: Qt.size(28, 28)
+                            }
+
+                            Text {
+                                text: I18n.t("similarLabel") + ": " + ((root.similarSourceItem && root.similarSourceItem.name) ? root.similarSourceItem.name : "")
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: 9
+                                font.bold: true
+                                color: "#ffffff"
+                                elide: Text.ElideRight
+                                width: Math.min(Math.ceil(implicitWidth), 136)
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                        }
+
+                        MouseArea {
+                            id: similarChipMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.clearSimilarSearch()
+                        }
+                    }
+
                     TextInput {
                         id: searchInput
                         Layout.fillWidth: true
@@ -2401,6 +2542,11 @@ Item {
                         onTextChanged: {
                             root.searchQuery = text;
                             let trimmed = text.trim();
+
+                            if (trimmed.length > 0 && root.isSimilarMode) {
+                                root.similarSourceItem = null;
+                                root.restoreSavedAfterSimilar = false;
+                            }
 
                             if (root.isSavedMode) {
                                 debounceTimer.stop();
@@ -3151,6 +3297,8 @@ Item {
             root.forceActiveFocus();
         } else if (filterDropdownPanel.isDropdownVisible || root.activeFilterIndex >= 0) {
             root.closeFilters();
+        } else if (root.isSimilarMode) {
+            root.clearSimilarSearch();
         } else {
             root.closeRequested();
         }

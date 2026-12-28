@@ -377,17 +377,13 @@ PanelWindow {
             onPressed: if (padBody) padBody.clearPendingDelete()
         }
 
-        Rectangle {
+        Item {
             id: overlayCard
             x: Math.round(root.safePos.x)
             y: Math.round(root.safePos.y)
             width: Math.round(root.widgetSize.w)
             height: Math.round(root.widgetSize.h)
-            radius: 22
-            color: root.activePalette.paper
-            border.width: root.isEditMode ? 2 : 0
-            border.color: (root.isEditMode || root.isDragging || root.isResizing) ? Theme.accent : "transparent"
-            clip: true
+            readonly property real radius: 22
             opacity: (root.shouldShowContent && root.hasEnteredFrame) ? 1.0 : 0.0
             scale: (root.shouldShowContent && root.hasEnteredFrame) ? 1.0 : 0.92
             transformOrigin: Item.Center
@@ -432,6 +428,24 @@ PanelWindow {
             Behavior on y {
                 enabled: root.visible && overlayCard.opacity > 0.05 && !root.isDragging && !WidgetManager.isDragging && !root.isResizing && !WidgetManager.isResizing
                 NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+            }
+
+            SmoothRect {
+                anchors.fill: parent
+                radius: overlayCard.radius
+                color: root.activePalette.paper
+                z: -2
+                Behavior on color { ColorAnimation { duration: 180 } }
+            }
+
+            SmoothRect {
+                anchors.fill: parent
+                radius: overlayCard.radius
+                color: "transparent"
+                borderWidth: root.isEditMode ? 2 : 0
+                borderColor: (root.isEditMode || root.isDragging || root.isResizing) ? Theme.accent : "transparent"
+                z: 25
+                Behavior on borderColor { ColorAnimation { duration: 150 } }
             }
 
             HoverHandler {
@@ -552,7 +566,7 @@ PanelWindow {
                 height: 24
                 z: 36
 
-                Rectangle {
+                SmoothRect {
                     anchors.centerIn: parent
                     width: 20
                     height: 20
@@ -560,7 +574,6 @@ PanelWindow {
                     color: root.isPinned
                         ? Theme.accent
                         : (pinMouse.containsMouse ? Qt.rgba(root.activePalette.ink.r, root.activePalette.ink.g, root.activePalette.ink.b, 0.12) : "transparent")
-                    border.width: 0
                     Behavior on color { ColorAnimation { duration: 150 } }
                 }
 
@@ -597,7 +610,7 @@ PanelWindow {
                 opacity: (root.isEditMode || editMouse.containsMouse) ? 1.0 : (overlayCard.isPointerOverWidget ? 0.55 : 0.0)
                 Behavior on opacity { NumberAnimation { duration: 150 } }
 
-                Rectangle {
+                SmoothRect {
                     anchors.centerIn: parent
                     width: 20
                     height: 20
@@ -605,7 +618,6 @@ PanelWindow {
                     color: root.isEditMode
                         ? Theme.accent
                         : (editMouse.containsMouse ? Qt.rgba(root.activePalette.ink.r, root.activePalette.ink.g, root.activePalette.ink.b, 0.12) : "transparent")
-                    border.width: 0
                     Behavior on color { ColorAnimation { duration: 150 } }
                 }
 
@@ -723,20 +735,25 @@ PanelWindow {
             z: tearGhostRect.z - 1
         }
 
-        Rectangle {
+        Item {
             id: tearGhostRect
+            readonly property real radius: root.tearGhostSpec.radius
             visible: root.isTearingOff
             x: root.tearGhostX
             y: root.tearGhostY
             width: root.tearGhostSpec.w
             height: root.tearGhostSpec.h
-            radius: root.tearGhostSpec.radius
-            color: root.activePalette.paper
-            border.width: 2
-            border.color: root.activePalette.accent
             opacity: 1.0
             rotation: -2.0
             z: 60
+
+            SmoothRect {
+                anchors.fill: parent
+                radius: tearGhostRect.radius
+                color: root.activePalette.paper
+                borderWidth: 2
+                borderColor: root.activePalette.accent
+            }
 
             Column {
                 anchors.fill: parent

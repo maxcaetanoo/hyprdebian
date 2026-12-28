@@ -37,10 +37,10 @@ Item {
     signal dragStarted()
     signal dragEnded(bool wasDragged)
 
-    implicitWidth: circleSize
-    implicitHeight: circleSize
-    width: circleSize
-    height: circleSize
+    implicitWidth: Math.round(circleSize)
+    implicitHeight: Math.round(circleSize)
+    width: Math.round(circleSize)
+    height: Math.round(circleSize)
 
     property real visualScale: root.isPressed ? root.pressScale : (root.isSelected ? 1.12 : (root.isHovered ? root.hoverScale : 1.0))
     Behavior on visualScale {
@@ -101,25 +101,10 @@ Item {
                     GradientStop { position: 1.00; color: Qt.rgba(0, 0, 0, 0.00) }
                 }
 
-                startX: solidShadowShape.width * 0.5
-                startY: 0
-
-                PathArc {
-                    x: solidShadowShape.width * 0.5
-                    y: solidShadowShape.height
-                    radiusX: solidShadowShape.width * 0.5
-                    radiusY: solidShadowShape.height * 0.5
-                    direction: PathArc.Clockwise
-                    useLargeArc: true
-                }
-
-                PathArc {
-                    x: solidShadowShape.width * 0.5
-                    y: 0
-                    radiusX: solidShadowShape.width * 0.5
-                    radiusY: solidShadowShape.height * 0.5
-                    direction: PathArc.Clockwise
-                    useLargeArc: true
+                PathRectangle {
+                    width: solidShadowShape.width
+                    height: solidShadowShape.height
+                    radius: solidShadowShape.width * 0.5
                 }
             }
         }
@@ -170,25 +155,10 @@ Item {
                     }
                 }
 
-                startX: glassCircleShape.width * 0.5
-                startY: 0
-
-                PathArc {
-                    x: glassCircleShape.width * 0.5
-                    y: glassCircleShape.height
-                    radiusX: glassCircleShape.width * 0.5
-                    radiusY: glassCircleShape.height * 0.5
-                    direction: PathArc.Clockwise
-                    useLargeArc: true
-                }
-
-                PathArc {
-                    x: glassCircleShape.width * 0.5
-                    y: 0
-                    radiusX: glassCircleShape.width * 0.5
-                    radiusY: glassCircleShape.height * 0.5
-                    direction: PathArc.Clockwise
-                    useLargeArc: true
+                PathRectangle {
+                    width: glassCircleShape.width
+                    height: glassCircleShape.height
+                    radius: glassCircleShape.width * 0.5
                 }
             }
         }
@@ -219,37 +189,26 @@ Item {
 
                     GradientStop {
                         position: 0.00
-                        color: Qt.rgba(root.selectionAccentColor.r, root.selectionAccentColor.g, root.selectionAccentColor.b, 0.28)
+                        color: Qt.rgba(root.selectionAccentColor.r, root.selectionAccentColor.g, root.selectionAccentColor.b, 0.24)
                     }
                     GradientStop {
-                        position: 0.65
-                        color: Qt.rgba(root.selectionAccentColor.r, root.selectionAccentColor.g, root.selectionAccentColor.b, 0.16)
+                        position: 0.62
+                        color: Qt.rgba(root.selectionAccentColor.r, root.selectionAccentColor.g, root.selectionAccentColor.b, 0.14)
+                    }
+                    GradientStop {
+                        position: 0.94
+                        color: Qt.rgba(root.selectionAccentColor.r, root.selectionAccentColor.g, root.selectionAccentColor.b, 0.02)
                     }
                     GradientStop {
                         position: 1.00
-                        color: Qt.rgba(root.selectionAccentColor.r, root.selectionAccentColor.g, root.selectionAccentColor.b, 0.04)
+                        color: Qt.rgba(root.selectionAccentColor.r, root.selectionAccentColor.g, root.selectionAccentColor.b, 0.00)
                     }
                 }
 
-                startX: selectionGlowShape.width * 0.5
-                startY: 0
-
-                PathArc {
-                    x: selectionGlowShape.width * 0.5
-                    y: selectionGlowShape.height
-                    radiusX: selectionGlowShape.width * 0.5
-                    radiusY: selectionGlowShape.height * 0.5
-                    direction: PathArc.Clockwise
-                    useLargeArc: true
-                }
-
-                PathArc {
-                    x: selectionGlowShape.width * 0.5
-                    y: 0
-                    radiusX: selectionGlowShape.width * 0.5
-                    radiusY: selectionGlowShape.height * 0.5
-                    direction: PathArc.Clockwise
-                    useLargeArc: true
+                PathRectangle {
+                    width: selectionGlowShape.width
+                    height: selectionGlowShape.height
+                    radius: selectionGlowShape.width * 0.5
                 }
             }
         }

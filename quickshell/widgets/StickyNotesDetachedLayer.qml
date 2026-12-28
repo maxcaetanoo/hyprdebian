@@ -274,19 +274,13 @@ Scope {
                     z: -1
                 }
 
-                Rectangle {
+                Item {
                     id: noteCard
                     x: noteWin.noteData ? Math.round(noteWin.noteData.x) : 120
                     y: noteWin.noteData ? Math.round(noteWin.noteData.y) : 120
                     width: Math.round(noteWin.sizeSpec.w)
                     height: Math.round(noteWin.sizeSpec.h)
-                    radius: Math.max(20, noteWin.sizeSpec.radius)
-                    color: noteWin.palette.paper
-                    border.width: (noteWin.isDragging || noteWin.isHoveringPad || noteWin.isResizing) ? 2 : 0
-                    border.color: (noteWin.isHoveringPad || noteWin.isDragging || noteWin.isResizing)
-                        ? Theme.accent
-                        : "transparent"
-                    clip: true
+                    readonly property real radius: Math.max(20, noteWin.sizeSpec.radius)
 
                     opacity: noteWin.isShown ? (noteWin.isHoveringPad ? 0.88 : 1.0) : 0.0
                     scale: noteWin.isHoveringPad ? 0.94 : (noteWin.isDragging ? 1.02 : (noteWin.isShown ? 1.0 : 0.92))
@@ -294,8 +288,6 @@ Scope {
 
                     Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
                     Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-                    Behavior on color { ColorAnimation { duration: 160 } }
-                    Behavior on border.color { ColorAnimation { duration: 140 } }
                     Behavior on width {
                         enabled: noteWin.isShown && noteCard.opacity > 0.05 && !noteWin.isResizing && !WidgetManager.isResizing
                         NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
@@ -311,6 +303,26 @@ Scope {
                     Behavior on y {
                         enabled: noteWin.isShown && noteCard.opacity > 0.05 && !noteWin.isDragging && !WidgetManager.isDragging && !noteWin.isResizing && !WidgetManager.isResizing
                         NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
+                    }
+
+                    SmoothRect {
+                        anchors.fill: parent
+                        radius: noteCard.radius
+                        color: noteWin.palette.paper
+                        z: -2
+                        Behavior on color { ColorAnimation { duration: 160 } }
+                    }
+
+                    SmoothRect {
+                        anchors.fill: parent
+                        radius: noteCard.radius
+                        color: "transparent"
+                        borderWidth: (noteWin.isDragging || noteWin.isHoveringPad || noteWin.isResizing) ? 2 : 0
+                        borderColor: (noteWin.isHoveringPad || noteWin.isDragging || noteWin.isResizing)
+                            ? Theme.accent
+                            : "transparent"
+                        z: 25
+                        Behavior on borderColor { ColorAnimation { duration: 140 } }
                     }
 
                     HoverHandler { id: cardHover }

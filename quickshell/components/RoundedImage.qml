@@ -15,6 +15,7 @@ Item {
 
     readonly property int status: hiddenImg.status
     readonly property bool isReady: hiddenImg.status === Image.Ready
+    readonly property int pixelScale: 2
 
     Image {
         id: hiddenImg
@@ -40,10 +41,16 @@ Item {
     Canvas {
         id: roundedCanvas
 
-        anchors.fill: parent
+        x: 0
+        y: 0
+        width: Math.max(0, Math.round(root.width)) * root.pixelScale
+        height: Math.max(0, Math.round(root.height)) * root.pixelScale
+        scale: 1.0 / root.pixelScale
+        transformOrigin: Item.TopLeft
         renderTarget: Canvas.Image
         antialiasing: true
-        visible: root.isReady
+        smooth: true
+        visible: root.isReady && width > 0 && height > 0
 
         function ensureAndPaint() {
             if (!available) return;
@@ -138,7 +145,7 @@ Item {
             }
             ctx.save();
             ctx.imageSmoothingEnabled = true;
-            traceRoundedRect(ctx, 0, 0, cw, ch, root.radius);
+            traceRoundedRect(ctx, 0, 0, cw, ch, root.radius * root.pixelScale);
             ctx.clip();
             ctx.drawImage(u, dx, dy, dw, dh);
             ctx.restore();

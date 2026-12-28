@@ -98,12 +98,15 @@ Item {
     }
 
     function paintSparkline(canvas, samples, strokeCol, compactMode): void {
-        let w = canvas.width;
-        let h = canvas.height;
+        let pxScale = 2.0;
+        let w = canvas.width / pxScale;
+        let h = canvas.height / pxScale;
         if (w <= 4 || h <= 4) return;
 
         let ctx = canvas.getContext("2d");
-        ctx.clearRect(0, 0, w, h);
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.save();
+        ctx.scale(pxScale, pxScale);
 
         if (!compactMode) {
             ctx.strokeStyle = Qt.rgba(bodyRoot.inkPrimary.r, bodyRoot.inkPrimary.g, bodyRoot.inkPrimary.b, 0.10);
@@ -114,7 +117,10 @@ Item {
             ctx.stroke();
         }
 
-        if (!samples || samples.length === 0) return;
+        if (!samples || samples.length === 0) {
+            ctx.restore();
+            return;
+        }
 
         let pts = samples.length === 1 ? [samples[0], samples[0]] : samples;
         let padY = 2.5;
@@ -155,6 +161,7 @@ Item {
         ctx.beginPath();
         ctx.arc(Math.min(w - 2.5, lastX), lastY, compactMode ? 1.6 : 2.2, 0, Math.PI * 2);
         ctx.fill();
+        ctx.restore();
     }
 
     Item {
@@ -372,20 +379,27 @@ Item {
                         elide: Text.ElideRight
                     }
 
-                    Rectangle {
+                    Item {
                         id: mBarTrack
                         anchors.left: parent.left
                         anchors.right: tileRect.isWideShort ? mWideSparkBox.left : parent.right
                         anchors.rightMargin: tileRect.isWideShort ? 8 : 0
                         anchors.bottom: parent.bottom
                         height: tileRect.isShort ? 3 : 4
-                        radius: height / 2
-                        color: bodyRoot.trackBg
+                        readonly property real trackRadius: height / 2
 
-                        Rectangle {
-                            height: parent.height
-                            radius: parent.radius
-                            width: Math.max(parent.height, parent.width * Math.max(0.0, Math.min(1.0, tileRect.itemData.barRatio)))
+                        SmoothRect {
+                            anchors.fill: parent
+                            radius: mBarTrack.trackRadius
+                            color: bodyRoot.trackBg
+                        }
+
+                        SmoothRect {
+                            anchors.top: parent.top
+                            anchors.bottom: parent.bottom
+                            anchors.left: parent.left
+                            radius: mBarTrack.trackRadius
+                            width: Math.max(parent.height, Math.round(parent.width * Math.max(0.0, Math.min(1.0, tileRect.itemData.barRatio))))
                             color: tileRect.statusColor
                             Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
                             Behavior on color { ColorAnimation { duration: 220 } }
@@ -403,10 +417,15 @@ Item {
 
                         Canvas {
                             id: mWideSparkCanvas
-                            anchors.fill: parent
-                            anchors.margins: 2
+                            x: 2
+                            y: 2
+                            width: Math.max(0, Math.round(parent.width - 4)) * 2
+                            height: Math.max(0, Math.round(parent.height - 4)) * 2
+                            scale: 0.5
+                            transformOrigin: Item.TopLeft
                             renderTarget: Canvas.Image
                             antialiasing: true
+                            smooth: true
 
                             property int repaintStamp: bodyRoot.historyTick
                             property color lineCol: tileRect.statusColor
@@ -434,10 +453,15 @@ Item {
 
                         Canvas {
                             id: mSparkCanvas
-                            anchors.fill: parent
-                            anchors.margins: tileRect.isShort ? 1 : 2
+                            x: tileRect.isShort ? 1 : 2
+                            y: tileRect.isShort ? 1 : 2
+                            width: Math.max(0, Math.round(parent.width - (tileRect.isShort ? 2 : 4))) * 2
+                            height: Math.max(0, Math.round(parent.height - (tileRect.isShort ? 2 : 4))) * 2
+                            scale: 0.5
+                            transformOrigin: Item.TopLeft
                             renderTarget: Canvas.Image
                             antialiasing: true
+                            smooth: true
 
                             property int repaintStamp: bodyRoot.historyTick
                             property color lineCol: tileRect.statusColor

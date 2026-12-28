@@ -390,17 +390,21 @@ PanelWindow {
             scale: cardContainer.scale
         }
 
-        Rectangle {
+        Item {
             id: stackSheet2
+            readonly property real radius: cardContainer.radius
             visible: root.isWidgetVisible && root.padPages.length > 2
             x: cardContainer.x + 10
             y: cardContainer.y + 8
             width: cardContainer.width - 20
             height: cardContainer.height
-            radius: cardContainer.radius
-            color: root.activePalette.paper
-            border.width: 0
             opacity: cardContainer.opacity * 0.34
+
+            SmoothRect {
+                anchors.fill: parent
+                radius: stackSheet2.radius
+                color: root.activePalette.paper
+            }
         }
 
         GlassOuterShadow {
@@ -411,17 +415,21 @@ PanelWindow {
             scale: cardContainer.scale
         }
 
-        Rectangle {
+        Item {
             id: stackSheet1
+            readonly property real radius: cardContainer.radius
             visible: root.isWidgetVisible && root.padPages.length > 1
             x: cardContainer.x + 5
             y: cardContainer.y + 4
             width: cardContainer.width - 10
             height: cardContainer.height
-            radius: cardContainer.radius
-            color: root.activePalette.header
-            border.width: 0
             opacity: cardContainer.opacity * 0.68
+
+            SmoothRect {
+                anchors.fill: parent
+                radius: stackSheet1.radius
+                color: root.activePalette.header
+            }
         }
 
         GlassOuterShadow {
@@ -432,13 +440,20 @@ PanelWindow {
             scale: cardContainer.scale
         }
 
-        Rectangle {
+        Item {
             id: cardContainer
 
             x: Math.round(root.effectiveX)
             y: Math.round(root.effectiveY)
             width: Math.round(root.targetCardWidth)
             height: Math.round(root.targetCardHeight)
+
+            readonly property real radius: 22
+            readonly property color cardColor: root.activePalette.paper
+            readonly property int cardBorderWidth: (root.isEditMode || StickyNotesStore.isDetachedHoveringPad) ? 2 : 0
+            readonly property color cardBorderColor: (root.isEditMode || root.isDragging || root.isResizing || StickyNotesStore.isDetachedHoveringPad)
+                ? Theme.accent
+                : "transparent"
 
             readonly property bool isPointerOverWidget: cardHover.hovered
                 || dragArea.containsMouse
@@ -454,21 +469,12 @@ PanelWindow {
                 }
             }
 
-            radius: 22
-            color: root.activePalette.paper
-            border.width: (root.isEditMode || StickyNotesStore.isDetachedHoveringPad) ? 2 : 0
-            border.color: (root.isEditMode || root.isDragging || root.isResizing || StickyNotesStore.isDetachedHoveringPad)
-                ? Theme.accent
-                : "transparent"
-            clip: true
-
             opacity: (!root.isWidgetVisible) ? 0.0 : 1.0
             scale: !root.isWidgetVisible ? 0.95 : (StickyNotesStore.isDetachedHoveringPad ? 1.015 : 1.0)
             transformOrigin: Item.Center
 
             Behavior on opacity { NumberAnimation { duration: 250; easing.type: Easing.OutCubic } }
             Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
-            Behavior on color { ColorAnimation { duration: 180 } }
             Behavior on width {
                 enabled: root.isWidgetVisible && cardContainer.opacity > 0.05 && !root.isResizing && !WidgetManager.isResizing
                 NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
@@ -477,8 +483,6 @@ PanelWindow {
                 enabled: root.isWidgetVisible && cardContainer.opacity > 0.05 && !root.isResizing && !WidgetManager.isResizing
                 NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
             }
-            Behavior on radius { NumberAnimation { duration: 180 } }
-            Behavior on border.color { ColorAnimation { duration: 150 } }
             Behavior on x {
                 enabled: root.isWidgetVisible && cardContainer.opacity > 0.05 && !root.isDragging && !WidgetManager.isDragging && !root.isResizing && !WidgetManager.isResizing
                 NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
@@ -486,6 +490,24 @@ PanelWindow {
             Behavior on y {
                 enabled: root.isWidgetVisible && cardContainer.opacity > 0.05 && !root.isDragging && !WidgetManager.isDragging && !root.isResizing && !WidgetManager.isResizing
                 NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+            }
+
+            SmoothRect {
+                anchors.fill: parent
+                radius: cardContainer.radius
+                color: cardContainer.cardColor
+                z: -2
+                Behavior on color { ColorAnimation { duration: 180 } }
+            }
+
+            SmoothRect {
+                anchors.fill: parent
+                radius: cardContainer.radius
+                color: "transparent"
+                borderWidth: cardContainer.cardBorderWidth
+                borderColor: cardContainer.cardBorderColor
+                z: 25
+                Behavior on borderColor { ColorAnimation { duration: 150 } }
             }
 
             HoverHandler {
@@ -622,7 +644,7 @@ PanelWindow {
                 z: 36
                 visible: WidgetManager.overlayActive
 
-                Rectangle {
+                SmoothRect {
                     anchors.centerIn: parent
                     width: 20
                     height: 20
@@ -630,7 +652,6 @@ PanelWindow {
                     color: root.isPinned
                         ? Theme.accent
                         : (pinMouse.containsMouse ? Qt.rgba(root.activePalette.ink.r, root.activePalette.ink.g, root.activePalette.ink.b, 0.12) : "transparent")
-                    border.width: 0
                     Behavior on color { ColorAnimation { duration: 150 } }
                 }
 
@@ -667,7 +688,7 @@ PanelWindow {
                 opacity: (root.isEditMode || editMouse.containsMouse) ? 1.0 : (cardContainer.isPointerOverWidget ? 0.55 : 0.0)
                 Behavior on opacity { NumberAnimation { duration: 150 } }
 
-                Rectangle {
+                SmoothRect {
                     anchors.centerIn: parent
                     width: 20
                     height: 20
@@ -675,7 +696,6 @@ PanelWindow {
                     color: root.isEditMode
                         ? Theme.accent
                         : (editMouse.containsMouse ? Qt.rgba(root.activePalette.ink.r, root.activePalette.ink.g, root.activePalette.ink.b, 0.12) : "transparent")
-                    border.width: 0
                     Behavior on color { ColorAnimation { duration: 150 } }
                 }
 
@@ -792,20 +812,25 @@ PanelWindow {
             z: tearGhostRect.z - 1
         }
 
-        Rectangle {
+        Item {
             id: tearGhostRect
+            readonly property real radius: root.tearGhostSpec.radius
             visible: root.isTearingOff
             x: root.tearGhostX
             y: root.tearGhostY
             width: root.tearGhostSpec.w
             height: root.tearGhostSpec.h
-            radius: root.tearGhostSpec.radius
-            color: root.activePalette.paper
-            border.width: 2
-            border.color: root.activePalette.accent
             opacity: 1.0
             rotation: -2.5
             z: 60
+
+            SmoothRect {
+                anchors.fill: parent
+                radius: tearGhostRect.radius
+                color: root.activePalette.paper
+                borderWidth: 2
+                borderColor: root.activePalette.accent
+            }
 
             Column {
                 anchors.fill: parent

@@ -705,7 +705,7 @@ Scope {
             }
             margins {
                 top: 0
-                right: 4
+                right: 0
             }
 
             exclusiveZone: -1
@@ -714,8 +714,8 @@ Scope {
             WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
             color: "transparent"
 
-            implicitWidth: 406
-            implicitHeight: notifContainer.implicitHeight + 46
+            implicitWidth: 416
+            implicitHeight: notifContainer.implicitHeight + 52
             visible: screenNotifWin.isTargetScreen && notifRepeater.count > 0
 
             // Máscara: Apenas a área útil das notificações recebe cliques/hover; o resto da tela passa livre
@@ -740,13 +740,13 @@ Scope {
                 }
             }
 
-            // Container vertical dos cartões de notificação
+            // Container vertical dos cartões de notificação (margem >= 26px em ambos os lados para não cortar a sombra externa)
             Column {
                 id: notifContainer
                 anchors.top: parent.top
                 anchors.topMargin: 14
                 anchors.right: parent.right
-                anchors.rightMargin: 10
+                anchors.rightMargin: 28
                 width: 360
                 spacing: 14
 
@@ -756,6 +756,9 @@ Scope {
 
             delegate: Item {
                 id: cardWrapper
+                required property var modelData
+                required property int index
+
                 width: notifContainer.width
                 implicitHeight: cardItem.implicitHeight
                 opacity: cardItem.isScreenTransfer
@@ -782,7 +785,7 @@ Scope {
                 Item {
                     id: cardItem
                     width: parent.width
-                    implicitHeight: cardContent.implicitHeight + 24
+                    implicitHeight: Math.ceil((cardContent.implicitHeight + 24) / 2.0) * 2.0
                     opacity: 1.0
                     y: 0
                     scale: 1.0
@@ -798,19 +801,15 @@ Scope {
                     ? String(modelData.hints["timer-name"]).trim()
                     : ((modelData && modelData.timerName) ? String(modelData.timerName).trim() : "")
 
-                // Cartões sem bordas respeitando a transparência do DynamicBar; destaque em Theme.powerOff apenas para críticas
+                // Cartões padrão sem traço redundante sobreposto (mantêm exata largura/altura externa das críticas 1.5px via CurveRenderer)
                 readonly property bool isCritical: notifWindow.isEffectiveCritical(modelData)
 
                 SmoothRect {
                     anchors.fill: parent
                     radius: cardItem.radius
                     color: Theme.isBarTranslucent ? "transparent" : Theme.bg
-                    borderWidth: 1.5
-                    borderColor: cardItem.isCritical
-                        ? Theme.powerOff
-                        : (Theme.isBarTranslucent
-                            ? Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, Theme.isDark ? 0.14 : 0.22)
-                            : Theme.bg)
+                    borderWidth: cardItem.isCritical ? 1.5 : 0
+                    borderColor: cardItem.isCritical ? Theme.powerOff : "transparent"
                     z: -2
 
                     Behavior on color { ColorAnimation { duration: 180 } }
@@ -1289,8 +1288,7 @@ Scope {
                 // Conteúdo Interno da Notificação (Estética MediaWidget: Imagem/Ícone grande à esquerda + Título, Barra, Corpo e Botões à direita)
                 RowLayout {
                     id: cardContent
-                    anchors.top: parent.top
-                    anchors.topMargin: 12
+                    anchors.verticalCenter: parent.verticalCenter
                     anchors.left: parent.left
                     anchors.leftMargin: 12
                     anchors.right: parent.right
@@ -1302,14 +1300,19 @@ Scope {
                         id: leftMediaBox
                         Layout.preferredWidth: 78
                         Layout.preferredHeight: 78
-                        Layout.alignment: Qt.AlignVCenter
+                        Layout.alignment: Qt.AlignTop
+                        Layout.topMargin: Math.max(0, Math.round((cardContent.height - 78) * 0.5))
                         tileRadius: 14
                         iconSize: 46
                         glyphSize: 32
                         isCritical: cardItem.isCritical
-                        imageSource: cardItem.resolveAttachedImage(modelData)
-                        iconSource: cardItem.resolveAppIcon(modelData)
-                        fallbackGlyph: cardItem.getAppGlyph(modelData.appName, modelData.appIcon || modelData.desktopEntry, modelData.summary)
+                        imageSource: cardItem.resolveAttachedImage(cardWrapper.modelData)
+                        iconSource: cardItem.resolveAppIcon(cardWrapper.modelData)
+                        fallbackGlyph: cardItem.getAppGlyph(
+                            cardWrapper.modelData ? cardWrapper.modelData.appName : "",
+                            cardWrapper.modelData ? (cardWrapper.modelData.appIcon || cardWrapper.modelData.desktopEntry) : "",
+                            cardWrapper.modelData ? cardWrapper.modelData.summary : ""
+                        )
                     }
 
                     // Coluna direita: Título no topo (Theme.fg dinâmico claro/escuro), Barra de Progresso (Theme.accent), Conteúdo e Botões
@@ -1333,13 +1336,12 @@ Scope {
                             externalHovered: cardHover.hovered
                         }
 
-                        // 2. Barra de Progresso Líquida abaixo do título em Theme.accent (Translate GPU a 60 FPS, zero serrilhado)
+                        // 2. Barra de Progresso Líquida abaixo do título em Theme.accent (CurveRenderer sem clip: true para zero serrilhado)
                         Item {
                             id: progressTrack
                             Layout.fillWidth: true
                             height: 4
                             visible: cardItem.willAutoClose
-                            clip: true
 
                             SmoothRect {
                                 anchors.fill: parent
@@ -1349,13 +1351,15 @@ Scope {
 
                             SmoothRect {
                                 id: progressFill
-                                anchors.fill: parent
+                                anchors.top: parent.top
+                                anchors.bottom: parent.bottom
+                                anchors.left: parent.left
+                                width: (cardItem.fillRatio <= 0.002)
+                                    ? 0
+                                    : Math.min(parent.width, Math.max(height, Math.round(parent.width * cardItem.fillRatio)))
+                                visible: width > 0
                                 radius: 2
                                 color: Theme.accent
-
-                                transform: Translate {
-                                    x: -(1.0 - cardItem.fillRatio) * progressTrack.width
-                                }
                             }
                         }
 

@@ -209,14 +209,19 @@ Item {
             spacing: standardPlayerView.colGap
 
             // Capa grande preenchendo toda a altura útil à esquerda (clique abre o player)
-            Rectangle {
+            Item {
                 id: artCard
+                readonly property real radius: bodyRoot.isCompactPlayer ? 12 : 16
                 Layout.preferredWidth: standardPlayerView.artSize
                 Layout.preferredHeight: standardPlayerView.artSize
                 Layout.alignment: Qt.AlignVCenter
-                radius: bodyRoot.isCompactPlayer ? 12 : 16
-                color: bodyRoot.pillSoftBg
-                border.width: 0
+
+                SmoothRect {
+                    anchors.fill: parent
+                    radius: artCard.radius
+                    color: bodyRoot.pillSoftBg
+                    visible: artImg.status !== Image.Ready
+                }
 
                 RoundedImage {
                     id: artImg
@@ -289,22 +294,28 @@ Item {
                     Layout.fillWidth: true
                     spacing: 2
 
-                    Rectangle {
+                    Item {
                         id: scrubberTrack
                         width: parent.width
                         height: bodyRoot.isCompactPlayer ? 3 : 4
-                        radius: height / 2
-                        color: bodyRoot.trackBg
-                        border.width: 0
+                        readonly property real trackRadius: height / 2
 
-                        Rectangle {
-                            height: parent.height
-                            radius: parent.radius
-                            width: (bodyRoot.mediaLengthMs > 0)
-                                ? Math.min(parent.width, Math.max(0, parent.width * (bodyRoot.mediaPosMs / bodyRoot.mediaLengthMs)))
+                        SmoothRect {
+                            anchors.fill: parent
+                            radius: scrubberTrack.trackRadius
+                            color: bodyRoot.trackBg
+                        }
+
+                        SmoothRect {
+                            anchors.top: parent.top
+                            anchors.bottom: parent.bottom
+                            anchors.left: parent.left
+                            radius: scrubberTrack.trackRadius
+                            width: (bodyRoot.mediaLengthMs > 0 && bodyRoot.mediaPosMs > 0)
+                                ? Math.min(parent.width, Math.max(parent.height, Math.round(parent.width * (bodyRoot.mediaPosMs / bodyRoot.mediaLengthMs))))
                                 : 0
+                            visible: width > 0
                             color: Theme.accent
-                            border.width: 0
                         }
 
                         MouseArea {
@@ -369,11 +380,10 @@ Item {
                             height: width
                             anchors.verticalCenter: parent.verticalCenter
 
-                            Rectangle {
+                            SmoothRect {
                                 anchors.fill: parent
                                 radius: width / 2
                                 color: prevMouse.containsMouse ? bodyRoot.pillBg : "transparent"
-                                border.width: 0
                                 Behavior on color { ColorAnimation { duration: 140 } }
                             }
 
@@ -402,11 +412,10 @@ Item {
                             height: width
                             anchors.verticalCenter: parent.verticalCenter
 
-                            Rectangle {
+                            SmoothRect {
                                 anchors.fill: parent
                                 radius: width / 2
                                 color: playMouse.containsMouse ? bodyRoot.pillHoverBg : bodyRoot.pillBg
-                                border.width: 0
                                 Behavior on color { ColorAnimation { duration: 140 } }
                             }
 
@@ -435,11 +444,10 @@ Item {
                             height: width
                             anchors.verticalCenter: parent.verticalCenter
 
-                            Rectangle {
+                            SmoothRect {
                                 anchors.fill: parent
                                 radius: width / 2
                                 color: nextMouse.containsMouse ? bodyRoot.pillBg : "transparent"
-                                border.width: 0
                                 Behavior on color { ColorAnimation { duration: 140 } }
                             }
 
@@ -472,11 +480,10 @@ Item {
                         opacity: standardPlayerView.isLyricsBtnVisible ? 1.0 : 0.0
                         Behavior on opacity { NumberAnimation { duration: 160 } }
 
-                        Rectangle {
+                        SmoothRect {
                             anchors.fill: parent
                             radius: width / 2
                             color: micMouse.containsMouse ? bodyRoot.pillHoverBg : "transparent"
-                            border.width: 0
                             Behavior on color { ColorAnimation { duration: 140 } }
                         }
 
@@ -537,18 +544,23 @@ Item {
                 height: shrunkHeader.artPx
                 spacing: 7
 
-                Rectangle {
+                Item {
+                    readonly property real artRadius: lyricsFocusView.isTightHeight ? 5 : 7
                     width: shrunkHeader.artPx
                     height: shrunkHeader.artPx
-                    radius: lyricsFocusView.isTightHeight ? 5 : 7
-                    color: Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.08)
-                    border.width: 0
                     anchors.verticalCenter: parent.verticalCenter
+
+                    SmoothRect {
+                        anchors.fill: parent
+                        radius: parent.artRadius
+                        color: Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.08)
+                        visible: miniArtImg.status !== Image.Ready
+                    }
 
                     RoundedImage {
                         id: miniArtImg
                         anchors.fill: parent
-                        radius: parent.radius
+                        radius: parent.artRadius
                         source: (bodyRoot.mediaAvailable && bodyRoot.mediaArtUrl.length > 0) ? bodyRoot.mediaArtUrl : ""
                         fillMode: Image.PreserveAspectCrop
                         asynchronous: true
@@ -609,25 +621,30 @@ Item {
             }
 
             // Barra de progresso fina na base do cabeçalho encolhido (interativa)
-            Rectangle {
+            Item {
                 id: miniScrubberTrack
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
                 height: 2
-                radius: 1
-                color: Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.12)
-                border.width: 0
                 visible: bodyRoot.mediaLengthMs > 0
 
-                Rectangle {
-                    height: parent.height
-                    radius: parent.radius
-                    width: (bodyRoot.mediaLengthMs > 0)
-                        ? Math.min(parent.width, Math.max(0, parent.width * (bodyRoot.mediaPosMs / bodyRoot.mediaLengthMs)))
+                SmoothRect {
+                    anchors.fill: parent
+                    radius: 1
+                    color: Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.12)
+                }
+
+                SmoothRect {
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    anchors.left: parent.left
+                    radius: 1
+                    width: (bodyRoot.mediaLengthMs > 0 && bodyRoot.mediaPosMs > 0)
+                        ? Math.min(parent.width, Math.max(parent.height, Math.round(parent.width * (bodyRoot.mediaPosMs / bodyRoot.mediaLengthMs))))
                         : 0
+                    visible: width > 0
                     color: Theme.accent
-                    border.width: 0
                 }
 
                 MouseArea {
