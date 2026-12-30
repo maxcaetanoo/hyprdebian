@@ -94,6 +94,12 @@ Item {
         return Boolean(bodyRoot.flippedMap && bodyRoot.flippedMap[key]);
     }
 
+    function formatMetricPct(pct): string {
+        let v = Math.max(0, Math.min(100, Number(pct || 0)));
+        if (v >= 0.05 && v < 1.0) return v.toFixed(1) + "%";
+        return Math.round(v) + "%";
+    }
+
     function usageStatusColor(pct): color {
         if (pct >= 85) return Theme.dangerRed;
         if (pct >= 60) return Theme.isDark ? "#facc15" : "#ca8a04";
@@ -363,7 +369,7 @@ Item {
                             id: mPctText
                             anchors.right: parent.right
                             anchors.verticalCenter: parent.verticalCenter
-                            text: Math.round(tileRect.itemData.pct) + "%"
+                            text: bodyRoot.formatMetricPct(tileRect.itemData.pct)
                             font.family: "JetBrainsMono Nerd Font"
                             font.bold: true
                             font.pixelSize: tileRect.isShort ? 12 : 15
