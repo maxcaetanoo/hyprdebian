@@ -162,7 +162,7 @@ $(BIN_DIR)/qs-media: qs-media.c qs-paths.h | $(BIN_DIR)
 	$(CC) $(CFLAGS) $(SYSTEMD_CFLAGS) $< $(SYSTEMD_LIBS) -o $@.tmp && mv -f $@.tmp $@
 
 $(BIN_DIR)/qs-sysmon: qs-sysmon.c | $(BIN_DIR)
-	$(CC) $(CFLAGS) $< -o $@.tmp && mv -f $@.tmp $@
+	$(CC) $(CFLAGS) $< -ldl -o $@.tmp && mv -f $@.tmp $@
 
 hyprland-toplevel-export-v1-client-protocol.h: hyprland-toplevel-export-v1.xml
 	$(WAYLAND_SCANNER) client-header $< $@

@@ -3,6 +3,7 @@
 
 #include <ctype.h>
 #include <dirent.h>
+#include <dlfcn.h>
 #include <errno.h>
 #include <limits.h>
 #include <poll.h>
@@ -105,6 +106,40 @@ static void print_json_str(const char *s) {
     putchar('"');
 }
 
+typedef struct nvmlDevice_st *nvmlDevice_t;
+typedef int nvmlReturn_t;
+typedef int nvmlClockType_t;
+typedef struct {
+    unsigned int gpu;
+    unsigned int memory;
+} nvmlUtilization_t;
+
+enum {
+    QS_NVML_SUCCESS = 0,
+    QS_NVML_CLOCK_GRAPHICS = 0
+};
+
+typedef nvmlReturn_t (*fn_nvmlInit)(void);
+typedef nvmlReturn_t (*fn_nvmlShutdown)(void);
+typedef nvmlReturn_t (*fn_nvmlDeviceGetHandleByIndex)(unsigned int, nvmlDevice_t *);
+typedef nvmlReturn_t (*fn_nvmlDeviceGetName)(nvmlDevice_t, char *, unsigned int);
+typedef nvmlReturn_t (*fn_nvmlDeviceGetUtilizationRates)(nvmlDevice_t, nvmlUtilization_t *);
+typedef nvmlReturn_t (*fn_nvmlDeviceGetClockInfo)(nvmlDevice_t, nvmlClockType_t, unsigned int *);
+typedef nvmlReturn_t (*fn_nvmlDeviceGetMaxClockInfo)(nvmlDevice_t, nvmlClockType_t, unsigned int *);
+
+typedef struct {
+    void *handle;
+    bool initialized;
+    nvmlDevice_t device;
+    fn_nvmlInit init_fn;
+    fn_nvmlShutdown shutdown_fn;
+    fn_nvmlDeviceGetHandleByIndex get_handle_fn;
+    fn_nvmlDeviceGetName get_name_fn;
+    fn_nvmlDeviceGetUtilizationRates get_util_fn;
+    fn_nvmlDeviceGetClockInfo get_clock_fn;
+    fn_nvmlDeviceGetMaxClockInfo get_max_clock_fn;
+} SysNvml;
+
 typedef struct {
     char cpu_model[128];
     int cpu_cores;
@@ -120,6 +155,7 @@ typedef struct {
     char gpu_install_pkgs[256];
     char gpu_card_dir[256];
     char gpu_nvidia_smi_path[256];
+    SysNvml nvml;
     char gpu_rc6_path[512];
     char gpu_act_freq_path[512];
     char gpu_max_freq_path[512];
@@ -320,6 +356,63 @@ static void find_amd_hwmon_freq(const char *card_dir, char *out_path, size_t out
     closedir(d);
 }
 
+static void cleanup_nvml(SysNvml *nv) {
+    if (!nv) return;
+    if (nv->initialized && nv->shutdown_fn) {
+        nv->shutdown_fn();
+    }
+    nv->initialized = false;
+    nv->device = NULL;
+    if (nv->handle) {
+        dlclose(nv->handle);
+        nv->handle = NULL;
+    }
+}
+
+static bool init_nvml(SysNvml *nv) {
+    if (!nv) return false;
+    if (nv->initialized && nv->device) return true;
+
+    const char *candidates[] = {
+        "libnvidia-ml.so.1",
+        "/usr/lib/x86_64-linux-gnu/libnvidia-ml.so.1",
+        "/usr/lib64/libnvidia-ml.so.1",
+        "libnvidia-ml.so"
+    };
+    void *h = NULL;
+    for (size_t i = 0; i < sizeof(candidates) / sizeof(candidates[0]); i++) {
+        h = dlopen(candidates[i], RTLD_LAZY);
+        if (h) break;
+    }
+    if (!h) return false;
+
+    nv->handle = h;
+    nv->init_fn = (fn_nvmlInit)dlsym(h, "nvmlInit_v2");
+    if (!nv->init_fn) nv->init_fn = (fn_nvmlInit)dlsym(h, "nvmlInit");
+    nv->shutdown_fn = (fn_nvmlShutdown)dlsym(h, "nvmlShutdown");
+    nv->get_handle_fn = (fn_nvmlDeviceGetHandleByIndex)dlsym(h, "nvmlDeviceGetHandleByIndex_v2");
+    if (!nv->get_handle_fn) nv->get_handle_fn = (fn_nvmlDeviceGetHandleByIndex)dlsym(h, "nvmlDeviceGetHandleByIndex");
+    nv->get_name_fn = (fn_nvmlDeviceGetName)dlsym(h, "nvmlDeviceGetName");
+    nv->get_util_fn = (fn_nvmlDeviceGetUtilizationRates)dlsym(h, "nvmlDeviceGetUtilizationRates");
+    nv->get_clock_fn = (fn_nvmlDeviceGetClockInfo)dlsym(h, "nvmlDeviceGetClockInfo");
+    nv->get_max_clock_fn = (fn_nvmlDeviceGetMaxClockInfo)dlsym(h, "nvmlDeviceGetMaxClockInfo");
+
+    if (!nv->init_fn || !nv->get_handle_fn || !nv->get_util_fn) {
+        cleanup_nvml(nv);
+        return false;
+    }
+    if (nv->init_fn() != QS_NVML_SUCCESS) {
+        cleanup_nvml(nv);
+        return false;
+    }
+    nv->initialized = true;
+    if (nv->get_handle_fn(0, &nv->device) != QS_NVML_SUCCESS || !nv->device) {
+        cleanup_nvml(nv);
+        return false;
+    }
+    return true;
+}
+
 static void refresh_gpu_paths_and_status(SysMeta *meta) {
     if (!meta || !meta->gpu_detected) return;
 
@@ -332,15 +425,22 @@ static void refresh_gpu_paths_and_status(SysMeta *meta) {
         if (meta->gpu_has_driver && strcmp(meta->gpu_name, "NVIDIA GPU") == 0) {
             read_nvidia_proc_model(meta->gpu_name, sizeof(meta->gpu_name));
         }
+        bool has_nvml = meta->gpu_has_driver && init_nvml(&meta->nvml);
+        if (has_nvml && meta->nvml.get_name_fn) {
+            char nv_name[128] = "";
+            if (meta->nvml.get_name_fn(meta->nvml.device, nv_name, sizeof(nv_name)) == QS_NVML_SUCCESS && nv_name[0] != '\0') {
+                snprintf(meta->gpu_name, sizeof(meta->gpu_name), "%.127s", nv_name);
+            }
+        }
         find_executable_in_path("nvidia-smi", meta->gpu_nvidia_smi_path, sizeof(meta->gpu_nvidia_smi_path));
         if (!meta->gpu_has_driver) {
             meta->gpu_missing_tools = true;
             snprintf(meta->gpu_missing_reason, sizeof(meta->gpu_missing_reason), "nvidia-driver");
-            snprintf(meta->gpu_install_pkgs, sizeof(meta->gpu_install_pkgs), "nvidia-kernel-open-dkms nvidia-driver nvidia-smi nvidia-settings");
-        } else if (meta->gpu_nvidia_smi_path[0] == '\0') {
+            snprintf(meta->gpu_install_pkgs, sizeof(meta->gpu_install_pkgs), "nvidia-kernel-open-dkms nvidia-driver nvidia-settings libnvidia-ml1");
+        } else if (!has_nvml && meta->gpu_nvidia_smi_path[0] == '\0') {
             meta->gpu_missing_tools = true;
-            snprintf(meta->gpu_missing_reason, sizeof(meta->gpu_missing_reason), "nvidia-smi");
-            snprintf(meta->gpu_install_pkgs, sizeof(meta->gpu_install_pkgs), "nvidia-smi");
+            snprintf(meta->gpu_missing_reason, sizeof(meta->gpu_missing_reason), "libnvidia-ml1");
+            snprintf(meta->gpu_install_pkgs, sizeof(meta->gpu_install_pkgs), "libnvidia-ml1 nvidia-smi");
         }
         return;
     }
@@ -826,8 +926,30 @@ static bool emit_json(SysMeta *meta, const SysSample *prev, const SysSample *cur
     double gpu_pct = 0.0;
     uint64_t gpu_freq = 0, gpu_max_freq = 0;
     uint64_t dt_ms = (curr->timestamp_ms > prev->timestamp_ms) ? (curr->timestamp_ms - prev->timestamp_ms) : 0;
-    if (strcmp(meta->gpu_vendor, "nvidia") == 0 && meta->gpu_nvidia_smi_path[0] != '\0') {
-        read_nvidia_smi_metrics(meta, &gpu_pct, &gpu_freq, &gpu_max_freq);
+    if (strcmp(meta->gpu_vendor, "nvidia") == 0) {
+        bool nvml_ok = false;
+        if (meta->nvml.initialized && meta->nvml.device && meta->nvml.get_util_fn) {
+            nvmlUtilization_t util = {0, 0};
+            if (meta->nvml.get_util_fn(meta->nvml.device, &util) == QS_NVML_SUCCESS) {
+                gpu_pct = clamp_pct((double)util.gpu);
+                nvml_ok = true;
+            }
+            if (meta->nvml.get_clock_fn) {
+                unsigned int cur_mhz = 0;
+                if (meta->nvml.get_clock_fn(meta->nvml.device, QS_NVML_CLOCK_GRAPHICS, &cur_mhz) == QS_NVML_SUCCESS) {
+                    gpu_freq = (uint64_t)cur_mhz;
+                }
+            }
+            if (meta->nvml.get_max_clock_fn) {
+                unsigned int max_mhz = 0;
+                if (meta->nvml.get_max_clock_fn(meta->nvml.device, QS_NVML_CLOCK_GRAPHICS, &max_mhz) == QS_NVML_SUCCESS) {
+                    gpu_max_freq = (uint64_t)max_mhz;
+                }
+            }
+        }
+        if (!nvml_ok && meta->gpu_nvidia_smi_path[0] != '\0') {
+            read_nvidia_smi_metrics(meta, &gpu_pct, &gpu_freq, &gpu_max_freq);
+        }
     } else if (curr->gpu_rc6_valid && prev->gpu_rc6_valid && dt_ms > 0 && curr->gpu_rc6_ms >= prev->gpu_rc6_ms) {
         uint64_t d_rc6 = curr->gpu_rc6_ms - prev->gpu_rc6_ms;
         double idle_ratio = (double)d_rc6 / (double)dt_ms;
@@ -965,10 +1087,12 @@ int main(int argc, char **argv) {
     take_sample(&meta, &s2);
 
     if (!emit_json(&meta, &s1, &s2)) {
+        cleanup_nvml(&meta.nvml);
         return 0;
     }
 
     if (!watch_mode) {
+        cleanup_nvml(&meta.nvml);
         return 0;
     }
 
@@ -985,5 +1109,6 @@ int main(int argc, char **argv) {
         prev = curr;
     }
 
+    cleanup_nvml(&meta.nvml);
     return 0;
 }
