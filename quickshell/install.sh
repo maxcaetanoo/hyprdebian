@@ -37,6 +37,7 @@ Opções:
   --no-sudo               Pula a instalação de pacotes do sistema via sudo
   --ensure-user-config    Executa apenas o provisionamento rápido e idempotente
                           de configurações de usuário (sem sudo, usado pelo shell)
+  --configure-apt-only    Substitui/padroniza /etc/apt no Debian e sai
   --force                 Ignora aviso de arquitetura diferente de x86_64
   -h, --help              Exibe esta ajuda
 EOF
@@ -44,12 +45,14 @@ EOF
 
 USE_SUDO=1
 ENSURE_ONLY=0
+APT_ONLY=0
 FORCE_ARCH=0
 
 for arg in "$@"; do
     case "$arg" in
         --no-sudo) USE_SUDO=0 ;;
         --ensure-user-config) ENSURE_ONLY=1 ;;
+        --configure-apt-only) APT_ONLY=1 ;;
         --force) FORCE_ARCH=1 ;;
         -h|--help) usage; exit 0 ;;
         *)
@@ -176,12 +179,39 @@ ensure_user_config() {
         fi
     fi
 
-    # 2. Templates do Pywal (kdeglobals com Kitty + seleção branca, e colors-hyprland.lua)
+    # 2. Templates do Pywal (kdeglobals, colorschemes, colors-hyprland.lua)
     if [[ -f "${ASSETS_DIR}/wal/kdeglobals" ]]; then
         cp -f "${ASSETS_DIR}/wal/kdeglobals" "${HOME}/.config/wal/templates/kdeglobals"
     fi
     if [[ -f "${ASSETS_DIR}/wal/colors-hyprland.lua" ]] && [[ ! -f "${HOME}/.config/wal/templates/colors-hyprland.lua" ]]; then
         cp -f "${ASSETS_DIR}/wal/colors-hyprland.lua" "${HOME}/.config/wal/templates/colors-hyprland.lua"
+    fi
+    if [[ -d "${ASSETS_DIR}/wal/colorschemes" ]]; then
+        mkdir -p "${HOME}/.config/wal/colorschemes/light" "${HOME}/.config/wal/colorschemes/dark"
+        cp -an "${ASSETS_DIR}/wal/colorschemes/." "${HOME}/.config/wal/colorschemes/" 2>/dev/null || true
+    fi
+
+    # 2b. Tema GTK3/GTK4, symlink ~/.icons e cursor padrão Bibata-Modern-Ice
+    if [[ -f "${ASSETS_DIR}/gtk/settings.ini" ]]; then
+        mkdir -p "${HOME}/.config/gtk-3.0" "${HOME}/.config/gtk-4.0"
+        [[ -f "${HOME}/.config/gtk-3.0/settings.ini" ]] || cp -f "${ASSETS_DIR}/gtk/settings.ini" "${HOME}/.config/gtk-3.0/settings.ini"
+        [[ -f "${HOME}/.config/gtk-4.0/settings.ini" ]] || cp -f "${ASSETS_DIR}/gtk/settings.ini" "${HOME}/.config/gtk-4.0/settings.ini"
+    fi
+    mkdir -p "${HOME}/.local/share/icons/default"
+    if [[ ! -L "${HOME}/.icons" ]]; then
+        if [[ -d "${HOME}/.icons" ]]; then
+            cp -an "${HOME}/.icons/." "${HOME}/.local/share/icons/" 2>/dev/null || true
+            rm -rf "${HOME}/.icons"
+        fi
+        ln -sfn "${HOME}/.local/share/icons" "${HOME}/.icons"
+    fi
+    if [[ ! -f "${HOME}/.local/share/icons/default/index.theme" ]]; then
+        cat > "${HOME}/.local/share/icons/default/index.theme" <<'EOF'
+[Icon Theme]
+Name=Default
+Comment=Default Cursor Theme
+Inherits=Bibata-Modern-Ice
+EOF
     fi
 
     # 3. Templates base WhiteSur / WhiteSurDark do Kvantum
@@ -326,7 +356,108 @@ if [[ "$SCRIPT_DIR" != "$QS_DIR" ]]; then
     ASSETS_DIR="${QS_DIR}/assets"
 fi
 
-# 1. Instalação multi-distro de dependências do sistema (Debian/Ubuntu, Arch, Fedora)
+# 1. Substituição e correção garantida de /etc/apt no Debian antes de instalar pacotes
+configure_debian_apt() {
+    if ! command -v apt-get >/dev/null 2>&1 || [[ ! -f /etc/debian_version ]]; then
+        return 0
+    fi
+    if [[ "$USE_SUDO" -ne 1 ]] || ! command -v sudo >/dev/null 2>&1; then
+        return 0
+    fi
+
+    local apt_src_dir="${ASSETS_DIR}/apt"
+    [[ -d "$apt_src_dir" ]] || return 0
+
+    # Verifica se /etc/apt já está idêntico (sources.list vazio e mesmas fontes sem extras errados)
+    local already_synced=1
+    if [[ -s /etc/apt/sources.list ]]; then
+        already_synced=0
+    fi
+    if ! dpkg --print-foreign-architectures 2>/dev/null | grep -qw "i386"; then
+        already_synced=0
+    fi
+    local f
+    for f in debian.sources google-chrome.sources spotify.sources twingate.list; do
+        if [[ -f "${apt_src_dir}/${f}" ]] && ! cmp -s "${apt_src_dir}/${f}" "/etc/apt/sources.list.d/${f}"; then
+            already_synced=0
+            break
+        fi
+    done
+    local extra
+    for extra in /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
+        [[ -e "$extra" ]] || continue
+        case "$(basename "$extra")" in
+            debian.sources|google-chrome.sources|spotify.sources|twingate.list) ;;
+            *) already_synced=0; break ;;
+        esac
+    done
+    if [[ "$already_synced" -eq 1 ]]; then
+        echo "✅ Configurações de /etc/apt já estão padronizadas."
+        return 0
+    fi
+
+    echo "🛠️  Substituindo e padronizando configurações de /etc/apt (Debian forky + Chrome + Spotify + Twingate)..."
+    sudo dpkg --add-architecture i386 || true
+
+    # Faz backup e limpa /etc/apt/sources.list antigo (remove cdrom:, suites desatualizadas ou faltando non-free-firmware)
+    if [[ -s /etc/apt/sources.list ]]; then
+        if [[ ! -f /etc/apt/sources.list.pre-hyprdebian.bak ]]; then
+            sudo cp -af /etc/apt/sources.list /etc/apt/sources.list.pre-hyprdebian.bak
+        fi
+        printf '' | sudo tee /etc/apt/sources.list >/dev/null
+    fi
+
+    # Move arquivos antigos/conflitantes em /etc/apt/sources.list.d para backup seguro
+    local backup_d="/etc/apt/sources.list.d.pre-hyprdebian.bak"
+    if [[ -d /etc/apt/sources.list.d ]]; then
+        local existing
+        for existing in /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
+            [[ -e "$existing" ]] || continue
+            sudo mkdir -p "$backup_d"
+            sudo mv -f "$existing" "$backup_d/" 2>/dev/null || true
+        done
+    else
+        sudo mkdir -p /etc/apt/sources.list.d
+    fi
+
+    # Instala primeiramente fontes oficiais Debian (main contrib non-free non-free-firmware)
+    if [[ -f "${apt_src_dir}/debian.sources" ]]; then
+        sudo install -m 0644 "${apt_src_dir}/debian.sources" /etc/apt/sources.list.d/debian.sources
+    fi
+
+    sudo apt-get update -qq || true
+    sudo apt-get install -y ca-certificates curl gnupg debian-archive-keyring >/dev/null 2>&1 || true
+
+    # Instala keyrings e fontes de terceiros (Google Chrome, Spotify, Twingate)
+    sudo mkdir -p /usr/share/keyrings /etc/apt/trusted.gpg.d
+    if [[ -f "${apt_src_dir}/keyrings/google-chrome.gpg" ]]; then
+        sudo install -m 0644 "${apt_src_dir}/keyrings/google-chrome.gpg" /usr/share/keyrings/google-chrome.gpg
+    elif command -v curl >/dev/null 2>&1 && command -v gpg >/dev/null 2>&1; then
+        curl -fsSL https://dl.google.com/linux/linux_signing_key.pub | sudo gpg --dearmor --yes -o /usr/share/keyrings/google-chrome.gpg || true
+    fi
+    if [[ -f "${apt_src_dir}/keyrings/twingate-client-keyring.gpg" ]]; then
+        sudo install -m 0644 "${apt_src_dir}/keyrings/twingate-client-keyring.gpg" /usr/share/keyrings/twingate-client-keyring.gpg
+    fi
+    if [[ -f "${apt_src_dir}/keyrings/spotify.gpg" ]]; then
+        sudo install -m 0644 "${apt_src_dir}/keyrings/spotify.gpg" /etc/apt/trusted.gpg.d/spotify.gpg
+    fi
+
+    [[ -f "${apt_src_dir}/google-chrome.sources" ]] && \
+        sudo install -m 0644 "${apt_src_dir}/google-chrome.sources" /etc/apt/sources.list.d/google-chrome.sources
+    [[ -f "${apt_src_dir}/spotify.sources" ]] && \
+        sudo install -m 0644 "${apt_src_dir}/spotify.sources" /etc/apt/sources.list.d/spotify.sources
+    [[ -f "${apt_src_dir}/twingate.list" ]] && \
+        sudo install -m 0644 "${apt_src_dir}/twingate.list" /etc/apt/sources.list.d/twingate.list
+
+    sudo apt-get update -qq
+}
+
+if [[ "$APT_ONLY" -eq 1 ]]; then
+    configure_debian_apt
+    exit 0
+fi
+
+# 1b. Instalação multi-distro de dependências, temas, ícones, SDDM e aplicativos
 install_system_packages() {
     if [[ "$USE_SUDO" -ne 1 ]] || ! command -v sudo >/dev/null 2>&1; then
         echo "⏭️  Pulando instalação de pacotes do sistema (--no-sudo ou sudo indisponível)."
@@ -339,20 +470,35 @@ install_system_packages() {
     fi
 
     if command -v apt-get >/dev/null 2>&1; then
+        configure_debian_apt
         echo "📦 Distro Debian/Ubuntu detectada — verificando pacotes via apt-get..."
         local pkgs=(
-            build-essential pkg-config wayland-protocols libwayland-dev libwayland-bin
-            libsystemd-dev libpng-dev zlib1g-dev libpam0g-dev libcairo2-dev hyprland-dev
+            build-essential pkg-config cmake wayland-protocols libwayland-dev libwayland-bin
+            libsystemd-dev libpng-dev libjpeg-dev zlib1g-dev libpam0g-dev libcairo2-dev hyprland-dev
             libpixman-1-dev libdrm-dev libinput-dev libudev-dev libxkbcommon-dev
-            python3 python3-pip curl jq unzip fontconfig
-            kitty dolphin qt6-style-kvantum kde-cli-tools
+            hyprland hyprland-guiutils hyprland-plugin-hyprbars hyprland-protocols hyprwayland-scanner uwsm quickshell
+            sddm qt6-virtualkeyboard-plugin qt6-svg-plugins qt6-image-formats-plugins qt6-gtk-platformtheme qt6-wayland
+            qt6-style-kvantum qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-dialogs
+            qml6-module-qtquick-effects qml6-module-qtquick-layouts qml6-module-qtquick-shapes
+            qml6-module-qtquick-templates qml6-module-qtquick-virtualkeyboard qml6-module-qtquick-window
+            qml6-module-qt5compat-graphicaleffects qml6-module-qt-labs-folderlistmodel qml6-module-qt-labs-platform
+            qml6-module-qtqml-models polkit-kde-agent-1 gnome-keyring
+            papirus-icon-theme breeze-icon-theme adwaita-icon-theme gnome-themes-extra-data bibata-cursor-theme gtk-update-icon-cache
+            fonts-quicksand fonts-noto-mono fonts-noto-color-emoji fonts-dejavu fontconfig
+            python3 python3-pip python3-gi python3-yaml python3-cryptography git rsync curl wget jq unzip 7zip zip
+            kitty dolphin dolphin-plugins kio-fuse kde-cli-tools gwenview ark filelight gnome-calculator vlc transmission-qt neovim btop fastfetch
             wl-clipboard grim slurp fzf fuzzel psmisc
             libnotify-bin libglib2.0-bin xdg-utils
             playerctl brightnessctl ddcutil network-manager-gnome wpasupplicant rfkill
-            blueman bluez pulseaudio-utils pipewire-bin sound-theme-freedesktop ffmpeg wf-recorder
+            blueman bluez pipewire pipewire-audio pipewire-pulse wireplumber pulseaudio-utils pipewire-bin
+            sound-theme-freedesktop ffmpeg wf-recorder udiskie udisks2 ntfs-3g exfatprogs mesa-vulkan-drivers
+            google-chrome-stable spotify-client twingate
         )
         if [[ "$has_intel_gpu" -eq 1 ]]; then
-            pkgs+=(intel-media-va-driver vainfo)
+            pkgs+=(intel-media-va-driver vainfo firmware-intel-graphics)
+        fi
+        if dpkg --print-foreign-architectures 2>/dev/null | grep -qw "i386"; then
+            pkgs+=(libgl1-mesa-dri:i386 libglx-mesa0:i386 mesa-vulkan-drivers:i386)
         fi
         local missing=()
         local pkg
@@ -362,9 +508,9 @@ install_system_packages() {
             fi
         done
         if [[ "${#missing[@]}" -gt 0 ]]; then
-            echo "📥 Instalando pacotes ausentes: ${missing[*]}"
+            echo "📥 Instalando pacotes ausentes (${#missing[@]}): ${missing[*]}"
             sudo apt-get update -qq
-            sudo apt-get install -y "${missing[@]}"
+            sudo DEBIAN_FRONTEND=noninteractive apt-get install -y "${missing[@]}"
         fi
     elif command -v pacman >/dev/null 2>&1; then
         echo "📦 Distro Arch Linux detectada — verificando pacotes via pacman..."
@@ -462,7 +608,83 @@ if ! command -v wal >/dev/null 2>&1; then
 fi
 
 # 3. Garantir JetBrainsMono Nerd Font (usada em todo o shell.qml e subtelas)
-install_nerd_font() {
+install_nerd_font
+
+# 3b. Garantir todos os pacotes de ícones e cursores idênticos ao sistema (Papirus, WhiteSur, Slot, Bibata, macOS)
+install_icon_and_cursor_themes() {
+    local icons_dir="${HOME}/.local/share/icons"
+    local tmp_dir="${QS_CACHE_DIR}/tmp_themes_install"
+    mkdir -p "$icons_dir" "$tmp_dir"
+    ln -sfn "$icons_dir" "${HOME}/.icons" 2>/dev/null || true
+
+    # Papirus (via pacote papirus-icon-theme do sistema)
+    local p_theme
+    for p_theme in Papirus Papirus-Dark Papirus-Light; do
+        if [[ ! -d "${icons_dir}/${p_theme}" ]] && [[ -d "/usr/share/icons/${p_theme}" ]]; then
+            echo "🎨 Copiando tema de ícones ${p_theme} para ${icons_dir}..."
+            cp -af "/usr/share/icons/${p_theme}" "${icons_dir}/${p_theme}"
+        fi
+    done
+
+    # Bibata Cursors (cópia do sistema ou download oficial do GitHub)
+    local b_cursor
+    for b_cursor in Bibata-Modern-Ice Bibata-Modern-Classic Bibata-Original-Ice Bibata-Original-Classic; do
+        if [[ -d "${icons_dir}/${b_cursor}" ]]; then
+            continue
+        elif [[ -d "/usr/share/icons/${b_cursor}" ]]; then
+            echo "🖱️  Copiando cursor ${b_cursor} para ${icons_dir}..."
+            cp -af "/usr/share/icons/${b_cursor}" "${icons_dir}/${b_cursor}"
+        elif command -v curl >/dev/null 2>&1 && command -v tar >/dev/null 2>&1; then
+            echo "🖱️  Baixando cursor ${b_cursor}..."
+            local arc="${tmp_dir}/${b_cursor}.tar.xz"
+            if curl -fsSL "https://github.com/ful1e5/Bibata_Cursor/releases/latest/download/${b_cursor}.tar.xz" -o "$arc"; then
+                tar -xf "$arc" -C "$icons_dir" || true
+            fi
+        fi
+    done
+
+    # macOS Cursors (apple_cursor)
+    local m_cursor
+    for m_cursor in macOS macOS-White; do
+        if [[ ! -d "${icons_dir}/${m_cursor}" ]] && command -v curl >/dev/null 2>&1 && command -v tar >/dev/null 2>&1; then
+            echo "🖱️  Baixando cursor ${m_cursor}..."
+            local m_arc="${tmp_dir}/${m_cursor}.tar.xz"
+            if curl -fsSL "https://github.com/ful1e5/apple_cursor/releases/latest/download/${m_cursor}.tar.xz" -o "$m_arc"; then
+                tar -xf "$m_arc" -C "$icons_dir" || true
+            fi
+        fi
+    done
+
+    # WhiteSur Icon Theme (WhiteSur / WhiteSur-dark / WhiteSur-light)
+    if [[ ! -d "${icons_dir}/WhiteSur-dark" || ! -d "${icons_dir}/WhiteSur-light" ]] && command -v git >/dev/null 2>&1; then
+        echo "🎨 Instalando pacotes de ícones WhiteSur em ${icons_dir}..."
+        local ws_repo="${tmp_dir}/WhiteSur-icon-theme"
+        rm -rf "$ws_repo"
+        if git clone --depth=1 https://github.com/vinceliuice/WhiteSur-icon-theme.git "$ws_repo" >/dev/null 2>&1; then
+            bash "${ws_repo}/install.sh" -d "$icons_dir" >/dev/null 2>&1 || true
+        fi
+    fi
+
+    # Slot Icon Themes (Slot-Dark-Icons / Slot-Light-Icons / Slot-Nord-Dark-Icons)
+    if [[ ! -d "${icons_dir}/Slot-Dark-Icons" || ! -d "${icons_dir}/Slot-Light-Icons" ]] && command -v git >/dev/null 2>&1; then
+        echo "🎨 Instalando pacotes de ícones Slot em ${icons_dir}..."
+        local slot_repo="${tmp_dir}/Slot-Plasma-Themes"
+        rm -rf "$slot_repo"
+        if git clone --depth=1 --filter=blob:none --sparse https://github.com/L4ki/Slot-Plasma-Themes.git "$slot_repo" >/dev/null 2>&1; then
+            git -C "$slot_repo" sparse-checkout set "Slot Icons Themes/Slot-Dark-Icons" "Slot Icons Themes/Slot-Light-Icons" "Slot Icons Themes/Slot-Nord-Dark-Icons" >/dev/null 2>&1 || true
+            local s_name
+            for s_name in Slot-Dark-Icons Slot-Light-Icons Slot-Nord-Dark-Icons; do
+                if [[ -d "${slot_repo}/Slot Icons Themes/${s_name}" ]] && [[ ! -d "${icons_dir}/${s_name}" ]]; then
+                    cp -af "${slot_repo}/Slot Icons Themes/${s_name}" "${icons_dir}/${s_name}"
+                fi
+            done
+        fi
+    fi
+
+    rm -rf "$tmp_dir"
+}
+
+install_icon_and_cursor_themes() {
     if command -v fc-list >/dev/null 2>&1 && fc-list : family | grep -qi "JetBrainsMono Nerd Font"; then
         return 0
     fi
@@ -484,6 +706,82 @@ install_nerd_font() {
 }
 
 install_nerd_font
+
+# 3b. Garantir todos os pacotes de ícones e cursores idênticos ao sistema (Papirus, WhiteSur, Slot, Bibata, macOS)
+install_icon_and_cursor_themes() {
+    local icons_dir="${HOME}/.local/share/icons"
+    local tmp_dir="${QS_CACHE_DIR}/tmp_themes_install"
+    mkdir -p "$icons_dir" "$tmp_dir"
+    ln -sfn "$icons_dir" "${HOME}/.icons" 2>/dev/null || true
+
+    # Papirus (via pacote papirus-icon-theme do sistema)
+    local p_theme
+    for p_theme in Papirus Papirus-Dark Papirus-Light; do
+        if [[ ! -d "${icons_dir}/${p_theme}" ]] && [[ -d "/usr/share/icons/${p_theme}" ]]; then
+            echo "🎨 Copiando tema de ícones ${p_theme} para ${icons_dir}..."
+            cp -af "/usr/share/icons/${p_theme}" "${icons_dir}/${p_theme}"
+        fi
+    done
+
+    # Bibata Cursors (cópia do sistema ou download oficial do GitHub)
+    local b_cursor
+    for b_cursor in Bibata-Modern-Ice Bibata-Modern-Classic Bibata-Original-Ice Bibata-Original-Classic; do
+        if [[ -d "${icons_dir}/${b_cursor}" ]]; then
+            continue
+        elif [[ -d "/usr/share/icons/${b_cursor}" ]]; then
+            echo "🖱️  Copiando cursor ${b_cursor} para ${icons_dir}..."
+            cp -af "/usr/share/icons/${b_cursor}" "${icons_dir}/${b_cursor}"
+        elif command -v curl >/dev/null 2>&1 && command -v tar >/dev/null 2>&1; then
+            echo "🖱️  Baixando cursor ${b_cursor}..."
+            local arc="${tmp_dir}/${b_cursor}.tar.xz"
+            if curl -fsSL "https://github.com/ful1e5/Bibata_Cursor/releases/latest/download/${b_cursor}.tar.xz" -o "$arc"; then
+                tar -xf "$arc" -C "$icons_dir" || true
+            fi
+        fi
+    done
+
+    # macOS Cursors (apple_cursor)
+    local m_cursor
+    for m_cursor in macOS macOS-White; do
+        if [[ ! -d "${icons_dir}/${m_cursor}" ]] && command -v curl >/dev/null 2>&1 && command -v tar >/dev/null 2>&1; then
+            echo "🖱️  Baixando cursor ${m_cursor}..."
+            local m_arc="${tmp_dir}/${m_cursor}.tar.xz"
+            if curl -fsSL "https://github.com/ful1e5/apple_cursor/releases/latest/download/${m_cursor}.tar.xz" -o "$m_arc"; then
+                tar -xf "$m_arc" -C "$icons_dir" || true
+            fi
+        fi
+    done
+
+    # WhiteSur Icon Theme (WhiteSur / WhiteSur-dark / WhiteSur-light)
+    if [[ ! -d "${icons_dir}/WhiteSur-dark" || ! -d "${icons_dir}/WhiteSur-light" ]] && command -v git >/dev/null 2>&1; then
+        echo "🎨 Instalando pacotes de ícones WhiteSur em ${icons_dir}..."
+        local ws_repo="${tmp_dir}/WhiteSur-icon-theme"
+        rm -rf "$ws_repo"
+        if git clone --depth=1 https://github.com/vinceliuice/WhiteSur-icon-theme.git "$ws_repo" >/dev/null 2>&1; then
+            bash "${ws_repo}/install.sh" -d "$icons_dir" >/dev/null 2>&1 || true
+        fi
+    fi
+
+    # Slot Icon Themes (Slot-Dark-Icons / Slot-Light-Icons / Slot-Nord-Dark-Icons)
+    if [[ ! -d "${icons_dir}/Slot-Dark-Icons" || ! -d "${icons_dir}/Slot-Light-Icons" ]] && command -v git >/dev/null 2>&1; then
+        echo "🎨 Instalando pacotes de ícones Slot em ${icons_dir}..."
+        local slot_repo="${tmp_dir}/Slot-Plasma-Themes"
+        rm -rf "$slot_repo"
+        if git clone --depth=1 --filter=blob:none --sparse https://github.com/L4ki/Slot-Plasma-Themes.git "$slot_repo" >/dev/null 2>&1; then
+            git -C "$slot_repo" sparse-checkout set "Slot Icons Themes/Slot-Dark-Icons" "Slot Icons Themes/Slot-Light-Icons" "Slot Icons Themes/Slot-Nord-Dark-Icons" >/dev/null 2>&1 || true
+            local s_name
+            for s_name in Slot-Dark-Icons Slot-Light-Icons Slot-Nord-Dark-Icons; do
+                if [[ -d "${slot_repo}/Slot Icons Themes/${s_name}" ]] && [[ ! -d "${icons_dir}/${s_name}" ]]; then
+                    cp -af "${slot_repo}/Slot Icons Themes/${s_name}" "${icons_dir}/${s_name}"
+                fi
+            done
+        fi
+    fi
+
+    rm -rf "$tmp_dir"
+}
+
+install_icon_and_cursor_themes
 
 # 4. Garantir ~/.local/bin no PATH do usuário
 ensure_local_bin_in_path() {
@@ -543,6 +841,26 @@ fi
 if [[ -x "${BIN_DIR}/wal-theme" ]]; then
     "${BIN_DIR}/wal-theme" --refresh-kvantum || true
 fi
+
+# 6b. Instalação e ativação obrigatória do novo tema SDDM (quickshell-dynamic + /etc/sddm.conf.d/10-theme.conf)
+install_sddm_theme() {
+    if [[ "$USE_SUDO" -ne 1 ]] || ! command -v sudo >/dev/null 2>&1; then
+        echo "⏭️  --no-sudo ativo: pulando instalação de sistema do SDDM."
+        return 0
+    fi
+    if [[ ! -x "${BIN_DIR}/qs-sddm" ]] || [[ ! -d "${QS_DIR}/sddm" ]]; then
+        echo "⚠️  qs-sddm ou diretório ${QS_DIR}/sddm ausente — pulando SDDM."
+        return 0
+    fi
+
+    echo "🖥️  Instalando e configurando o novo SDDM (quickshell-dynamic + Bibata-Modern-Ice)..."
+    sudo "${BIN_DIR}/qs-sddm" install || true
+    if command -v systemctl >/dev/null 2>&1; then
+        sudo systemctl enable sddm.service >/dev/null 2>&1 || true
+    fi
+}
+
+install_sddm_theme
 
     # 7. Habilitar serviço systemd de usuário qs-tray.service (se sessão systemd ativa)
 if command -v systemctl >/dev/null 2>&1 && systemctl --user status >/dev/null 2>&1; then

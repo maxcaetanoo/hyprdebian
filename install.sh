@@ -94,6 +94,11 @@ sync_component "${REPO_DIR}/quickshell" "${QS_DIR}"
 echo "   • bin/        -> ${BIN_DIR}"
 sync_component "${REPO_DIR}/bin" "${BIN_DIR}"
 
+if [[ -d "${REPO_DIR}/apt" ]]; then
+    echo "   • apt/        -> ${QS_DIR}/assets/apt"
+    sync_component "${REPO_DIR}/apt" "${QS_DIR}/assets/apt"
+fi
+
 mkdir -p "${CACHE_DIR}"
 
 # Links portáveis para GEMINI.md apontando sempre para o $HOME do usuário atual
@@ -130,6 +135,12 @@ fi
 if [[ "$FORCE_ARCH" -eq 1 ]]; then
     BIN_ARGS+=(--force)
     QS_ARGS+=(--force)
+fi
+
+if [[ "$USE_SUDO" -eq 1 && "$BUILD_ONLY" -ne 1 ]] && [[ -x "${QS_DIR}/install.sh" ]]; then
+    echo ""
+    echo "🛠️  Verificando/substituindo /etc/apt antes da instalação de pacotes..."
+    HOME="${TARGET_HOME}" "${QS_DIR}/install.sh" --configure-apt-only
 fi
 
 echo ""

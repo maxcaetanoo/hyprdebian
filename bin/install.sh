@@ -209,7 +209,7 @@ install_system_packages() {
         local pkgs=(
             # Compilação (C/C++ + protocolos Wayland + libs + plugin hyprbars Liquid Glass)
             build-essential pkg-config wayland-protocols libwayland-dev libwayland-bin
-            libsystemd-dev libpng-dev zlib1g-dev libpam0g-dev libcairo2-dev hyprland-dev
+            libsystemd-dev libpng-dev libjpeg-dev zlib1g-dev libpam0g-dev libcairo2-dev hyprland-dev
             libpixman-1-dev libdrm-dev libinput-dev libudev-dev libxkbcommon-dev
             # Áudio, Bluetooth, Rede, Energia e Sons
             pulseaudio-utils pipewire-bin pipewire-audio-client-libraries

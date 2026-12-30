@@ -534,7 +534,9 @@ Item {
     property bool dndOn: false
     property bool touchpadOn: true
     readonly property bool darkMode: Theme.isDark
-    property int batteryPct: 100
+    property bool hasBattery: false
+    property int extBatteryCount: 0
+    property int batteryPct: 0
     property bool isCharging: false
     property int powerProfile: 1 // 0: Economia, 1: Balanceado, 2: Desempenho
 
@@ -689,13 +691,16 @@ Item {
             if (!controlProc.running) {
                 controlProc.running = true;
             }
+            if (!batProc.running && root.visible) {
+                batProc.running = true;
+            }
         }
     }
 
-    // Telemetria rápida de bateria via backend qs-battery
+    // Telemetria unificada de bateria via backend qs-battery devices (oculta bateria inexistente em desktop)
     Process {
         id: batProc
-        command: [Theme.binDir + "/qs-battery"]
+        command: [Theme.binDir + "/qs-battery", "devices"]
         running: true
         stdout: SplitParser {
             onRead: data => {
@@ -703,12 +708,24 @@ Item {
                 if (trimmed.length > 0) {
                     try {
                         let parsed = JSON.parse(trimmed);
-                        let p = (parsed.percent !== undefined) ? parsed.percent : parsed.percentage;
-                        if (p !== undefined) {
-                            root.batteryPct = parseInt(p, 10);
+                        if (parsed.system) {
+                            root.hasBattery = Boolean(parsed.system.hasBattery === true);
+                            let p = parsed.system.percent;
+                            if (p !== undefined) {
+                                root.batteryPct = parseInt(p, 10) || 0;
+                            }
+                            root.isCharging = root.hasBattery && Boolean(parsed.system.charging);
+                        } else {
+                            let hb = (parsed.hasBattery === true || parsed.has_battery === 1);
+                            root.hasBattery = hb;
+                            let p = (parsed.percent !== undefined) ? parsed.percent : parsed.percentage;
+                            if (p !== undefined) {
+                                root.batteryPct = parseInt(p, 10) || 0;
+                            }
+                            root.isCharging = hb && (parsed.charging === 1 || parsed.status === "Charging");
                         }
-                        if (parsed.charging !== undefined) {
-                            root.isCharging = (parsed.charging === 1 || parsed.status === "Charging");
+                        if (Array.isArray(parsed.devices)) {
+                            root.extBatteryCount = parsed.devices.length;
                         }
                     } catch (e) {
                         // ignora payload incompleto
@@ -3419,12 +3436,13 @@ Item {
                             visible: wrapSystemStatus.height < 75
                             anchors.fill: parent
 
-                            // Bateria (esquerda - clique abre Monitor de Bateria de todos os dispositivos)
+                            // Bateria (esquerda - visível somente se houver bateria interna ou dispositivos conectados)
                             Item {
+                                visible: root.hasBattery || root.extBatteryCount > 0
                                 anchors.left: parent.left
                                 anchors.leftMargin: 4
                                 anchors.verticalCenter: parent.verticalCenter
-                                width: batRowFullShort.implicitWidth + 18
+                                width: visible ? (batRowFullShort.implicitWidth + 18) : 0
                                 height: 24
 
                                 Rectangle {
@@ -3441,15 +3459,15 @@ Item {
                                     anchors.verticalCenter: parent.verticalCenter
                                     spacing: 6
                                     Text {
-                                        text: root.batteryIcon
+                                        text: root.hasBattery ? root.batteryIcon : "\udb80\udcaf"
                                         font.family: "JetBrainsMono Nerd Font"
                                         font.pixelSize: 14
-                                        color: root.batteryColor
+                                        color: root.hasBattery ? root.batteryColor : Theme.accent
                                         anchors.verticalCenter: parent.verticalCenter
                                         Behavior on color { ColorAnimation { duration: 150 } }
                                     }
                                     Text {
-                                        text: root.batteryPct + "%"
+                                        text: root.hasBattery ? (root.batteryPct + "%") : String(root.extBatteryCount)
                                         font.family: "JetBrainsMono Nerd Font"
                                         font.bold: true
                                         font.pixelSize: 11
@@ -3655,9 +3673,10 @@ Item {
                                 anchors.top: parent.top
 
                                 Item {
+                                    visible: root.hasBattery || root.extBatteryCount > 0
                                     anchors.left: parent.left
                                     anchors.verticalCenter: parent.verticalCenter
-                                    width: batRowFullTall.implicitWidth + 18
+                                    width: visible ? (batRowFullTall.implicitWidth + 18) : 0
                                     height: 22
 
                                     Rectangle {
@@ -3674,15 +3693,17 @@ Item {
                                         anchors.verticalCenter: parent.verticalCenter
                                         spacing: 6
                                         Text {
-                                            text: root.batteryIcon
+                                            text: root.hasBattery ? root.batteryIcon : "\udb80\udcaf"
                                             font.family: "JetBrainsMono Nerd Font"
                                             font.pixelSize: 13
-                                            color: root.batteryColor
+                                            color: root.hasBattery ? root.batteryColor : Theme.accent
                                             anchors.verticalCenter: parent.verticalCenter
                                             Behavior on color { ColorAnimation { duration: 150 } }
                                         }
                                         Text {
-                                            text: root.batteryPct + "%" + (root.isCharging ? (" (" + I18n.t("charging") + ")") : "")
+                                            text: root.hasBattery
+                                                ? (root.batteryPct + "%" + (root.isCharging ? (" (" + I18n.t("charging") + ")") : ""))
+                                                : String(root.extBatteryCount)
                                             font.family: "JetBrainsMono Nerd Font"
                                             font.bold: true
                                             font.pixelSize: 10
@@ -3899,9 +3920,10 @@ Item {
                             anchors.top: parent.top
 
                             Item {
+                                visible: root.hasBattery || root.extBatteryCount > 0
                                 anchors.left: parent.left
                                 anchors.verticalCenter: parent.verticalCenter
-                                width: batRowHalf.implicitWidth + 14
+                                width: visible ? (batRowHalf.implicitWidth + 14) : 0
                                 height: halfTopBar.height
 
                                 Rectangle {
@@ -3918,15 +3940,15 @@ Item {
                                     anchors.verticalCenter: parent.verticalCenter
                                     spacing: 4
                                     Text {
-                                        text: root.batteryIcon
+                                        text: root.hasBattery ? root.batteryIcon : "\udb80\udcaf"
                                         font.family: "JetBrainsMono Nerd Font"
                                         font.pixelSize: (wrapSystemStatus.height < 75) ? 11 : 13
-                                        color: root.batteryColor
+                                        color: root.hasBattery ? root.batteryColor : Theme.accent
                                         anchors.verticalCenter: parent.verticalCenter
                                         Behavior on color { ColorAnimation { duration: 150 } }
                                     }
                                     Text {
-                                        text: root.batteryPct + "%"
+                                        text: root.hasBattery ? (root.batteryPct + "%") : String(root.extBatteryCount)
                                         font.family: "JetBrainsMono Nerd Font"
                                         font.bold: true
                                         font.pixelSize: (wrapSystemStatus.height < 75) ? 9 : 10

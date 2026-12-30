@@ -144,7 +144,7 @@ PanelWindow {
         }
     }
 
-    property var systemData: ({ hasBattery: true, percent: 100, charging: false, full: false, ac: false, status: "Unknown", cells: [] })
+    property var systemData: ({ hasBattery: false, percent: 0, charging: false, full: false, ac: false, status: "None", cells: [] })
     property var deviceList: []
 
     onIsEditModeChanged: {

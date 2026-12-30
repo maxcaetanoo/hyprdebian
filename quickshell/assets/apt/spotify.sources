@@ -1,0 +1,5 @@
+Types: deb
+URIs: https://repository.spotify.com/
+Suites: stable
+Components: non-free
+Signed-By: /etc/apt/trusted.gpg.d/spotify.gpg

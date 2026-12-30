@@ -38,7 +38,7 @@ Item {
 
     readonly property var unifiedDevices: {
         let items = [];
-        if (bodyRoot.systemData && bodyRoot.systemData.hasBattery !== false) {
+        if (bodyRoot.systemData && bodyRoot.systemData.hasBattery === true) {
             items.push({
                 id: "system",
                 kind: "laptop",

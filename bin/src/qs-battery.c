@@ -513,6 +513,10 @@ static int cmd_devices(void) {
             int is_bat_type = (strcmp(type_buf, "Battery") == 0 || strcmp(type_buf, "UPS") == 0);
             if (!is_bat_type) continue;
 
+            snprintf(path, sizeof(path), "%.300s/present", base);
+            int present = read_int_file(path);
+            if (present == 0) continue;
+
             snprintf(path, sizeof(path), "%.300s/status", base);
             read_str_file(path, status_buf, sizeof(status_buf));
             if (status_buf[0] == '\0') snprintf(status_buf, sizeof(status_buf), "Unknown");
@@ -592,6 +596,7 @@ static int cmd_devices(void) {
                 }
 
                 if (dev_pct < 0 || dev_pct > 100) continue;
+                if (dev_pct == 0 && strcmp(status_buf, "Unknown") == 0 && present <= 0) continue;
 
                 char model[96] = {0};
                 char mfr[64] = {0};
@@ -662,7 +667,7 @@ static int cmd_devices(void) {
     }
 
     int has_battery = (full > 0 || cell_count > 0) ? 1 : 0;
-    int pct = 100;
+    int pct = has_battery ? 100 : 0;
     if (full > 0) {
         pct = (int)((now * 100 + full / 2) / full);
     } else if (cell_count > 0) {
@@ -683,21 +688,23 @@ static int cmd_devices(void) {
 
     int sys_full = 0;
     int sys_charging = 0;
-    const char *sys_status = "Discharging";
-    if (any_bat_charging) {
-        sys_charging = 1;
-        sys_status = "Charging";
-    } else if (ac == 1) {
-        if (pct >= 100 || all_cells_full) {
-            sys_full = 1;
-            sys_status = "Full";
-        } else {
+    const char *sys_status = has_battery ? "Discharging" : "None";
+    if (has_battery) {
+        if (any_bat_charging) {
             sys_charging = 1;
             sys_status = "Charging";
+        } else if (ac == 1) {
+            if (pct >= 100 || all_cells_full) {
+                sys_full = 1;
+                sys_status = "Full";
+            } else {
+                sys_charging = 1;
+                sys_status = "Charging";
+            }
+        } else if (all_cells_full && cell_count > 0 && pct >= 100) {
+            sys_full = 1;
+            sys_status = "Full";
         }
-    } else if (all_cells_full && cell_count > 0 && pct >= 100) {
-        sys_full = 1;
-        sys_status = "Full";
     }
 
     handle_auto_power_saver(pct, has_battery);
@@ -776,14 +783,15 @@ int main(int argc, char **argv) {
     if (!dir) {
         if (simulate_pct >= 0) {
             handle_auto_power_saver(simulate_pct, 1);
-            printf("{\"percent\":%d,\"charging\":0,\"ac\":0,\"status\":\"Simulated\"}\n", simulate_pct);
+            printf("{\"has_battery\":1,\"hasBattery\":true,\"percent\":%d,\"charging\":0,\"ac\":0,\"status\":\"Simulated\"}\n", simulate_pct);
         } else {
-            printf("{\"percent\":100,\"charging\":0,\"ac\":0,\"status\":\"Unknown\"}\n");
+            printf("{\"has_battery\":0,\"hasBattery\":false,\"percent\":0,\"charging\":0,\"ac\":0,\"status\":\"None\"}\n");
         }
         return 0;
     }
 
     struct dirent *entry = NULL;
+    int bat_count = 0;
     while ((entry = readdir(dir)) != NULL) {
         if (entry->d_name[0] == '.') continue;
 
@@ -797,9 +805,14 @@ int main(int argc, char **argv) {
             if (online == 1) ac = 1;
         }
 
-        // Baterias (BAT0, BAT1, etc. - Suporte a ThinkPad)
-        if (strncmp(entry->d_name, "BAT", 3) == 0) {
+        // Baterias (BAT0, BAT1, CMB0, etc.)
+        if (strncmp(entry->d_name, "BAT", 3) == 0 || strncmp(entry->d_name, "CMB", 3) == 0) {
             char path[512] = {0};
+
+            snprintf(path, sizeof(path), "/sys/class/power_supply/%.200s/present", entry->d_name);
+            if (read_int_file(path) == 0) continue;
+
+            bat_count++;
 
             // Status de carga
             snprintf(path, sizeof(path), "/sys/class/power_supply/%.200s/status", entry->d_name);
@@ -838,10 +851,14 @@ int main(int argc, char **argv) {
     }
     closedir(dir);
 
-    int has_battery = (full > 0) ? 1 : 0;
-    int pct = 100;
+    int has_battery = (full > 0 || bat_count > 0) ? 1 : 0;
+    int pct = 0;
     if (has_battery) {
-        pct = (int)((now * 100 + full / 2) / full);
+        if (full > 0) {
+            pct = (int)((now * 100 + full / 2) / full);
+        } else {
+            pct = 100;
+        }
     }
     if (pct > 100) pct = 100;
     if (pct < 0) pct = 0;
@@ -851,12 +868,18 @@ int main(int argc, char **argv) {
         has_battery = 1;
     }
 
-    // Conectado na tomada é considerado em carga
-    if (ac == 1) is_charging = 1;
+    // Conectado na tomada só marca carregamento quando há bateria física
+    if (has_battery && ac == 1) is_charging = 1;
+    if (!has_battery) is_charging = 0;
 
     handle_auto_power_saver(pct, has_battery);
 
-    printf("{\"percent\":%d,\"charging\":%d,\"ac\":%d,\"status\":\"%s\"}\n",
-           pct, is_charging, ac, is_charging ? "Charging" : "Discharging");
+    printf("{\"has_battery\":%d,\"hasBattery\":%s,\"percent\":%d,\"charging\":%d,\"ac\":%d,\"status\":\"%s\"}\n",
+           has_battery,
+           has_battery ? "true" : "false",
+           pct,
+           is_charging,
+           ac,
+           !has_battery ? "None" : (is_charging ? "Charging" : "Discharging"));
     return 0;
 }

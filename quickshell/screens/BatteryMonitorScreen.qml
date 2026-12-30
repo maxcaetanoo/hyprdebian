@@ -8,7 +8,7 @@ import "../components"
 Item {
     id: root
 
-    property var systemData: ({ hasBattery: true, percent: 100, charging: false, full: false, ac: false, status: "Unknown", cells: [] })
+    property var systemData: ({ hasBattery: false, percent: 0, charging: false, full: false, ac: false, status: "None", cells: [] })
     property var deviceList: []
     property int animPulseStep: 0
 
@@ -240,7 +240,7 @@ Item {
         // 2. Card da Bateria do Sistema (Notebook + Células BAT0/BAT1)
         Item {
             id: systemCard
-            visible: Boolean(root.systemData && root.systemData.hasBattery !== false)
+            visible: Boolean(root.systemData && root.systemData.hasBattery === true)
             width: parent.width
             height: visible ? (sysInnerCol.implicitHeight + 22) : 0
 
@@ -433,11 +433,12 @@ Item {
             }
         }
 
-        // 2.5 Opção do formato do indicador na barra superior (inside | outside | icon)
+        // 2.5 Opção do formato do indicador na barra superior (apenas quando há bateria interna)
         Item {
             id: barModeCard
+            visible: Boolean(root.systemData && root.systemData.hasBattery === true)
             width: parent.width
-            height: barModeCol.implicitHeight + 16
+            height: visible ? (barModeCol.implicitHeight + 16) : 0
 
             SmoothRect {
                 anchors.fill: parent

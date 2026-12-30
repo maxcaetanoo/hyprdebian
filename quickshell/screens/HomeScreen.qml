@@ -31,10 +31,10 @@ Item {
     readonly property real recWidth: root.isRecording ? (recItem.implicitWidth + 8) : 0
 
     // Largura compacta: itens centralizados + indicador de gravação + 18px em cada canto (total 36px)
-    readonly property real compactWidth: clockGroup.implicitWidth + recWidth + 14 + batteryGroup.implicitWidth + 36
+    readonly property real compactWidth: clockGroup.implicitWidth + recWidth + (root.hasBattery ? (14 + batteryGroup.implicitWidth) : 0) + 36
 
-    // Largura expandida: relógio + indicador de gravação + vão elástico de 84px + bateria + 32px de margens (16px em cada canto)
-    readonly property real baseExpandedWidth: clockGroup.implicitWidth + recWidth + 84 + batteryGroup.implicitWidth + 32
+    // Largura expandida: relógio + indicador de gravação + vão elástico + bateria (se houver) + 32px de margens
+    readonly property real baseExpandedWidth: clockGroup.implicitWidth + recWidth + (root.hasBattery ? (84 + batteryGroup.implicitWidth) : 72) + 32
 
     // Terceira camada: ícones centralizados das janelas minimizadas (32x32 por slot para comportar scale 1.25 + rotação +20° sem corte)
     readonly property bool hasMinimizedWindows: root.minimizedWindows.length > 0
@@ -64,8 +64,9 @@ Item {
 
     property string currentTime: ""
     property var currentDate: new Date()
-    property string batteryPercent: "100%"
-    property int batteryLevel: 100
+    property bool hasBattery: false
+    property string batteryPercent: "0%"
+    property int batteryLevel: 0
     property bool isCharging: false
 
     // Estado da Gravação de Tela (sincronizado com qs-screen record status)
@@ -271,12 +272,17 @@ Item {
                 if (trimmed.length > 0) {
                     try {
                         let parsed = JSON.parse(trimmed);
+                        let hb = (parsed.hasBattery === true || parsed.has_battery === 1);
+                        if (parsed.hasBattery === undefined && parsed.has_battery === undefined) {
+                            hb = (parsed.status !== undefined && parsed.status !== "None" && parsed.status !== "Unknown");
+                        }
+                        root.hasBattery = hb;
                         if (parsed.percent !== undefined) {
                             root.batteryLevel = parsed.percent;
                             root.batteryPercent = parsed.percent + "%";
                         }
                         if (parsed.charging !== undefined) {
-                            root.isCharging = (parsed.charging === 1);
+                            root.isCharging = hb && (parsed.charging === 1);
                         }
                     } catch (e) {
                         // ignora payload incompleto
@@ -683,7 +689,8 @@ Item {
         Item {
             id: middleSpacer
             height: 1
-            width: root.isBarExpanded ? 84 : 14
+            visible: root.hasBattery || root.isBarExpanded
+            width: root.isBarExpanded ? (root.hasBattery ? 84 : 72) : (root.hasBattery ? 14 : 0)
 
             Behavior on width {
                 NumberAnimation {
@@ -694,10 +701,11 @@ Item {
             }
         }
 
-        // Bateria animada de tamanho fixo (Modos: inside | outside | icon — configurável nas opções de bateria)
+        // Bateria animada de tamanho fixo (oculta em desktops sem bateria)
         Item {
-            width: batteryGroup.implicitWidth
-            height: Math.max(22, batteryGroup.implicitHeight)
+            visible: root.hasBattery
+            width: root.hasBattery ? batteryGroup.implicitWidth : 0
+            height: root.hasBattery ? Math.max(22, batteryGroup.implicitHeight) : 0
             anchors.verticalCenter: parent.verticalCenter
 
             readonly property string batDisplayMode: Theme.barBatteryMode
@@ -897,7 +905,7 @@ Item {
             MouseArea {
                 id: batteryPillMouse
                 anchors.fill: parent
-                enabled: root.isBarExpanded
+                enabled: root.hasBattery && root.isBarExpanded
                 hoverEnabled: true
                 cursorShape: root.isBarExpanded ? Qt.PointingHandCursor : Qt.ArrowCursor
                 onClicked: {
