@@ -488,7 +488,7 @@ install_system_packages() {
         configure_debian_apt
         echo "📦 Distro Debian/Ubuntu detectada — verificando pacotes via apt-get..."
         local pkgs=(
-            build-essential pkg-config cmake wayland-protocols libwayland-dev libwayland-bin
+            build-essential pkg-config cmake linux-headers-amd64 wayland-protocols libwayland-dev libwayland-bin
             libsystemd-dev libpng-dev libjpeg-dev zlib1g-dev libpam0g-dev libcairo2-dev hyprland-dev
             libpixman-1-dev libdrm-dev libinput-dev libudev-dev libxkbcommon-dev
             hyprland hyprland-guiutils hyprland-plugin-hyprbars hyprland-protocols hyprwayland-scanner uwsm quickshell
@@ -502,7 +502,7 @@ install_system_packages() {
             papirus-icon-theme breeze-icon-theme adwaita-icon-theme gnome-themes-extra-data bibata-cursor-theme gtk-update-icon-cache
             fonts-quicksand fonts-noto-mono fonts-noto-color-emoji fonts-dejavu fontconfig
             python3 python3-pip python3-gi python3-yaml python3-cryptography git rsync curl wget jq unzip unar 7zip zip
-            kitty dolphin dolphin-plugins kio-fuse kde-cli-tools gwenview ark filelight gnome-calculator vlc transmission-qt neovim btop fastfetch firefox-esr
+            kitty dolphin dolphin-plugins kio-fuse kde-cli-tools gwenview ark filelight gnome-calculator vlc transmission-qt neovim btop bat tree speedtest-go fastfetch firefox-esr openssh-server
             wl-clipboard grim slurp fzf fuzzel psmisc
             libnotify-bin libglib2.0-bin xdg-utils
             playerctl brightnessctl ddcutil network-manager-applet wpasupplicant rfkill
@@ -522,7 +522,16 @@ install_system_packages() {
             pkgs+=(firmware-amd-graphics)
         fi
         if [[ "$has_nvidia_gpu" -eq 1 ]]; then
-            pkgs+=(nvidia-driver firmware-nvidia-graphics nvidia-vulkan-icd nvidia-egl-icd libnvidia-egl-wayland1 libnvidia-egl-gbm1)
+            if [[ ! -f /etc/apt/sources.list.d/extrepo_nvidia-cuda.sources ]]; then
+                echo "🟩 GPU NVIDIA detectada — habilitando repositório nvidia-cuda via extrepo (suporte RTX/Blackwell)..."
+                sudo DEBIAN_FRONTEND=noninteractive apt-get install -y extrepo >/dev/null 2>&1 || true
+                if [[ -f /etc/extrepo/config.yaml ]]; then
+                    sudo sed -i 's/^# - non-free$/- non-free/' /etc/extrepo/config.yaml || true
+                fi
+                sudo extrepo enable nvidia-cuda >/dev/null 2>&1 || true
+                sudo apt-get update -qq || true
+            fi
+            pkgs+=(nvidia-kernel-open-dkms nvidia-driver nvidia-settings firmware-nvidia-graphics nvidia-vulkan-icd nvidia-egl-icd libnvidia-egl-wayland1 libnvidia-egl-wayland21 libnvidia-egl-gbm1)
         fi
         if grep -qi '0x14e4' /sys/bus/pci/devices/*/vendor 2>/dev/null && lspci -nn 2>/dev/null | grep -qiE '14e4:43'; then
             pkgs+=(broadcom-sta-dkms)
@@ -547,6 +556,20 @@ install_system_packages() {
             echo "📥 Instalando pacotes ausentes (${#missing[@]}): ${missing[*]}"
             sudo apt-get update -qq
             sudo DEBIAN_FRONTEND=noninteractive apt-get install -y "${missing[@]}"
+        fi
+        if [[ "$has_nvidia_gpu" -eq 1 && -f /etc/default/grub ]]; then
+            local grub_changed=0
+            local kparam
+            for kparam in "nvidia_drm.modeset=1" "nvidia_drm.fbdev=1" "nvidia.NVreg_PreserveVideoMemoryAllocations=1"; do
+                if ! grep -qw "$kparam" /etc/default/grub; then
+                    sudo sed -i -E "s|^GRUB_CMDLINE_LINUX_DEFAULT=\"([^\"]*)\"|GRUB_CMDLINE_LINUX_DEFAULT=\"\1 ${kparam}\"|" /etc/default/grub
+                    grub_changed=1
+                fi
+            done
+            if [[ "$grub_changed" -eq 1 ]] && command -v update-grub >/dev/null 2>&1; then
+                sudo sed -i -E 's|^GRUB_CMDLINE_LINUX_DEFAULT=" +|GRUB_CMDLINE_LINUX_DEFAULT="|' /etc/default/grub
+                sudo update-grub || true
+            fi
         fi
     elif command -v pacman >/dev/null 2>&1; then
         echo "📦 Distro Arch Linux detectada — verificando pacotes via pacman..."
