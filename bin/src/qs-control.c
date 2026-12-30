@@ -694,9 +694,12 @@ static void apply_power_profile(int profile) {
         max_perf = "100";
     }
 
-    // Grava no_turbo e max_perf_pct
-    int turbo_writable = (access("/sys/devices/system/cpu/intel_pstate/no_turbo", W_OK) == 0);
-    if (!turbo_writable) {
+    // Grava no_turbo e max_perf_pct (apenas se intel_pstate / EPP existirem no kernel)
+    int has_turbo = (access("/sys/devices/system/cpu/intel_pstate/no_turbo", F_OK) == 0);
+    int has_epp = (access("/sys/devices/system/cpu/cpu0/cpufreq/energy_performance_preference", F_OK) == 0);
+    int turbo_writable = (!has_turbo || access("/sys/devices/system/cpu/intel_pstate/no_turbo", W_OK) == 0);
+    int epp_writable = (!has_epp || access("/sys/devices/system/cpu/cpu0/cpufreq/energy_performance_preference", W_OK) == 0);
+    if (!turbo_writable || !epp_writable) {
         ensure_tmpfiles_template();
 
         time_t now = time(NULL);
@@ -970,7 +973,8 @@ static void print_power_info(void) {
     else if (profile == 1) pname = "BALANCEADO (Balanced)";
     else if (profile == 2) pname = "DESEMPENHO (Performance)";
 
-    int turbo_writable = (access("/sys/devices/system/cpu/intel_pstate/no_turbo", W_OK) == 0);
+    int has_turbo = (access("/sys/devices/system/cpu/intel_pstate/no_turbo", F_OK) == 0);
+    int turbo_writable = (!has_turbo || access("/sys/devices/system/cpu/intel_pstate/no_turbo", W_OK) == 0);
     int no_turbo = read_int_file("/sys/devices/system/cpu/intel_pstate/no_turbo");
     int max_perf = read_int_file("/sys/devices/system/cpu/intel_pstate/max_perf_pct");
 

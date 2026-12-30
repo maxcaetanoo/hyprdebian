@@ -91,6 +91,8 @@ PanelWindow {
             if (typeof holdEditTimer !== "undefined") holdEditTimer.stop();
             if (typeof editInactivityTimer !== "undefined") editInactivityTimer.stop();
             if (typeof tileUnflipTimer !== "undefined") tileUnflipTimer.stop();
+        } else if (root.isPrimaryInstance && root.gpuMissingTools) {
+            WidgetManager.maybeAutoInstallGpuTools(false);
         }
     }
 
@@ -207,12 +209,6 @@ PanelWindow {
     property bool gpuMissingTools: false
     property string gpuMissingReason: ""
     property string gpuInstallPackages: ""
-
-    onIsWidgetVisibleChanged: {
-        if (root.isPrimaryInstance && root.isWidgetVisible && root.gpuMissingTools) {
-            WidgetManager.maybeAutoInstallGpuTools(false);
-        }
-    }
 
     onGpuMissingToolsChanged: {
         if (root.isPrimaryInstance && root.isWidgetVisible && root.gpuMissingTools) {
