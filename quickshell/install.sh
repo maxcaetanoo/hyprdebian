@@ -390,6 +390,58 @@ EOF
             "${BIN_DIR}/wal-theme" --refresh-kvantum >/dev/null 2>&1 || true
         fi
     fi
+
+    # 11. Garantir manifesto Native Messaging do Pywalfox (legado + XDG)
+    ensure_pywalfox_manifest 0
+}
+
+ensure_pywalfox_manifest() {
+    local force_register="${1:-0}"
+    export PATH="${BIN_DIR}:${PATH}"
+    local pf_bin=""
+    if [[ -x "${BIN_DIR}/pywalfox" ]]; then
+        pf_bin="${BIN_DIR}/pywalfox"
+    elif command -v pywalfox >/dev/null 2>&1; then
+        pf_bin="$(command -v pywalfox)"
+    else
+        return 0
+    fi
+
+    local legacy_manifest="${HOME}/.mozilla/native-messaging-hosts/pywalfox.json"
+    local xdg_manifest="${HOME}/.config/mozilla/native-messaging-hosts/pywalfox.json"
+    local has_xdg_mozilla=0
+    [[ -d "${HOME}/.config/mozilla" ]] && has_xdg_mozilla=1
+
+    local pf_profile_args=()
+    if [[ -f "${HOME}/.config/mozilla/firefox/profiles.ini" ]]; then
+        pf_profile_args=(--profile-path "${HOME}/.config/mozilla/firefox")
+    elif [[ -f "${HOME}/.mozilla/firefox/profiles.ini" ]]; then
+        pf_profile_args=(--profile-path "${HOME}/.mozilla/firefox")
+    fi
+
+    local needs_legacy=0
+    if [[ "$force_register" -eq 1 ]] || [[ ! -f "$legacy_manifest" ]] || ! grep -qF "\"${pf_bin}\"" "$legacy_manifest" 2>/dev/null; then
+        needs_legacy=1
+    fi
+
+    local needs_xdg=0
+    if [[ "$has_xdg_mozilla" -eq 1 ]]; then
+        if [[ "$force_register" -eq 1 ]] || [[ ! -f "$xdg_manifest" ]] || ! grep -qF "\"${pf_bin}\"" "$xdg_manifest" 2>/dev/null; then
+            needs_xdg=1
+        fi
+    fi
+
+    # Firefox ESR/147+ pode usar perfis em ~/.config/mozilla/firefox mas ainda buscar
+    # native-messaging-hosts em ~/.mozilla/native-messaging-hosts (Mozilla Bug 2005167).
+    if [[ "$needs_legacy" -eq 1 ]]; then
+        mkdir -p "${HOME}/.mozilla/native-messaging-hosts"
+        "$pf_bin" install --executable "$pf_bin" --manifest-path "${HOME}/.mozilla/native-messaging-hosts" "${pf_profile_args[@]}" >/dev/null 2>&1 || true
+    fi
+
+    if [[ "$needs_xdg" -eq 1 ]]; then
+        mkdir -p "${HOME}/.config/mozilla/native-messaging-hosts"
+        "$pf_bin" install --executable "$pf_bin" --manifest-path "${HOME}/.config/mozilla/native-messaging-hosts" "${pf_profile_args[@]}" >/dev/null 2>&1 || true
+    fi
 }
 
 if [[ "$ENSURE_ONLY" -eq 1 ]]; then
@@ -828,32 +880,12 @@ install_pywal_and_pywalfox() {
     fi
 
     if command -v pywalfox >/dev/null 2>&1; then
-        local pf_manifest_dir=""
-        local pf_profile_args=()
-        if [[ -d "${HOME}/.config/mozilla" ]] && [[ ! -d "${HOME}/.mozilla" ]]; then
-            # Firefox 147+ (XDG): não criar ~/.mozilla para não quebrar a detecção de perfil XDG
-            pf_manifest_dir="${HOME}/.config/mozilla/native-messaging-hosts"
-            if [[ -f "${HOME}/.config/mozilla/firefox/profiles.ini" ]]; then
-                pf_profile_args=(--profile-path "${HOME}/.config/mozilla/firefox")
+        ensure_pywalfox_manifest 1
+        if [[ -f "${HOME}/.mozilla/native-messaging-hosts/pywalfox.json" ]]; then
+            echo "   ✓ pywalfox host nativo registrado em ~/.mozilla/native-messaging-hosts/pywalfox.json"
+            if [[ -f "${HOME}/.config/mozilla/native-messaging-hosts/pywalfox.json" ]]; then
+                echo "   ✓ pywalfox host nativo XDG registrado em ~/.config/mozilla/native-messaging-hosts/pywalfox.json"
             fi
-        else
-            pf_manifest_dir="${HOME}/.mozilla/native-messaging-hosts"
-            if [[ -f "${HOME}/.mozilla/firefox/profiles.ini" ]]; then
-                pf_profile_args=(--profile-path "${HOME}/.mozilla/firefox")
-            fi
-        fi
-
-        mkdir -p "$pf_manifest_dir"
-        pywalfox install --manifest-path "$pf_manifest_dir" "${pf_profile_args[@]}" >/dev/null 2>&1 || true
-
-        # Se ambos os diretórios já existirem, registra também no caminho XDG
-        if [[ -d "${HOME}/.config/mozilla" ]] && [[ "$pf_manifest_dir" != "${HOME}/.config/mozilla/native-messaging-hosts" ]]; then
-            mkdir -p "${HOME}/.config/mozilla/native-messaging-hosts"
-            pywalfox install --manifest-path "${HOME}/.config/mozilla/native-messaging-hosts" >/dev/null 2>&1 || true
-        fi
-
-        if [[ -f "${pf_manifest_dir}/pywalfox.json" ]]; then
-            echo "   ✓ pywalfox host nativo registrado em ${pf_manifest_dir}/pywalfox.json"
         else
             record_warning "pywalfox instalado, mas manifesto Firefox não foi encontrado (rode 'pywalfox install' após abrir o Firefox)"
         fi
@@ -871,6 +903,9 @@ install_pywal_and_pywalfox() {
         fi
     fi
     if command -v pywalfox >/dev/null 2>&1 && [[ -s "${WAL_CACHE_DIR}/colors.json" ]]; then
+        local pf_mode="dark"
+        [[ -f "${QS_CACHE_DIR}/mode" ]] && pf_mode="$(tr -d ' \r\n' < "${QS_CACHE_DIR}/mode" 2>/dev/null || echo dark)"
+        [[ "$pf_mode" == "light" || "$pf_mode" == "dark" ]] && pywalfox "$pf_mode" >/dev/null 2>&1 || true
         pywalfox update >/dev/null 2>&1 || true
     fi
 }
