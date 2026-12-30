@@ -22,6 +22,11 @@ function M.setup(ctx)
     local cursorTheme = ctx.resolveActiveCursorTheme()
     ctx.cursorTheme = cursorTheme
 
+    local currentPath = os.getenv("PATH") or "/usr/local/bin:/usr/bin:/bin"
+    local userBin = ctx.userHome .. "/.local/bin"
+    if not (":" .. currentPath .. ":"):find(":" .. userBin .. ":", 1, true) then
+        hl.env("PATH", userBin .. ":" .. currentPath)
+    end
     hl.env("XCURSOR_THEME", cursorTheme)
     hl.env("HYPRCURSOR_THEME", cursorTheme)
     hl.env("XCURSOR_SIZE", "24")

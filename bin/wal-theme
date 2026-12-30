@@ -7,6 +7,8 @@
 
 set -e
 
+export PATH="${HOME}/.local/bin:${PATH}"
+
 CACHE_DIR="${HOME}/.cache/wal"
 QS_CACHE_DIR="${HOME}/.cache/quickshell"
 MODE_FILE="${CACHE_DIR}/current_mode"

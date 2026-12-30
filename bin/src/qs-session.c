@@ -12,6 +12,39 @@
 #include <limits.h>
 #include "qs-paths.h"
 
+// Garante que ~/.local/bin esteja no PATH do processo e de qualquer filho (ex.: quickshell -d)
+static void ensure_user_bin_in_path(void) {
+    char bin_dir[256] = {0};
+    int bn = snprintf(bin_dir, sizeof(bin_dir), "%.190s/.local/bin", qs_get_home());
+    if (bn <= 0 || (size_t)bn >= sizeof(bin_dir)) return;
+
+    const char *cur_path = getenv("PATH");
+    if (cur_path && cur_path[0] != '\0') {
+        size_t bin_len = strlen(bin_dir);
+        const char *p = cur_path;
+        while (*p != '\0') {
+            const char *colon = strchr(p, ':');
+            size_t seg_len = colon ? (size_t)(colon - p) : strlen(p);
+            if (seg_len == bin_len && strncmp(p, bin_dir, bin_len) == 0) {
+                return;
+            }
+            if (!colon) break;
+            p = colon + 1;
+        }
+        char new_path[4096] = {0};
+        int n = snprintf(new_path, sizeof(new_path), "%s:%s", bin_dir, cur_path);
+        if (n > 0 && (size_t)n < sizeof(new_path)) {
+            setenv("PATH", new_path, 1);
+        }
+    } else {
+        char new_path[1024] = {0};
+        int n = snprintf(new_path, sizeof(new_path), "%s:/usr/local/bin:/usr/bin:/bin", bin_dir);
+        if (n > 0 && (size_t)n < sizeof(new_path)) {
+            setenv("PATH", new_path, 1);
+        }
+    }
+}
+
 // Garante que HYPRLAND_INSTANCE_SIGNATURE esteja configurado para hyprctl
 static void ensure_hyprland_signature(void) {
     if (getenv("HYPRLAND_INSTANCE_SIGNATURE") != NULL) {
@@ -311,6 +344,7 @@ int main(int argc, char *argv[]) {
     }
 
     const char *action = argv[1];
+    ensure_user_bin_in_path();
 
     if (strcmp(action, "reload") == 0) {
         ensure_hyprland_signature();

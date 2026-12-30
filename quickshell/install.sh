@@ -815,10 +815,32 @@ install_pywal_and_pywalfox() {
     fi
 
     if command -v pywalfox >/dev/null 2>&1; then
-        mkdir -p "${HOME}/.mozilla/native-messaging-hosts"
-        pywalfox install >/dev/null 2>&1 || true
-        if [[ -f "${HOME}/.mozilla/native-messaging-hosts/pywalfox.json" ]]; then
-            echo "   ✓ pywalfox host nativo registrado em ~/.mozilla/native-messaging-hosts/pywalfox.json"
+        local pf_manifest_dir=""
+        local pf_profile_args=()
+        if [[ -d "${HOME}/.config/mozilla" ]] && [[ ! -d "${HOME}/.mozilla" ]]; then
+            # Firefox 147+ (XDG): não criar ~/.mozilla para não quebrar a detecção de perfil XDG
+            pf_manifest_dir="${HOME}/.config/mozilla/native-messaging-hosts"
+            if [[ -f "${HOME}/.config/mozilla/firefox/profiles.ini" ]]; then
+                pf_profile_args=(--profile-path "${HOME}/.config/mozilla/firefox")
+            fi
+        else
+            pf_manifest_dir="${HOME}/.mozilla/native-messaging-hosts"
+            if [[ -f "${HOME}/.mozilla/firefox/profiles.ini" ]]; then
+                pf_profile_args=(--profile-path "${HOME}/.mozilla/firefox")
+            fi
+        fi
+
+        mkdir -p "$pf_manifest_dir"
+        pywalfox install --manifest-path "$pf_manifest_dir" "${pf_profile_args[@]}" >/dev/null 2>&1 || true
+
+        # Se ambos os diretórios já existirem, registra também no caminho XDG
+        if [[ -d "${HOME}/.config/mozilla" ]] && [[ "$pf_manifest_dir" != "${HOME}/.config/mozilla/native-messaging-hosts" ]]; then
+            mkdir -p "${HOME}/.config/mozilla/native-messaging-hosts"
+            pywalfox install --manifest-path "${HOME}/.config/mozilla/native-messaging-hosts" >/dev/null 2>&1 || true
+        fi
+
+        if [[ -f "${pf_manifest_dir}/pywalfox.json" ]]; then
+            echo "   ✓ pywalfox host nativo registrado em ${pf_manifest_dir}/pywalfox.json"
         else
             record_warning "pywalfox instalado, mas manifesto Firefox não foi encontrado (rode 'pywalfox install' após abrir o Firefox)"
         fi
