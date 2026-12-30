@@ -511,19 +511,7 @@ if [[ "$DEPLOY_ONLY" -ne 1 && "$BUILD_ONLY" -ne 1 && -z "$TARGET_PHASE" ]]; then
     fi
 fi
 
-# ==============================================================================
-# FASE 1 — PREPARAÇÃO, DEPLOY DE ARQUIVOS E PACOTES DO SISTEMA
-# ==============================================================================
-if should_run_phase 1; then
-    echo ""
-    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-    echo "  FASE 1/3 — Preparação, Arquivos de Configuração e Pacotes"
-    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-
-    if [[ "$REPLACE_MODE" -eq 1 ]]; then
-        prepare_replace_migration
-    fi
-
+deploy_repo_files() {
     echo "📂 Separando e instalando componentes para o usuário $(whoami) (${TARGET_HOME})..."
     echo "   • hypr/       -> ${HYPR_DIR}"
     sync_component "${REPO_DIR}/hypr" "${HYPR_DIR}"
@@ -553,6 +541,25 @@ if should_run_phase 1; then
         "${BIN_DIR}/src/install-pam-qs-fprint.sh" \
         "${BIN_DIR}/src/fix-validity-usb.sh" \
         "${QS_DIR}/install.sh" 2>/dev/null || true
+}
+
+DEPLOYED_FILES=0
+
+# ==============================================================================
+# FASE 1 — PREPARAÇÃO, DEPLOY DE ARQUIVOS E PACOTES DO SISTEMA
+# ==============================================================================
+if should_run_phase 1; then
+    echo ""
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    echo "  FASE 1/3 — Preparação, Arquivos de Configuração e Pacotes"
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+
+    if [[ "$REPLACE_MODE" -eq 1 ]]; then
+        prepare_replace_migration
+    fi
+
+    deploy_repo_files
+    DEPLOYED_FILES=1
 
     if [[ "$DEPLOY_ONLY" -eq 1 ]]; then
         echo "✅ Arquivos separados e sincronizados com sucesso para ${TARGET_HOME}!"
@@ -583,6 +590,10 @@ fi
 # FASE 2 — COMPILAÇÃO NATIVA DOS BACKENDS C/C++
 # ==============================================================================
 if should_run_phase 2 && [[ "$OPT_COMPILE" -eq 1 ]]; then
+    if [[ "$DEPLOYED_FILES" -ne 1 ]]; then
+        deploy_repo_files
+        DEPLOYED_FILES=1
+    fi
     echo ""
     echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
     echo "  FASE 2/3 — Compilação Nativa dos Backends C/C++"
@@ -667,6 +678,10 @@ activate_live_session() {
 # FASE 3 — PYWAL / PYWALFOX, TEMAS, ÍCONES, SDDM, SERVIÇOS E ATIVAÇÃO
 # ==============================================================================
 if should_run_phase 3; then
+    if [[ "$DEPLOYED_FILES" -ne 1 ]]; then
+        deploy_repo_files
+        DEPLOYED_FILES=1
+    fi
     echo ""
     echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
     echo "  FASE 3/3 — Pywal / Pywalfox, Temas, Ícones, SDDM e Serviços"

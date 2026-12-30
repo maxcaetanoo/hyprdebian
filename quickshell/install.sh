@@ -751,6 +751,16 @@ install_pywal_and_pywalfox() {
     echo "🎨 Configurando Pywal16 (backend colorthief) e Pywalfox..."
     export PATH="${BIN_DIR}:${PATH}"
 
+    if ! command -v pipx >/dev/null 2>&1 && [[ "$USE_SUDO" -eq 1 ]] && command -v sudo >/dev/null 2>&1; then
+        if command -v apt-get >/dev/null 2>&1; then
+            sudo DEBIAN_FRONTEND=noninteractive apt-get install -y pipx python3-venv >/dev/null 2>&1 || true
+        elif command -v pacman >/dev/null 2>&1; then
+            sudo pacman -Sy --needed --noconfirm python-pipx >/dev/null 2>&1 || true
+        elif command -v dnf >/dev/null 2>&1; then
+            sudo dnf install -y pipx >/dev/null 2>&1 || true
+        fi
+    fi
+
     local pipx_ok=0
     if command -v pipx >/dev/null 2>&1; then
         pipx_ok=1
