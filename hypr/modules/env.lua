@@ -37,18 +37,10 @@ function M.setup(ctx)
     hl.env("ELECTRON_OZONE_PLATFORM_HINT", "auto")
 
     local hasIntel  = hasGpuVendor("0x8086")
+    local hasAmd    = hasGpuVendor("0x1002")
     local hasNvidia = hasGpuVendor("0x10de")
 
-    if hasIntel and not hasNvidia then
-        hl.env("MESA_LOADER_DRIVER_OVERRIDE", "iris")
-        if ctx.firstExistingPath({
-            "/usr/lib/x86_64-linux-gnu/dri/iHD_drv_video.so",
-            "/usr/lib/dri/iHD_drv_video.so",
-            "/usr/lib64/dri/iHD_drv_video.so",
-        }) then
-            hl.env("LIBVA_DRIVER_NAME", "iHD")
-        end
-    elseif hasNvidia then
+    if hasNvidia and not hasIntel and not hasAmd then
         hl.env("LIBVA_DRIVER_NAME", "nvidia")
         hl.env("__GLX_VENDOR_LIBRARY_NAME", "nvidia")
         hl.env("GBM_BACKEND", "nvidia-drm")
@@ -58,6 +50,23 @@ function M.setup(ctx)
         })
         if nvidiaEgl then
             hl.env("__EGL_VENDOR_LIBRARY_FILENAMES", nvidiaEgl)
+        end
+    elseif hasIntel and not hasNvidia then
+        hl.env("MESA_LOADER_DRIVER_OVERRIDE", "iris")
+        if ctx.firstExistingPath({
+            "/usr/lib/x86_64-linux-gnu/dri/iHD_drv_video.so",
+            "/usr/lib/dri/iHD_drv_video.so",
+            "/usr/lib64/dri/iHD_drv_video.so",
+        }) then
+            hl.env("LIBVA_DRIVER_NAME", "iHD")
+        end
+    elseif hasAmd and not hasNvidia then
+        if ctx.firstExistingPath({
+            "/usr/lib/x86_64-linux-gnu/dri/radeonsi_drv_video.so",
+            "/usr/lib/dri/radeonsi_drv_video.so",
+            "/usr/lib64/dri/radeonsi_drv_video.so",
+        }) then
+            hl.env("LIBVA_DRIVER_NAME", "radeonsi")
         end
     end
 end

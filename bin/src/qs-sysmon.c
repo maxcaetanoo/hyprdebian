@@ -436,7 +436,7 @@ static void refresh_gpu_paths_and_status(SysMeta *meta) {
         if (!meta->gpu_has_driver) {
             meta->gpu_missing_tools = true;
             snprintf(meta->gpu_missing_reason, sizeof(meta->gpu_missing_reason), "nvidia-driver");
-            snprintf(meta->gpu_install_pkgs, sizeof(meta->gpu_install_pkgs), "nvidia-kernel-open-dkms nvidia-driver nvidia-settings libnvidia-ml1");
+            snprintf(meta->gpu_install_pkgs, sizeof(meta->gpu_install_pkgs), "nvidia-driver nvidia-settings libnvidia-ml1 nvidia-smi");
         } else if (!has_nvml && meta->gpu_nvidia_smi_path[0] == '\0') {
             meta->gpu_missing_tools = true;
             snprintf(meta->gpu_missing_reason, sizeof(meta->gpu_missing_reason), "libnvidia-ml1");
@@ -464,7 +464,7 @@ static void refresh_gpu_paths_and_status(SysMeta *meta) {
         if (!meta->gpu_has_driver) {
             meta->gpu_missing_tools = true;
             snprintf(meta->gpu_missing_reason, sizeof(meta->gpu_missing_reason), "amdgpu-firmware");
-            snprintf(meta->gpu_install_pkgs, sizeof(meta->gpu_install_pkgs), "firmware-amd-graphics mesa-vulkan-drivers radeontop");
+            snprintf(meta->gpu_install_pkgs, sizeof(meta->gpu_install_pkgs), "firmware-amd-graphics mesa-vulkan-drivers mesa-va-drivers radeontop");
         }
         return;
     }
@@ -472,6 +472,7 @@ static void refresh_gpu_paths_and_status(SysMeta *meta) {
     if (strcmp(meta->gpu_vendor, "intel") == 0) {
         if (meta->gpu_card_dir[0] != '\0') {
             char candidate[512];
+            /* i915 driver sysfs */
             if (snprintf(candidate, sizeof(candidate), "%.255s/gt/gt0/rc6_residency_ms", meta->gpu_card_dir) < (int)sizeof(candidate)) {
                 if (access(candidate, R_OK) == 0) {
                     snprintf(meta->gpu_rc6_path, sizeof(meta->gpu_rc6_path), "%s", candidate);
@@ -480,6 +481,19 @@ static void refresh_gpu_paths_and_status(SysMeta *meta) {
                         snprintf(meta->gpu_act_freq_path, sizeof(meta->gpu_act_freq_path), "%.255s/gt_cur_freq_mhz", meta->gpu_card_dir);
                     }
                     snprintf(meta->gpu_max_freq_path, sizeof(meta->gpu_max_freq_path), "%.255s/gt_RP0_freq_mhz", meta->gpu_card_dir);
+                }
+            }
+            /* xe driver sysfs (Intel Arc / Core Ultra) */
+            if (meta->gpu_rc6_path[0] == '\0') {
+                if (snprintf(candidate, sizeof(candidate), "%.255s/device/tile0/gt0/gtidle/idle_residency_ms", meta->gpu_card_dir) < (int)sizeof(candidate)) {
+                    if (access(candidate, R_OK) == 0) {
+                        snprintf(meta->gpu_rc6_path, sizeof(meta->gpu_rc6_path), "%s", candidate);
+                        snprintf(meta->gpu_act_freq_path, sizeof(meta->gpu_act_freq_path), "%.255s/device/tile0/gt0/freq0/act_freq", meta->gpu_card_dir);
+                        if (access(meta->gpu_act_freq_path, R_OK) != 0) {
+                            snprintf(meta->gpu_act_freq_path, sizeof(meta->gpu_act_freq_path), "%.255s/device/tile0/gt0/freq0/cur_freq", meta->gpu_card_dir);
+                        }
+                        snprintf(meta->gpu_max_freq_path, sizeof(meta->gpu_max_freq_path), "%.255s/device/tile0/gt0/freq0/max_freq", meta->gpu_card_dir);
+                    }
                 }
             }
         }

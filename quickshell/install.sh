@@ -516,22 +516,28 @@ install_system_packages() {
             pkgs+=(amd64-microcode)
         fi
         if [[ "$has_intel_gpu" -eq 1 ]]; then
-            pkgs+=(intel-media-va-driver vainfo firmware-intel-graphics)
+            pkgs+=(intel-media-va-driver vainfo firmware-intel-graphics intel-gpu-tools)
         fi
         if [[ "$has_amd_gpu" -eq 1 ]]; then
-            pkgs+=(firmware-amd-graphics)
+            pkgs+=(firmware-amd-graphics mesa-va-drivers radeontop vainfo)
         fi
         if [[ "$has_nvidia_gpu" -eq 1 ]]; then
             if [[ ! -f /etc/apt/sources.list.d/extrepo_nvidia-cuda.sources ]]; then
-                echo "🟩 GPU NVIDIA detectada — habilitando repositório nvidia-cuda via extrepo (suporte RTX/Blackwell)..."
+                echo "🟩 GPU NVIDIA detectada — configurando repositório nvidia-cuda via extrepo..."
                 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y extrepo >/dev/null 2>&1 || true
                 if [[ -f /etc/extrepo/config.yaml ]]; then
                     sudo sed -i 's/^# - non-free$/- non-free/' /etc/extrepo/config.yaml || true
                 fi
-                sudo extrepo enable nvidia-cuda >/dev/null 2>&1 || true
+                if ! sudo extrepo enable nvidia-cuda >/dev/null 2>&1 && [[ -f /etc/extrepo/config.yaml ]]; then
+                    sudo sed -i -E 's/^version: .*/version: trixie/' /etc/extrepo/config.yaml || true
+                    sudo extrepo enable nvidia-cuda >/dev/null 2>&1 || true
+                fi
                 sudo apt-get update -qq || true
             fi
-            pkgs+=(nvidia-kernel-open-dkms nvidia-driver nvidia-settings firmware-nvidia-graphics nvidia-vulkan-icd nvidia-egl-icd libnvidia-egl-wayland1 libnvidia-egl-wayland21 libnvidia-egl-gbm1)
+            if lspci -nn 2>/dev/null | grep -qiE 'RTX 50|Blackwell|GB20[0-9]|RTX 40|AD10[0-9]'; then
+                pkgs+=(nvidia-kernel-open-dkms)
+            fi
+            pkgs+=(nvidia-driver nvidia-smi nvidia-settings libnvidia-ml1 firmware-nvidia-graphics nvidia-vulkan-icd nvidia-egl-icd libnvidia-egl-wayland1 libnvidia-egl-wayland21 libnvidia-egl-gbm1)
         fi
         if grep -qi '0x14e4' /sys/bus/pci/devices/*/vendor 2>/dev/null && lspci -nn 2>/dev/null | grep -qiE '14e4:43'; then
             pkgs+=(broadcom-sta-dkms)
