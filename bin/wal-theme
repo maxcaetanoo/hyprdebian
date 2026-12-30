@@ -900,6 +900,7 @@ if command -v pywalfox >/dev/null 2>&1; then
     pywalfox "$TARGET_MODE" 2>/dev/null || true
     pywalfox update 2>/dev/null || true
 fi
+pkill -USR1 -x kitty >/dev/null 2>&1 || true
 
 # 1. Definir o tema de ícones e cursores correspondente à família escolhida e ao modo ativo (Dark / Light)
 ICON_FAMILY="slot"

@@ -242,11 +242,24 @@ ensure_user_config() {
         cp -an "${ASSETS_DIR}/wal/colorschemes/." "${HOME}/.config/wal/colorschemes/" 2>/dev/null || true
     fi
 
-    # 2b. Tema GTK3/GTK4, symlink ~/.icons e cursor padrão Bibata-Modern-Ice
+    # 2b. Tema GTK3/GTK4, symlink ~/.icons, cursor padrão Bibata-Modern-Ice e configs Kitty/Fuzzel
     if [[ -f "${ASSETS_DIR}/gtk/settings.ini" ]]; then
         mkdir -p "${HOME}/.config/gtk-3.0" "${HOME}/.config/gtk-4.0"
         [[ -f "${HOME}/.config/gtk-3.0/settings.ini" ]] || cp -f "${ASSETS_DIR}/gtk/settings.ini" "${HOME}/.config/gtk-3.0/settings.ini"
         [[ -f "${HOME}/.config/gtk-4.0/settings.ini" ]] || cp -f "${ASSETS_DIR}/gtk/settings.ini" "${HOME}/.config/gtk-4.0/settings.ini"
+    fi
+    if [[ -f "${ASSETS_DIR}/kitty/kitty.conf" ]]; then
+        mkdir -p "${HOME}/.config/kitty"
+        if [[ ! -s "${HOME}/.config/kitty/kitty.conf" ]]; then
+            cp -f "${ASSETS_DIR}/kitty/kitty.conf" "${HOME}/.config/kitty/kitty.conf"
+            pkill -USR1 -x kitty >/dev/null 2>&1 || true
+        fi
+    fi
+    if [[ -f "${ASSETS_DIR}/fuzzel/fuzzel.ini" ]]; then
+        mkdir -p "${HOME}/.config/fuzzel"
+        if [[ ! -s "${HOME}/.config/fuzzel/fuzzel.ini" ]]; then
+            cp -f "${ASSETS_DIR}/fuzzel/fuzzel.ini" "${HOME}/.config/fuzzel/fuzzel.ini"
+        fi
     fi
     mkdir -p "${HOME}/.local/share/icons/default"
     if [[ ! -L "${HOME}/.icons" ]]; then
