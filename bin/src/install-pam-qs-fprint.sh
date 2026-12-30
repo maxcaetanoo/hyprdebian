@@ -164,8 +164,8 @@ EOF
     echo "Updated $POLKIT_PAM for parallel Quickshell Polkit fingerprint/password"
 fi
 
-# SDDM dual-mode (senha instantânea ou digital com senha vazia) se SDDM + pam_fprintd existirem
-if [ -f "$SDDM_PAM" ] && [ -f "$PAM_DIR/pam_fprintd.so" ]; then
+# SDDM dual-mode (senha instantânea ou digital com senha vazia via pam_qs_fprint.so)
+if [ -f "$SDDM_PAM" ] && [ -f "$PAM_DIR/pam_qs_fprint.so" ]; then
 
     if ! grep -qF "$SDDM_HELPER" "$SDDM_PAM" 2>/dev/null && grep -qE '^@include common-auth' "$SDDM_PAM" 2>/dev/null; then
         if [ ! -f "$SDDM_BACKUP" ]; then
@@ -180,7 +180,7 @@ if [ -f "$SDDM_PAM" ] && [ -f "$PAM_DIR/pam_fprintd.so" ]; then
                 print "# 2. Se foi digitada uma senha não-vazia incorreta, recusa imediatamente sem travar 10s no leitor"
                 print "auth    [success=ok ignore=ignore default=1] pam_exec.so quiet quiet_log expose_authtok " helper
                 print "# 3. Senha vazia (escuta automática no boot, Enter vazio ou clique no ícone 󰈷): desbloqueia pela digital"
-                print "auth    [success=1 default=ignore]      pam_fprintd.so max-tries=4 timeout=15"
+                print "auth    [success=1 default=ignore]      pam_qs_fprint.so sddm max-tries=4 timeout=10"
                 print "auth    requisite                       pam_deny.so"
                 print "auth    required                        pam_permit.so"
                 done=1
@@ -190,7 +190,13 @@ if [ -f "$SDDM_PAM" ] && [ -f "$PAM_DIR/pam_fprintd.so" ]; then
         ' "$SDDM_PAM" > "$TMP_SDDM"
         chmod 0644 "$TMP_SDDM"
         mv -f "$TMP_SDDM" "$SDDM_PAM"
-        echo "Updated $SDDM_PAM for instant password or fingerprint unlock"
+        echo "Updated $SDDM_PAM for instant password or pam_qs_fprint fingerprint unlock"
+    elif grep -q "pam_fprintd.so" "$SDDM_PAM" 2>/dev/null; then
+        TMP_SDDM="$(mktemp /etc/pam.d/.sddm.XXXXXX)"
+        sed -E 's|^auth[[:space:]]+\[success=1 default=ignore\][[:space:]]+pam_fprintd\.so.*|auth    [success=1 default=ignore]      pam_qs_fprint.so sddm max-tries=4 timeout=10|' "$SDDM_PAM" > "$TMP_SDDM"
+        chmod 0644 "$TMP_SDDM"
+        mv -f "$TMP_SDDM" "$SDDM_PAM"
+        echo "Migrated $SDDM_PAM from pam_fprintd.so to pam_qs_fprint.so sddm"
     fi
 fi
 

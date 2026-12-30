@@ -17,13 +17,6 @@ qs-wallpaper
 qs-auth
 qs-polkit
 qs-timer
-qs-clipboard
-qs-display
-qs-media
-qs-sddm
-qs-sysmon
-qs-tray
-qs-windows
 timer
 hercules
 py7zr*

@@ -14,11 +14,29 @@ local function isTouchpadEnabled(ctx)
     return val ~= "0"
 end
 
+local function isThinkPadHost()
+    for _, path in ipairs({
+        "/sys/class/dmi/id/product_version",
+        "/sys/class/dmi/id/product_family",
+        "/sys/class/dmi/id/product_name",
+    }) do
+        local f = io.open(path, "r")
+        if f then
+            local val = (f:read("*l") or ""):lower()
+            f:close()
+            if val:find("thinkpad", 1, true) then
+                return true
+            end
+        end
+    end
+    return false
+end
+
 function M.setup(ctx)
     hl.config({
         input = {
             kb_layout  = "br",
-            kb_variant = "thinkpad",
+            kb_variant = isThinkPadHost() and "thinkpad" or "",
             kb_model   = "",
             kb_options = "",
             kb_rules   = "",

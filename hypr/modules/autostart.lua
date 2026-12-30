@@ -74,12 +74,17 @@ local function runDeferredAutostart(ctx)
     hl.exec_cmd(ctx.userBinDir .. "/qs-brightness daemon")
     hl.exec_cmd(ctx.userBinDir .. "/qs-calendar daemon")
 
+    -- Aplicativos pessoais em segundo plano (portáveis: só executam se presentes)
+    hl.exec_cmd([[sh -c 'command -v openrgb >/dev/null 2>&1 && (pgrep -x openrgb >/dev/null 2>&1 || openrgb --startminimized -p No-light >/dev/null 2>&1 &)']])
+    hl.exec_cmd([[sh -c '[ -f "$HOME/.config/plex-docker/docker-compose.yml" ] && command -v docker >/dev/null 2>&1 && docker compose -f "$HOME/.config/plex-docker/docker-compose.yml" up -d >/dev/null 2>&1 &']])
+    hl.exec_cmd([[sh -c 'command -v input-remapper-control >/dev/null 2>&1 && input-remapper-control --command autoload >/dev/null 2>&1 &']])
+
     dismissHyprlandNotifications()
     hl.timer(dismissHyprlandNotifications, { timeout = 500, type = "oneshot" })
 end
 
 local function launchQuickshell()
-    hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XCURSOR_THEME HYPRCURSOR_THEME XCURSOR_SIZE HYPRCURSOR_SIZE LD_LIBRARY_PATH QT_PLUGIN_PATH QT_QPA_PLATFORMTHEME QSG_RHI_BACKEND QML_DISABLE_DISTANCEFIELD MESA_LOADER_DRIVER_OVERRIDE ELECTRON_OZONE_PLATFORM_HINT LIBVA_DRIVER_NAME __GLX_VENDOR_LIBRARY_NAME GBM_BACKEND NVD_BACKEND && env -u QT_QUICK_BACKEND QSG_RHI_BACKEND=opengl QML_DISABLE_DISTANCEFIELD=1 quickshell -d")
+    hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XCURSOR_THEME HYPRCURSOR_THEME XCURSOR_SIZE HYPRCURSOR_SIZE LD_LIBRARY_PATH QT_PLUGIN_PATH QT_QPA_PLATFORMTHEME QSG_RHI_BACKEND QML_DISABLE_DISTANCEFIELD MESA_LOADER_DRIVER_OVERRIDE ELECTRON_OZONE_PLATFORM_HINT LIBVA_DRIVER_NAME __GLX_VENDOR_LIBRARY_NAME GBM_BACKEND NVD_BACKEND __EGL_VENDOR_LIBRARY_FILENAMES && env -u QT_QUICK_BACKEND QSG_RHI_BACKEND=opengl QML_DISABLE_DISTANCEFIELD=1 quickshell -d")
 end
 
 function M.setup(ctx)

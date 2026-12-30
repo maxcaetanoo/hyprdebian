@@ -505,7 +505,7 @@ install_system_packages() {
             kitty dolphin dolphin-plugins kio-fuse kde-cli-tools gwenview ark filelight gnome-calculator vlc transmission-qt neovim btop fastfetch firefox-esr
             wl-clipboard grim slurp fzf fuzzel psmisc
             libnotify-bin libglib2.0-bin xdg-utils
-            playerctl brightnessctl ddcutil network-manager-gnome wpasupplicant rfkill
+            playerctl brightnessctl ddcutil network-manager-applet wpasupplicant rfkill
             blueman bluez pipewire pipewire-audio pipewire-pulse wireplumber pulseaudio-utils pipewire-bin
             sound-theme-freedesktop ffmpeg wf-recorder udiskie udisks2 ntfs-3g exfatprogs mesa-vulkan-drivers
             google-chrome-stable spotify-client spotify-client-gnome-support twingate steam-installer steam-devices
@@ -522,7 +522,13 @@ install_system_packages() {
             pkgs+=(firmware-amd-graphics)
         fi
         if [[ "$has_nvidia_gpu" -eq 1 ]]; then
-            pkgs+=(nvidia-driver firmware-nvidia-graphics nvidia-vulkan-icd)
+            pkgs+=(nvidia-driver firmware-nvidia-graphics nvidia-vulkan-icd nvidia-egl-icd libnvidia-egl-wayland1 libnvidia-egl-gbm1)
+        fi
+        if grep -qi '0x14e4' /sys/bus/pci/devices/*/vendor 2>/dev/null && lspci -nn 2>/dev/null | grep -qiE '14e4:43'; then
+            pkgs+=(broadcom-sta-dkms)
+        fi
+        if grep -qi '0x10ec' /sys/bus/pci/devices/*/vendor 2>/dev/null; then
+            pkgs+=(firmware-realtek)
         fi
         if dpkg --print-foreign-architectures 2>/dev/null | grep -qw "i386"; then
             pkgs+=(libgl1-mesa-dri:i386 libglx-mesa0:i386 mesa-vulkan-drivers:i386)
@@ -533,7 +539,7 @@ install_system_packages() {
         local missing=()
         local pkg
         for pkg in "${pkgs[@]}"; do
-            if ! dpkg -s "$pkg" >/dev/null 2>&1 && apt-cache show "$pkg" >/dev/null 2>&1; then
+            if ! dpkg -s "$pkg" >/dev/null 2>&1 && apt-cache policy "$pkg" 2>/dev/null | grep -Eq 'Candidate:[[:space:]]+[^ (]'; then
                 missing+=("$pkg")
             fi
         done

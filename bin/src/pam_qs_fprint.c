@@ -51,10 +51,12 @@ typedef struct {
     int max_tries;
     int timeout_sec;
     int is_socket_cancel;
+    int is_sddm;
 } ModuleOptions;
 
 typedef struct {
     int is_done;
+    int has_retry_hint;
     char result[64];
 } VerifyState;
 
@@ -80,6 +82,8 @@ typedef struct {
 typedef struct {
     const char *prompt_fmt;
     const char *no_match;
+    const char *retry;
+    const char *matched;
     const char *exhausted;
     const char *rearmed;
     const char *sensor_error;
@@ -89,6 +93,8 @@ typedef struct {
 static const Messages MESSAGES_EN = {
     .prompt_fmt = "[%s] Password or fingerprint for %s: ",
     .no_match = "Fingerprint not recognized, try again (%d/%d).",
+    .retry = "Swipe your finger again.",
+    .matched = "Fingerprint recognized.",
     .exhausted = "Fingerprint attempts exhausted. Type your password (empty Enter retries the fingerprint).",
     .rearmed = "Fingerprint reader listening again.",
     .sensor_error = "Fingerprint reader unavailable. Type your password.",
@@ -98,6 +104,8 @@ static const Messages MESSAGES_EN = {
 static const Messages MESSAGES_PT = {
     .prompt_fmt = "[%s] Senha ou digital para %s: ",
     .no_match = "Digital n\u00e3o reconhecida, tente novamente (%d/%d).",
+    .retry = "Tente novamente com a digital.",
+    .matched = "Digital reconhecida.",
     .exhausted = "Tentativas de digital esgotadas. Digite sua senha (Enter vazio reativa a digital).",
     .rearmed = "Leitor de digital ouvindo novamente.",
     .sensor_error = "Leitor de digital indispon\u00edvel. Digite sua senha.",
@@ -127,7 +135,7 @@ static int parse_bounded_int(const char *text, int min_value, int max_value, int
 }
 
 static ModuleOptions parse_module_options(int argc, const char **argv) {
-    ModuleOptions opts = { .max_tries = 3, .timeout_sec = 300, .is_socket_cancel = 0 };
+    ModuleOptions opts = { .max_tries = 3, .timeout_sec = 300, .is_socket_cancel = 0, .is_sddm = 0 };
     for (int i = 0; i < argc; i++) {
         if (!argv || !argv[i]) continue;
         if (strncmp(argv[i], "max-tries=", 10) == 0) {
@@ -136,6 +144,8 @@ static ModuleOptions parse_module_options(int argc, const char **argv) {
             opts.timeout_sec = parse_bounded_int(argv[i] + 8, 10, 3600, opts.timeout_sec);
         } else if (strcmp(argv[i], "socket-cancel") == 0) {
             opts.is_socket_cancel = 1;
+        } else if (strcmp(argv[i], "sddm") == 0) {
+            opts.is_sddm = 1;
         }
     }
     return opts;
@@ -224,14 +234,19 @@ static void terminal_close(TerminalSession *term) {
 
 static int on_verify_status(sd_bus_message *m, void *userdata, sd_bus_error *ret_error) {
     (void)ret_error;
-    VerifyState *state = userdata;
-    if (!m || !state) return 0;
+    FingerprintSession *fp = userdata;
+    if (!m || !fp) return 0;
     const char *result = NULL;
     int done = 0;
     if (sd_bus_message_read(m, "sb", &result, &done) < 0 || !result) return 0;
-    if (!done) return 0;
-    snprintf(state->result, sizeof(state->result), "%.63s", result);
-    state->is_done = 1;
+    if (!done) {
+        if ((monotonic_ms() - fp->started_ms) >= STALE_RESULT_MS) {
+            fp->state.has_retry_hint = 1;
+        }
+        return 0;
+    }
+    snprintf(fp->state.result, sizeof(fp->state.result), "%.63s", result);
+    fp->state.is_done = 1;
     return 0;
 }
 
@@ -293,7 +308,7 @@ static int fingerprint_open(FingerprintSession *fp, const char *username) {
 
     if (!fingerprint_has_enrolled(fp, username)) goto cleanup;
     if (sd_bus_match_signal(fp->bus, &fp->status_slot, FPRINT_SERVICE, fp->dev_path, FPRINT_DEVICE_IF,
-                            "VerifyStatus", on_verify_status, &fp->state) < 0) goto cleanup;
+                            "VerifyStatus", on_verify_status, fp) < 0) goto cleanup;
     if (fingerprint_call(fp, "Claim", "s", username) < 0) goto cleanup;
     fp->is_claimed = 1;
     if (fingerprint_start_attempt(fp) < 0) goto cleanup;
@@ -445,6 +460,80 @@ static int is_socket_peer_closed(int fd, short revents) {
     return 0;
 }
 
+// Modo não-interativo dedicado ao SDDM: descarta leituras residuais no boot e exibe
+// confirmação biométrica verde antes de devolver PAM_SUCCESS ao greeter.
+static int run_sddm_auth(pam_handle_t *pamh, const char *username,
+                         const ModuleOptions *opts, const Messages *msg) {
+    FingerprintSession fp;
+    memset(&fp, 0, sizeof(fp));
+    if (isatty(STDIN_FILENO)) return PAM_IGNORE;
+    if (fingerprint_open(&fp, username) < 0) {
+        fingerprint_close(&fp);
+        (void)pam_info(pamh, "%s", msg->sensor_error);
+        return PAM_AUTH_ERR;
+    }
+
+    int64_t deadline_ms = monotonic_ms() + (int64_t)opts->timeout_sec * 1000;
+    int rc = PAM_AUTH_ERR;
+
+    for (;;) {
+        if (monotonic_ms() >= deadline_ms) {
+            (void)pam_info(pamh, "%s", msg->timed_out);
+            break;
+        }
+
+        struct pollfd pfd;
+        memset(&pfd, 0, sizeof(pfd));
+        nfds_t nfds = 0;
+        if (fp.is_active && fp.bus) {
+            int bus_fd = sd_bus_get_fd(fp.bus);
+            int bus_events = sd_bus_get_events(fp.bus);
+            if (bus_fd >= 0) {
+                pfd.fd = bus_fd;
+                pfd.events = (short)(bus_events > 0 ? bus_events : POLLIN);
+                nfds = 1;
+            }
+        }
+
+        int pr = poll(nfds > 0 ? &pfd : NULL, nfds, compute_poll_timeout(&fp, deadline_ms));
+        if (pr < 0 && errno != EINTR) break;
+
+        if (!fp.is_active || !fp.bus) break;
+        while (sd_bus_process(fp.bus, NULL) > 0) {
+            if (fp.state.is_done) break;
+        }
+
+        if (fp.state.has_retry_hint && !fp.state.is_done) {
+            fp.state.has_retry_hint = 0;
+            (void)pam_info(pamh, "%s", msg->retry);
+            deadline_ms = monotonic_ms() + (int64_t)opts->timeout_sec * 1000;
+        }
+
+        char line[MESSAGE_MAX] = {0};
+        FingerprintEvent ev = fingerprint_handle_result(&fp, opts->max_tries);
+        if (ev == FP_EVENT_MATCH) {
+            fingerprint_close(&fp);
+            (void)pam_info(pamh, "%s", msg->matched);
+            struct timespec confirm_delay = { 0, 900L * 1000000L };
+            nanosleep(&confirm_delay, NULL);
+            return PAM_SUCCESS;
+        } else if (ev == FP_EVENT_RETRY) {
+            snprintf(line, sizeof(line), msg->no_match, fp.tries, opts->max_tries);
+            (void)pam_info(pamh, "%s", line);
+            deadline_ms = monotonic_ms() + (int64_t)opts->timeout_sec * 1000;
+        } else if (ev == FP_EVENT_EXHAUSTED) {
+            (void)pam_info(pamh, "%s", msg->exhausted);
+            break;
+        } else if (ev == FP_EVENT_ERROR) {
+            (void)pam_info(pamh, "%s", msg->sensor_error);
+            break;
+        }
+    }
+
+    fingerprint_close(&fp);
+    return rc;
+}
+
 // Modo não-interativo cancelável por fechamento de socket (ex.: polkit-agent-helper-1)
 static int run_socket_cancel_auth(pam_handle_t *pamh, const char *username,
                                   const ModuleOptions *opts, const Messages *msg) {
@@ -542,6 +631,10 @@ QS_PAM_EXPORT int pam_sm_authenticate(pam_handle_t *pamh, int flags, int argc, c
 
     ModuleOptions opts = parse_module_options(argc, argv);
     const Messages *msg = resolve_messages(username);
+
+    if (opts.is_sddm) {
+        return run_sddm_auth(pamh, username, &opts, msg);
+    }
 
     if (opts.is_socket_cancel) {
         return run_socket_cancel_auth(pamh, username, &opts, msg);

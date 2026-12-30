@@ -218,7 +218,7 @@ install_system_packages() {
             # Captura de tela, Gravação, Clipboard e Processos
             grim slurp wf-recorder ffmpeg wl-clipboard psmisc
             # Desktop, Notificações, IPC e Utilitários
-            libnotify-bin libglib2.0-bin xdg-utils curl jq python3 python3-pip fontconfig unzip
+            libnotify-bin libglib2.0-bin xdg-utils curl jq python3 python3-pip fontconfig unzip rsync
             # Temas e Aplicativos integrados
             fzf fuzzel kitty dolphin qt6-style-kvantum kde-cli-tools
         )
@@ -228,7 +228,7 @@ install_system_packages() {
         local missing=()
         local pkg
         for pkg in "${pkgs[@]}"; do
-            if ! dpkg -s "$pkg" >/dev/null 2>&1 && apt-cache show "$pkg" >/dev/null 2>&1; then
+            if ! dpkg -s "$pkg" >/dev/null 2>&1 && apt-cache policy "$pkg" 2>/dev/null | grep -Eq 'Candidate:[[:space:]]+[^ (]'; then
                 missing+=("$pkg")
             fi
         done

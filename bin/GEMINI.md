@@ -1,0 +1,1 @@
+/home/suel/.config/quickshell/GEMINI.md

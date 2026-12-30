@@ -53,6 +53,12 @@ function M.setup(ctx)
         hl.env("__GLX_VENDOR_LIBRARY_NAME", "nvidia")
         hl.env("GBM_BACKEND", "nvidia-drm")
         hl.env("NVD_BACKEND", "direct")
+        local nvidiaEgl = ctx.firstExistingPath({
+            "/usr/share/glvnd/egl_vendor.d/10_nvidia.json",
+        })
+        if nvidiaEgl then
+            hl.env("__EGL_VENDOR_LIBRARY_FILENAMES", nvidiaEgl)
+        end
     end
 end
 

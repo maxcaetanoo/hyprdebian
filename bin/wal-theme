@@ -865,6 +865,7 @@ fi
 # Aguarda o Theme.bg refletir a nova paleta e a animação de cor concluir antes de atualizar os demais apps
 if command -v quickshell >/dev/null 2>&1; then
     QS_WD="${WAYLAND_DISPLAY:-wayland-1}"
+    WAYLAND_DISPLAY="$QS_WD" quickshell ipc call theme beginSwitch >/dev/null 2>&1 || true
     EXPECTED_BG=""
     if [[ -f "${CACHE_DIR}/colors.json" ]]; then
         EXPECTED_BG=$(grep -o '"background"[[:space:]]*:[[:space:]]*"#[0-9a-fA-F]*"' "${CACHE_DIR}/colors.json" 2>/dev/null | head -n 1 | grep -o '#[0-9a-fA-F]*' | tr '[:upper:]' '[:lower:]' || true)
@@ -1019,6 +1020,11 @@ fi
 if command -v hyprctl >/dev/null 2>&1 && [[ -n "$HYPRLAND_INSTANCE_SIGNATURE" ]]; then
     hyprctl setcursor "$CURSOR_THEME" 24 2>/dev/null || true
     hyprctl reload 2>/dev/null || true
+fi
+
+# Conclui a transição global de tema após Quickshell, apps e Hyprland terem recarregado
+if command -v quickshell >/dev/null 2>&1; then
+    WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-1}" quickshell ipc call theme endSwitch >/dev/null 2>&1 || true
 fi
 
 # 5. Sincronizar o tema, as cores e o cursor com o SDDM
