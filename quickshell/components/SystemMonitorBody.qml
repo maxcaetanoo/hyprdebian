@@ -26,6 +26,8 @@ Item {
     required property int gpuFreqMhz
     required property int gpuMaxFreqMhz
     required property string gpuName
+    property bool gpuMissingTools: false
+    property string gpuInstallPackages: ""
 
     required property real ramPct
     required property real ramUsedGb
@@ -51,6 +53,7 @@ Item {
 
     signal editActivityRequested()
     signal tileFlipRequested(string metricKey)
+    signal gpuInstallRequested()
     signal dragStateChanged(bool dragging)
     signal dragFinished()
 
@@ -217,8 +220,12 @@ Item {
                             shortLabel: "GPU",
                             pct: bodyRoot.gpuPct,
                             barRatio: bodyRoot.gpuPct / 100.0,
-                            subText: bodyRoot.gpuFreqMhz + " MHz",
-                            extraText: bodyRoot.gpuName + " · " + bodyRoot.gpuMaxFreqMhz + "MHz",
+                            subText: bodyRoot.gpuMissingTools
+                                ? I18n.t("sysmonGpuMissingHint")
+                                : (bodyRoot.gpuFreqMhz + " MHz"),
+                            extraText: bodyRoot.gpuMissingTools
+                                ? bodyRoot.gpuInstallPackages
+                                : (bodyRoot.gpuName + " · " + bodyRoot.gpuMaxFreqMhz + "MHz"),
                             detailTitle: bodyRoot.gpuName,
                             color: bodyRoot.inkPrimary,
                             history: bodyRoot.gpuHistory
@@ -687,6 +694,10 @@ Item {
                             return;
                         }
 
+                        if (tileRect.metricKey === "gpu" && bodyRoot.gpuMissingTools) {
+                            bodyRoot.gpuInstallRequested();
+                            return;
+                        }
                         bodyRoot.tileFlipRequested(tileRect.metricKey);
                     }
 

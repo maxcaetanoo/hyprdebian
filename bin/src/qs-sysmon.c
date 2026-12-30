@@ -111,10 +111,21 @@ typedef struct {
     char cpu_temp_path[512];
 
     char gpu_name[128];
+    char gpu_vendor[32];
+    char gpu_vendor_id[16];
+    bool gpu_detected;
+    bool gpu_has_driver;
+    bool gpu_missing_tools;
+    char gpu_missing_reason[64];
+    char gpu_install_pkgs[256];
+    char gpu_card_dir[256];
+    char gpu_nvidia_smi_path[256];
     char gpu_rc6_path[512];
     char gpu_act_freq_path[512];
     char gpu_max_freq_path[512];
     char gpu_busy_path[512]; /* Fallback for AMDGPU / drivers exposing gpu_busy_percent */
+    char gpu_amd_sclk_path[512];
+    char gpu_amd_hwmon_freq_path[512];
 
     char disk_device[64];
     char disk_base[64];
@@ -217,62 +228,366 @@ static void init_cpu_meta(SysMeta *meta) {
     }
 }
 
+static bool find_executable_in_path(const char *bin_name, char *out, size_t out_size) {
+    if (!bin_name || !out || out_size == 0) return false;
+    out[0] = '\0';
+
+    const char *common_dirs[] = {"/usr/bin", "/bin", "/usr/local/bin", "/sbin", "/usr/sbin"};
+    for (size_t i = 0; i < sizeof(common_dirs) / sizeof(common_dirs[0]); i++) {
+        char candidate[512];
+        int n = snprintf(candidate, sizeof(candidate), "%s/%.64s", common_dirs[i], bin_name);
+        if (n > 0 && (size_t)n < sizeof(candidate) && (size_t)n < out_size && access(candidate, X_OK) == 0) {
+            memcpy(out, candidate, (size_t)n + 1);
+            return true;
+        }
+    }
+
+    const char *path_env = getenv("PATH");
+    if (!path_env || path_env[0] == '\0') return false;
+
+    char path_copy[2048];
+    snprintf(path_copy, sizeof(path_copy), "%.2047s", path_env);
+    char *saveptr = NULL;
+    for (char *dir = strtok_r(path_copy, ":", &saveptr); dir != NULL; dir = strtok_r(NULL, ":", &saveptr)) {
+        if (dir[0] == '\0') continue;
+        char candidate[512];
+        int n = snprintf(candidate, sizeof(candidate), "%.400s/%.64s", dir, bin_name);
+        if (n > 0 && (size_t)n < sizeof(candidate) && (size_t)n < out_size && access(candidate, X_OK) == 0) {
+            memcpy(out, candidate, (size_t)n + 1);
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool read_nvidia_proc_model(char *out, size_t out_size) {
+    if (!out || out_size == 0) return false;
+    DIR *d = opendir("/proc/driver/nvidia/gpus");
+    if (!d) return false;
+    bool found = false;
+    struct dirent *ent;
+    while ((ent = readdir(d)) != NULL) {
+        if (ent->d_name[0] == '.') continue;
+        char info_path[512];
+        if (snprintf(info_path, sizeof(info_path), "/proc/driver/nvidia/gpus/%.64s/information", ent->d_name) >= (int)sizeof(info_path)) {
+            continue;
+        }
+        FILE *f = fopen(info_path, "r");
+        if (!f) continue;
+        char line[256];
+        while (fgets(line, sizeof(line), f)) {
+            if (strncmp(line, "Model:", 6) == 0) {
+                const char *val = line + 6;
+                while (*val == ' ' || *val == '\t') val++;
+                char buf[128];
+                snprintf(buf, sizeof(buf), "%.127s", val);
+                size_t len = strlen(buf);
+                while (len > 0 && (buf[len - 1] == '\n' || buf[len - 1] == '\r' || buf[len - 1] == ' ')) {
+                    buf[--len] = '\0';
+                }
+                if (buf[0] != '\0') {
+                    snprintf(out, out_size, "%s", buf);
+                    found = true;
+                    break;
+                }
+            }
+        }
+        fclose(f);
+        if (found) break;
+    }
+    closedir(d);
+    return found;
+}
+
+static void find_amd_hwmon_freq(const char *card_dir, char *out_path, size_t out_size) {
+    out_path[0] = '\0';
+    if (!card_dir || card_dir[0] == '\0') return;
+    char hwmon_base[512];
+    if (snprintf(hwmon_base, sizeof(hwmon_base), "%.255s/device/hwmon", card_dir) >= (int)sizeof(hwmon_base)) return;
+    DIR *d = opendir(hwmon_base);
+    if (!d) return;
+    struct dirent *ent;
+    while ((ent = readdir(d)) != NULL) {
+        if (ent->d_name[0] == '.') continue;
+        char candidate[512];
+        if (snprintf(candidate, sizeof(candidate), "%.320s/%.64s/freq1_input", hwmon_base, ent->d_name) < (int)sizeof(candidate)) {
+            if (access(candidate, R_OK) == 0) {
+                snprintf(out_path, out_size, "%s", candidate);
+                break;
+            }
+        }
+    }
+    closedir(d);
+}
+
+static void refresh_gpu_paths_and_status(SysMeta *meta) {
+    if (!meta || !meta->gpu_detected) return;
+
+    meta->gpu_missing_tools = false;
+    meta->gpu_missing_reason[0] = '\0';
+    meta->gpu_install_pkgs[0] = '\0';
+
+    if (strcmp(meta->gpu_vendor, "nvidia") == 0) {
+        meta->gpu_has_driver = (access("/proc/driver/nvidia/version", R_OK) == 0);
+        if (meta->gpu_has_driver && strcmp(meta->gpu_name, "NVIDIA GPU") == 0) {
+            read_nvidia_proc_model(meta->gpu_name, sizeof(meta->gpu_name));
+        }
+        find_executable_in_path("nvidia-smi", meta->gpu_nvidia_smi_path, sizeof(meta->gpu_nvidia_smi_path));
+        if (!meta->gpu_has_driver) {
+            meta->gpu_missing_tools = true;
+            snprintf(meta->gpu_missing_reason, sizeof(meta->gpu_missing_reason), "nvidia-driver");
+            snprintf(meta->gpu_install_pkgs, sizeof(meta->gpu_install_pkgs), "nvidia-kernel-open-dkms nvidia-driver nvidia-smi nvidia-settings");
+        } else if (meta->gpu_nvidia_smi_path[0] == '\0') {
+            meta->gpu_missing_tools = true;
+            snprintf(meta->gpu_missing_reason, sizeof(meta->gpu_missing_reason), "nvidia-smi");
+            snprintf(meta->gpu_install_pkgs, sizeof(meta->gpu_install_pkgs), "nvidia-smi");
+        }
+        return;
+    }
+
+    if (strcmp(meta->gpu_vendor, "amd") == 0) {
+        if (meta->gpu_card_dir[0] != '\0') {
+            char candidate[512];
+            if (snprintf(candidate, sizeof(candidate), "%.255s/device/gpu_busy_percent", meta->gpu_card_dir) < (int)sizeof(candidate)) {
+                if (access(candidate, R_OK) == 0) {
+                    snprintf(meta->gpu_busy_path, sizeof(meta->gpu_busy_path), "%s", candidate);
+                }
+            }
+            if (snprintf(candidate, sizeof(candidate), "%.255s/device/pp_dpm_sclk", meta->gpu_card_dir) < (int)sizeof(candidate)) {
+                if (access(candidate, R_OK) == 0) {
+                    snprintf(meta->gpu_amd_sclk_path, sizeof(meta->gpu_amd_sclk_path), "%s", candidate);
+                }
+            }
+            find_amd_hwmon_freq(meta->gpu_card_dir, meta->gpu_amd_hwmon_freq_path, sizeof(meta->gpu_amd_hwmon_freq_path));
+        }
+        meta->gpu_has_driver = (meta->gpu_busy_path[0] != '\0');
+        if (!meta->gpu_has_driver) {
+            meta->gpu_missing_tools = true;
+            snprintf(meta->gpu_missing_reason, sizeof(meta->gpu_missing_reason), "amdgpu-firmware");
+            snprintf(meta->gpu_install_pkgs, sizeof(meta->gpu_install_pkgs), "firmware-amd-graphics mesa-vulkan-drivers radeontop");
+        }
+        return;
+    }
+
+    if (strcmp(meta->gpu_vendor, "intel") == 0) {
+        if (meta->gpu_card_dir[0] != '\0') {
+            char candidate[512];
+            if (snprintf(candidate, sizeof(candidate), "%.255s/gt/gt0/rc6_residency_ms", meta->gpu_card_dir) < (int)sizeof(candidate)) {
+                if (access(candidate, R_OK) == 0) {
+                    snprintf(meta->gpu_rc6_path, sizeof(meta->gpu_rc6_path), "%s", candidate);
+                    snprintf(meta->gpu_act_freq_path, sizeof(meta->gpu_act_freq_path), "%.255s/gt_act_freq_mhz", meta->gpu_card_dir);
+                    if (access(meta->gpu_act_freq_path, R_OK) != 0) {
+                        snprintf(meta->gpu_act_freq_path, sizeof(meta->gpu_act_freq_path), "%.255s/gt_cur_freq_mhz", meta->gpu_card_dir);
+                    }
+                    snprintf(meta->gpu_max_freq_path, sizeof(meta->gpu_max_freq_path), "%.255s/gt_RP0_freq_mhz", meta->gpu_card_dir);
+                }
+            }
+        }
+        meta->gpu_has_driver = (meta->gpu_rc6_path[0] != '\0');
+        if (!meta->gpu_has_driver) {
+            meta->gpu_missing_tools = true;
+            snprintf(meta->gpu_missing_reason, sizeof(meta->gpu_missing_reason), "intel-drm");
+            snprintf(meta->gpu_install_pkgs, sizeof(meta->gpu_install_pkgs), "firmware-intel-graphics intel-media-va-driver mesa-vulkan-drivers intel-gpu-tools");
+        }
+    }
+}
+
 static void init_gpu_meta(SysMeta *meta) {
     snprintf(meta->gpu_name, sizeof(meta->gpu_name), "GPU");
+    snprintf(meta->gpu_vendor, sizeof(meta->gpu_vendor), "none");
+    meta->gpu_vendor_id[0] = '\0';
+    meta->gpu_detected = false;
+    meta->gpu_has_driver = false;
+    meta->gpu_missing_tools = false;
+    meta->gpu_missing_reason[0] = '\0';
+    meta->gpu_install_pkgs[0] = '\0';
+    meta->gpu_card_dir[0] = '\0';
+    meta->gpu_nvidia_smi_path[0] = '\0';
     meta->gpu_rc6_path[0] = '\0';
     meta->gpu_act_freq_path[0] = '\0';
     meta->gpu_max_freq_path[0] = '\0';
     meta->gpu_busy_path[0] = '\0';
+    meta->gpu_amd_sclk_path[0] = '\0';
+    meta->gpu_amd_hwmon_freq_path[0] = '\0';
+
+    char best_vendor[64] = "";
+    char best_device[64] = "";
+    char best_card[256] = "";
+    int best_score = 0;
 
     DIR *d = opendir("/sys/class/drm");
-    if (!d) return;
-    struct dirent *ent;
-    char candidate[512];
-    char vendor[64];
-    char device[64];
+    if (d) {
+        struct dirent *ent;
+        char candidate[512];
+        char vendor[64];
+        char device[64];
 
-    while ((ent = readdir(d)) != NULL) {
-        if (strncmp(ent->d_name, "card", 4) != 0) continue;
-        if (strchr(ent->d_name, '-') != NULL) continue; /* skip connectors like card0-eDP-1 */
+        while ((ent = readdir(d)) != NULL) {
+            if (strncmp(ent->d_name, "card", 4) != 0) continue;
+            if (strchr(ent->d_name, '-') != NULL) continue;
 
-        snprintf(candidate, sizeof(candidate), "/sys/class/drm/%.32s/gt/gt0/rc6_residency_ms", ent->d_name);
-        if (access(candidate, R_OK) == 0) {
-            snprintf(meta->gpu_rc6_path, sizeof(meta->gpu_rc6_path), "%s", candidate);
-            snprintf(meta->gpu_act_freq_path, sizeof(meta->gpu_act_freq_path), "/sys/class/drm/%.32s/gt_act_freq_mhz", ent->d_name);
-            if (access(meta->gpu_act_freq_path, R_OK) != 0) {
-                snprintf(meta->gpu_act_freq_path, sizeof(meta->gpu_act_freq_path), "/sys/class/drm/%.32s/gt_cur_freq_mhz", ent->d_name);
-            }
-            snprintf(meta->gpu_max_freq_path, sizeof(meta->gpu_max_freq_path), "/sys/class/drm/%.32s/gt_RP0_freq_mhz", ent->d_name);
-        } else {
-            snprintf(candidate, sizeof(candidate), "/sys/class/drm/%.32s/device/gpu_busy_percent", ent->d_name);
-            if (access(candidate, R_OK) == 0) {
-                snprintf(meta->gpu_busy_path, sizeof(meta->gpu_busy_path), "%s", candidate);
-            } else {
-                continue;
+            vendor[0] = '\0';
+            device[0] = '\0';
+            snprintf(candidate, sizeof(candidate), "/sys/class/drm/%.32s/device/vendor", ent->d_name);
+            if (!read_first_line(candidate, vendor, sizeof(vendor))) continue;
+            snprintf(candidate, sizeof(candidate), "/sys/class/drm/%.32s/device/device", ent->d_name);
+            read_first_line(candidate, device, sizeof(device));
+
+            int score = 0;
+            if (strcmp(vendor, "0x10de") == 0) score = 30;
+            else if (strcmp(vendor, "0x1002") == 0) score = 20;
+            else if (strcmp(vendor, "0x8086") == 0) score = 10;
+
+            if (score > best_score) {
+                best_score = score;
+                snprintf(best_vendor, sizeof(best_vendor), "%s", vendor);
+                snprintf(best_device, sizeof(best_device), "%s", device);
+                snprintf(best_card, sizeof(best_card), "/sys/class/drm/%.32s", ent->d_name);
             }
         }
-
-        vendor[0] = '\0';
-        device[0] = '\0';
-        snprintf(candidate, sizeof(candidate), "/sys/class/drm/%.32s/device/vendor", ent->d_name);
-        read_first_line(candidate, vendor, sizeof(vendor));
-        snprintf(candidate, sizeof(candidate), "/sys/class/drm/%.32s/device/device", ent->d_name);
-        read_first_line(candidate, device, sizeof(device));
-
-        if (strcmp(vendor, "0x8086") == 0) {
-            if (strcmp(device, "0x5917") == 0 || strcmp(device, "0x5916") == 0) {
-                snprintf(meta->gpu_name, sizeof(meta->gpu_name), "Intel UHD 620");
-            } else {
-                snprintf(meta->gpu_name, sizeof(meta->gpu_name), "Intel Graphics");
-            }
-        } else if (strcmp(vendor, "0x1002") == 0) {
-            snprintf(meta->gpu_name, sizeof(meta->gpu_name), "AMD Radeon");
-        } else if (strcmp(vendor, "0x10de") == 0) {
-            snprintf(meta->gpu_name, sizeof(meta->gpu_name), "NVIDIA GPU");
-        }
-        break;
+        closedir(d);
     }
-    closedir(d);
+
+    /* Fallback via PCI bus if DRM node is absent (e.g. missing driver/nomodeset) */
+    if (best_score == 0) {
+        DIR *pci = opendir("/sys/bus/pci/devices");
+        if (pci) {
+            struct dirent *ent;
+            char candidate[512];
+            char class_buf[64];
+            char vendor[64];
+            char device[64];
+
+            while ((ent = readdir(pci)) != NULL) {
+                if (ent->d_name[0] == '.') continue;
+                class_buf[0] = '\0';
+                snprintf(candidate, sizeof(candidate), "/sys/bus/pci/devices/%.64s/class", ent->d_name);
+                if (!read_first_line(candidate, class_buf, sizeof(class_buf))) continue;
+                if (strncmp(class_buf, "0x0300", 6) != 0 && strncmp(class_buf, "0x0302", 6) != 0) continue;
+
+                vendor[0] = '\0';
+                device[0] = '\0';
+                snprintf(candidate, sizeof(candidate), "/sys/bus/pci/devices/%.64s/vendor", ent->d_name);
+                if (!read_first_line(candidate, vendor, sizeof(vendor))) continue;
+                snprintf(candidate, sizeof(candidate), "/sys/bus/pci/devices/%.64s/device", ent->d_name);
+                read_first_line(candidate, device, sizeof(device));
+
+                int score = 0;
+                if (strcmp(vendor, "0x10de") == 0) score = 30;
+                else if (strcmp(vendor, "0x1002") == 0) score = 20;
+                else if (strcmp(vendor, "0x8086") == 0) score = 10;
+
+                if (score > best_score) {
+                    best_score = score;
+                    snprintf(best_vendor, sizeof(best_vendor), "%s", vendor);
+                    snprintf(best_device, sizeof(best_device), "%s", device);
+                }
+            }
+            closedir(pci);
+        }
+    }
+
+    if (best_score == 0) return;
+
+    meta->gpu_detected = true;
+    snprintf(meta->gpu_vendor_id, sizeof(meta->gpu_vendor_id), "%.15s", best_vendor);
+    snprintf(meta->gpu_card_dir, sizeof(meta->gpu_card_dir), "%s", best_card);
+
+    if (strcmp(best_vendor, "0x10de") == 0) {
+        snprintf(meta->gpu_vendor, sizeof(meta->gpu_vendor), "nvidia");
+        snprintf(meta->gpu_name, sizeof(meta->gpu_name), "NVIDIA GPU");
+    } else if (strcmp(best_vendor, "0x1002") == 0) {
+        snprintf(meta->gpu_vendor, sizeof(meta->gpu_vendor), "amd");
+        snprintf(meta->gpu_name, sizeof(meta->gpu_name), "AMD Radeon");
+    } else if (strcmp(best_vendor, "0x8086") == 0) {
+        snprintf(meta->gpu_vendor, sizeof(meta->gpu_vendor), "intel");
+        if (strcmp(best_device, "0x5917") == 0 || strcmp(best_device, "0x5916") == 0) {
+            snprintf(meta->gpu_name, sizeof(meta->gpu_name), "Intel UHD 620");
+        } else {
+            snprintf(meta->gpu_name, sizeof(meta->gpu_name), "Intel Graphics");
+        }
+    }
+
+    refresh_gpu_paths_and_status(meta);
+}
+
+static void read_nvidia_smi_metrics(SysMeta *meta, double *pct_out, uint64_t *freq_out, uint64_t *max_freq_out) {
+    if (!meta || meta->gpu_nvidia_smi_path[0] == '\0') return;
+    char cmd[512];
+    int n = snprintf(cmd, sizeof(cmd),
+                     "\"%.240s\" --query-gpu=name,utilization.gpu,clocks.current.graphics,clocks.max.graphics --format=csv,noheader,nounits 2>/dev/null",
+                     meta->gpu_nvidia_smi_path);
+    if (n <= 0 || (size_t)n >= sizeof(cmd)) return;
+
+    FILE *p = popen(cmd, "r");
+    if (!p) return;
+
+    char line[512] = "";
+    if (fgets(line, sizeof(line), p) != NULL) {
+        char *saveptr = NULL;
+        char *f_name = strtok_r(line, ",", &saveptr);
+        char *f_util = strtok_r(NULL, ",", &saveptr);
+        char *f_cur  = strtok_r(NULL, ",", &saveptr);
+        char *f_max  = strtok_r(NULL, ",\r\n", &saveptr);
+
+        if (f_name) {
+            while (*f_name == ' ' || *f_name == '\t') f_name++;
+            size_t len = strlen(f_name);
+            while (len > 0 && isspace((unsigned char)f_name[len - 1])) f_name[--len] = '\0';
+            if (f_name[0] != '\0') {
+                snprintf(meta->gpu_name, sizeof(meta->gpu_name), "%.127s", f_name);
+            }
+        }
+        if (f_util) {
+            while (*f_util == ' ' || *f_util == '\t') f_util++;
+            char *end = NULL;
+            double v = strtod(f_util, &end);
+            if (end != f_util) {
+                if (v < 0.0) v = 0.0;
+                if (v > 100.0) v = 100.0;
+                *pct_out = v;
+            }
+        }
+        if (f_cur) {
+            while (*f_cur == ' ' || *f_cur == '\t') f_cur++;
+            char *end = NULL;
+            unsigned long long cur = strtoull(f_cur, &end, 10);
+            if (end != f_cur) *freq_out = (uint64_t)cur;
+        }
+        if (f_max) {
+            while (*f_max == ' ' || *f_max == '\t') f_max++;
+            char *end = NULL;
+            unsigned long long mx = strtoull(f_max, &end, 10);
+            if (end != f_max) *max_freq_out = (uint64_t)mx;
+        }
+    }
+    pclose(p);
+}
+
+static void read_amd_clock_metrics(const SysMeta *meta, uint64_t *freq_out, uint64_t *max_freq_out) {
+    if (!meta) return;
+    if (meta->gpu_amd_sclk_path[0] != '\0') {
+        FILE *f = fopen(meta->gpu_amd_sclk_path, "r");
+        if (f) {
+            char line[128];
+            while (fgets(line, sizeof(line), f)) {
+                unsigned long mhz = 0;
+                if (sscanf(line, "%*u: %lu", &mhz) == 1) {
+                    if (mhz > *max_freq_out) *max_freq_out = (uint64_t)mhz;
+                    if (strchr(line, '*') != NULL) {
+                        *freq_out = (uint64_t)mhz;
+                    }
+                }
+            }
+            fclose(f);
+        }
+    }
+    if (*freq_out == 0 && meta->gpu_amd_hwmon_freq_path[0] != '\0') {
+        uint64_t hz = 0;
+        if (read_u64_file(meta->gpu_amd_hwmon_freq_path, &hz)) {
+            *freq_out = hz / 1000000ULL;
+        }
+    }
 }
 
 static void derive_base_block_dev(const char *part_name, char *base_out, size_t out_size) {
@@ -486,7 +801,11 @@ static double clamp_pct(double v) {
     return v;
 }
 
-static bool emit_json(const SysMeta *meta, const SysSample *prev, const SysSample *curr) {
+static bool emit_json(SysMeta *meta, const SysSample *prev, const SysSample *curr) {
+    if (meta->gpu_missing_tools) {
+        refresh_gpu_paths_and_status(meta);
+    }
+
     /* CPU % */
     double cpu_pct = 0.0;
     if (curr->cpu_total > prev->cpu_total) {
@@ -505,20 +824,23 @@ static bool emit_json(const SysMeta *meta, const SysSample *prev, const SysSampl
 
     /* GPU % & clock */
     double gpu_pct = 0.0;
+    uint64_t gpu_freq = 0, gpu_max_freq = 0;
     uint64_t dt_ms = (curr->timestamp_ms > prev->timestamp_ms) ? (curr->timestamp_ms - prev->timestamp_ms) : 0;
-    if (curr->gpu_rc6_valid && prev->gpu_rc6_valid && dt_ms > 0 && curr->gpu_rc6_ms >= prev->gpu_rc6_ms) {
+    if (strcmp(meta->gpu_vendor, "nvidia") == 0 && meta->gpu_nvidia_smi_path[0] != '\0') {
+        read_nvidia_smi_metrics(meta, &gpu_pct, &gpu_freq, &gpu_max_freq);
+    } else if (curr->gpu_rc6_valid && prev->gpu_rc6_valid && dt_ms > 0 && curr->gpu_rc6_ms >= prev->gpu_rc6_ms) {
         uint64_t d_rc6 = curr->gpu_rc6_ms - prev->gpu_rc6_ms;
         double idle_ratio = (double)d_rc6 / (double)dt_ms;
         gpu_pct = clamp_pct((1.0 - idle_ratio) * 100.0);
+        if (meta->gpu_act_freq_path[0] != '\0') read_u64_file(meta->gpu_act_freq_path, &gpu_freq);
+        if (meta->gpu_max_freq_path[0] != '\0') read_u64_file(meta->gpu_max_freq_path, &gpu_max_freq);
     } else if (meta->gpu_busy_path[0] != '\0') {
         uint64_t busy = 0;
         if (read_u64_file(meta->gpu_busy_path, &busy)) {
             gpu_pct = clamp_pct((double)busy);
         }
+        read_amd_clock_metrics(meta, &gpu_freq, &gpu_max_freq);
     }
-    uint64_t gpu_freq = 0, gpu_max_freq = 0;
-    if (meta->gpu_act_freq_path[0] != '\0') read_u64_file(meta->gpu_act_freq_path, &gpu_freq);
-    if (meta->gpu_max_freq_path[0] != '\0') read_u64_file(meta->gpu_max_freq_path, &gpu_max_freq);
 
     /* RAM */
     double ram_pct = 0.0, ram_used_gb = 0.0, ram_total_gb = 0.0;
@@ -565,6 +887,16 @@ static bool emit_json(const SysMeta *meta, const SysSample *prev, const SysSampl
     printf("},\"gpu\":{\"pct\":%.1f,\"freqMhz\":%llu,\"maxFreqMhz\":%llu,\"name\":",
            gpu_pct, (unsigned long long)gpu_freq, (unsigned long long)gpu_max_freq);
     print_json_str(meta->gpu_name);
+    printf(",\"vendor\":");
+    print_json_str(meta->gpu_vendor);
+    printf(",\"vendorId\":");
+    print_json_str(meta->gpu_vendor_id);
+    printf(",\"hasDriver\":%s,\"missingTools\":%s,\"missingReason\":",
+           meta->gpu_has_driver ? "true" : "false",
+           meta->gpu_missing_tools ? "true" : "false");
+    print_json_str(meta->gpu_missing_reason);
+    printf(",\"installPackages\":");
+    print_json_str(meta->gpu_install_pkgs);
 
     printf("},\"ram\":{\"pct\":%.1f,\"usedGb\":%.2f,\"totalGb\":%.2f,"
            "\"swapPct\":%.1f,\"swapUsedGb\":%.2f,\"swapTotalGb\":%.2f},"

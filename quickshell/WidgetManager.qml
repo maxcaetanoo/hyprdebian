@@ -2597,6 +2597,66 @@ QtObject {
     // (1 único watcher C por recurso para TODOS os monitores e overlays)
     // =========================================================================
     property string lastSysmonJson: ""
+    property string sysmonGpuVendor: ""
+    property bool sysmonGpuMissingTools: false
+    property string sysmonGpuMissingReason: ""
+    property string sysmonGpuInstallPackages: ""
+    property string _sysmonGpuAutoPromptedKey: ""
+
+    function buildGpuInstallScript(vendor, missingReason, installPkgs) {
+        let headerTitle = I18n.t("sysmonGpuSetupTitle");
+        let doneMsg = I18n.t("sysmonGpuDoneMsg");
+        let safeVendor = String(vendor || "gpu").replace(/[^a-zA-Z0-9_-]/g, "");
+        let safeReason = String(missingReason || "").replace(/[^a-zA-Z0-9_.-]/g, "");
+        let safePkgs = String(installPkgs || "").replace(/[^a-zA-Z0-9_.+ :-]/g, "");
+        let safeDone = doneMsg.replace(/'/g, "");
+        let safeTitle = headerTitle.replace(/'/g, "");
+
+        return [
+            "echo '=== " + safeTitle + " ==='",
+            "echo 'GPU: " + safeVendor + " (" + safeReason + ")'",
+            "echo 'Pacotes/Packages: " + safePkgs + "'",
+            "echo ''",
+            "if command -v apt-get >/dev/null 2>&1; then",
+            "  if [ '" + safeVendor + "' = 'nvidia' ]; then",
+            "    if ! apt-cache policy nvidia-smi 2>/dev/null | grep -Eq 'Candidate:[[:space:]]+[^ (]'; then",
+            "      sudo apt-get update -qq || true",
+            "      sudo apt-get install -y extrepo || true",
+            "      [ -f /etc/extrepo/config.yaml ] && sudo sed -i 's/^# - non-free$/- non-free/' /etc/extrepo/config.yaml || true",
+            "      sudo extrepo enable nvidia-cuda || { [ -f /etc/extrepo/config.yaml ] && sudo sed -i -E 's/^version: .*/version: trixie/' /etc/extrepo/config.yaml && sudo extrepo enable nvidia-cuda; } || true",
+            "    fi",
+            "  fi",
+            "  sudo apt-get update && sudo apt-get install -y " + safePkgs,
+            "elif command -v pacman >/dev/null 2>&1; then",
+            "  ARCH_PKGS='mesa'",
+            "  [ '" + safeVendor + "' = 'nvidia' ] && ARCH_PKGS='nvidia-utils'",
+            "  [ '" + safeVendor + "' = 'amd' ] && ARCH_PKGS='radeontop vulkan-radeon'",
+            "  [ '" + safeVendor + "' = 'intel' ] && ARCH_PKGS='intel-gpu-tools intel-media-driver'",
+            "  sudo pacman -Sy --needed $ARCH_PKGS",
+            "elif command -v dnf >/dev/null 2>&1; then",
+            "  FED_PKGS='mesa-vulkan-drivers'",
+            "  [ '" + safeVendor + "' = 'nvidia' ] && FED_PKGS='xorg-x11-drv-nvidia-cuda'",
+            "  [ '" + safeVendor + "' = 'amd' ] && FED_PKGS='radeontop'",
+            "  [ '" + safeVendor + "' = 'intel' ] && FED_PKGS='intel-gpu-tools'",
+            "  sudo dnf install -y $FED_PKGS",
+            "elif command -v zypper >/dev/null 2>&1; then",
+            "  sudo zypper install -y " + safePkgs,
+            "fi",
+            "echo ''",
+            "echo '" + safeDone + "'",
+            "read -r _"
+        ].join("\n");
+    }
+
+    function maybeAutoInstallGpuTools(forceOpen) {
+        if (!root.sysmonGpuMissingTools || root.sysmonGpuInstallPackages.length === 0) return;
+        let key = root.sysmonGpuVendor + ":" + root.sysmonGpuMissingReason + ":" + root.sysmonGpuInstallPackages;
+        if (!forceOpen && root._sysmonGpuAutoPromptedKey === key) return;
+        root._sysmonGpuAutoPromptedKey = key;
+        let script = root.buildGpuInstallScript(root.sysmonGpuVendor, root.sysmonGpuMissingReason, root.sysmonGpuInstallPackages);
+        Quickshell.execDetached(["kitty", "--title", I18n.t("sysmonGpuSetupTitle"), "bash", "-c", script]);
+    }
+
     property var sysmonFlippedMap: ({ "cpu": false, "gpu": false, "ram": false, "disk": false })
     property int sysmonFlippedVersion: 0
 
@@ -2637,7 +2697,20 @@ QtObject {
         stdout: SplitParser {
             onRead: line => {
                 let t = (line || "").trim();
-                if (t.length > 0) root.lastSysmonJson = t;
+                if (t.length === 0) return;
+                try {
+                    let parsed = JSON.parse(t);
+                    if (parsed && parsed.gpu) {
+                        root.sysmonGpuVendor = String(parsed.gpu.vendor || "");
+                        root.sysmonGpuMissingTools = Boolean(parsed.gpu.missingTools);
+                        root.sysmonGpuMissingReason = String(parsed.gpu.missingReason || "");
+                        root.sysmonGpuInstallPackages = String(parsed.gpu.installPackages || "");
+                        if (!root.sysmonGpuMissingTools) {
+                            root._sysmonGpuAutoPromptedKey = "";
+                        }
+                    }
+                } catch (e) {}
+                root.lastSysmonJson = t;
             }
         }
     }

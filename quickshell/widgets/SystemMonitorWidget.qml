@@ -204,6 +204,21 @@ PanelWindow {
     property int gpuFreqMhz: 0
     property int gpuMaxFreqMhz: 1100
     property string gpuName: "GPU"
+    property bool gpuMissingTools: false
+    property string gpuMissingReason: ""
+    property string gpuInstallPackages: ""
+
+    onIsWidgetVisibleChanged: {
+        if (root.isPrimaryInstance && root.isWidgetVisible && root.gpuMissingTools) {
+            WidgetManager.maybeAutoInstallGpuTools(false);
+        }
+    }
+
+    onGpuMissingToolsChanged: {
+        if (root.isPrimaryInstance && root.isWidgetVisible && root.gpuMissingTools) {
+            WidgetManager.maybeAutoInstallGpuTools(false);
+        }
+    }
 
     property real ramPct: 0.0
     property real ramUsedGb: 0.0
@@ -268,6 +283,9 @@ PanelWindow {
                 gpuFreqMhz = Number(d.gpu.freqMhz || 0);
                 gpuMaxFreqMhz = Number(d.gpu.maxFreqMhz || 1100);
                 if (d.gpu.name) gpuName = String(d.gpu.name);
+                gpuMissingTools = Boolean(d.gpu.missingTools);
+                gpuMissingReason = String(d.gpu.missingReason || "");
+                gpuInstallPackages = String(d.gpu.installPackages || "");
                 gpuHistory = pushHistory(gpuHistory, gpuPct);
             }
             if (d.ram) {
@@ -626,6 +644,9 @@ PanelWindow {
                 gpuFreqMhz: root.gpuFreqMhz
                 gpuMaxFreqMhz: root.gpuMaxFreqMhz
                 gpuName: root.gpuName
+                gpuMissingTools: root.gpuMissingTools
+                gpuInstallPackages: root.gpuInstallPackages
+                onGpuInstallRequested: WidgetManager.maybeAutoInstallGpuTools(true)
                 ramPct: root.ramPct
                 ramUsedGb: root.ramUsedGb
                 ramTotalGb: root.ramTotalGb
