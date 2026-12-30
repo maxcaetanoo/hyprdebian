@@ -388,6 +388,7 @@ configure_debian_apt() {
         [[ -e "$extra" ]] || continue
         case "$(basename "$extra")" in
             debian.sources|google-chrome.sources|spotify.sources|twingate.list) ;;
+            docker.sources|discord.sources|extrepo_*.sources|helium.sources|nodesource.sources|winehq-*.sources|vscode.sources) ;;
             *) already_synced=0; break ;;
         esac
     done
@@ -396,7 +397,7 @@ configure_debian_apt() {
         return 0
     fi
 
-    echo "🛠️  Substituindo e padronizando configurações de /etc/apt (Debian forky + Chrome + Spotify + Twingate)..."
+    echo "🛠️  Substituindo e padronizando configurações erradas/duplicadas em /etc/apt (preservando fontes vendor válidas)..."
     sudo dpkg --add-architecture i386 || true
 
     # Faz backup e limpa /etc/apt/sources.list antigo (remove cdrom:, suites desatualizadas ou faltando non-free-firmware)
@@ -407,12 +408,18 @@ configure_debian_apt() {
         printf '' | sudo tee /etc/apt/sources.list >/dev/null
     fi
 
-    # Move arquivos antigos/conflitantes em /etc/apt/sources.list.d para backup seguro
+    # Move arquivos Debian quebrados, CD-ROMs ou listas legadas conflitantes para backup seguro
     local backup_d="/etc/apt/sources.list.d.pre-hyprdebian.bak"
     if [[ -d /etc/apt/sources.list.d ]]; then
-        local existing
+        local existing bname
         for existing in /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
             [[ -e "$existing" ]] || continue
+            bname="$(basename "$existing")"
+            case "$bname" in
+                docker.sources|discord.sources|extrepo_*.sources|helium.sources|nodesource.sources|winehq-*.sources|vscode.sources)
+                    continue
+                    ;;
+            esac
             sudo mkdir -p "$backup_d"
             sudo mv -f "$existing" "$backup_d/" 2>/dev/null || true
         done
@@ -465,8 +472,16 @@ install_system_packages() {
     fi
 
     local has_intel_gpu=0
+    local has_nvidia_gpu=0
+    local has_amd_gpu=0
     if grep -qi '0x8086' /sys/class/drm/card*/device/vendor 2>/dev/null; then
         has_intel_gpu=1
+    fi
+    if grep -qi '0x10de' /sys/class/drm/card*/device/vendor 2>/dev/null; then
+        has_nvidia_gpu=1
+    fi
+    if grep -qi '0x1002' /sys/class/drm/card*/device/vendor 2>/dev/null; then
+        has_amd_gpu=1
     fi
 
     if command -v apt-get >/dev/null 2>&1; then
@@ -477,6 +492,7 @@ install_system_packages() {
             libsystemd-dev libpng-dev libjpeg-dev zlib1g-dev libpam0g-dev libcairo2-dev hyprland-dev
             libpixman-1-dev libdrm-dev libinput-dev libudev-dev libxkbcommon-dev
             hyprland hyprland-guiutils hyprland-plugin-hyprbars hyprland-protocols hyprwayland-scanner uwsm quickshell
+            xdg-desktop-portal-hyprland xdg-desktop-portal-gtk
             sddm qt6-virtualkeyboard-plugin qt6-svg-plugins qt6-image-formats-plugins qt6-gtk-platformtheme qt6-wayland
             qt6-style-kvantum qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-dialogs
             qml6-module-qtquick-effects qml6-module-qtquick-layouts qml6-module-qtquick-shapes
@@ -485,20 +501,34 @@ install_system_packages() {
             qml6-module-qtqml-models polkit-kde-agent-1 gnome-keyring
             papirus-icon-theme breeze-icon-theme adwaita-icon-theme gnome-themes-extra-data bibata-cursor-theme gtk-update-icon-cache
             fonts-quicksand fonts-noto-mono fonts-noto-color-emoji fonts-dejavu fontconfig
-            python3 python3-pip python3-gi python3-yaml python3-cryptography git rsync curl wget jq unzip 7zip zip
-            kitty dolphin dolphin-plugins kio-fuse kde-cli-tools gwenview ark filelight gnome-calculator vlc transmission-qt neovim btop fastfetch
+            python3 python3-pip python3-gi python3-yaml python3-cryptography git rsync curl wget jq unzip unar 7zip zip
+            kitty dolphin dolphin-plugins kio-fuse kde-cli-tools gwenview ark filelight gnome-calculator vlc transmission-qt neovim btop fastfetch firefox-esr
             wl-clipboard grim slurp fzf fuzzel psmisc
             libnotify-bin libglib2.0-bin xdg-utils
             playerctl brightnessctl ddcutil network-manager-gnome wpasupplicant rfkill
             blueman bluez pipewire pipewire-audio pipewire-pulse wireplumber pulseaudio-utils pipewire-bin
             sound-theme-freedesktop ffmpeg wf-recorder udiskie udisks2 ntfs-3g exfatprogs mesa-vulkan-drivers
-            google-chrome-stable spotify-client twingate
+            google-chrome-stable spotify-client spotify-client-gnome-support twingate steam-installer steam-devices
         )
+        if grep -qi "GenuineIntel" /proc/cpuinfo 2>/dev/null; then
+            pkgs+=(intel-microcode)
+        elif grep -qi "AuthenticAMD" /proc/cpuinfo 2>/dev/null; then
+            pkgs+=(amd64-microcode)
+        fi
         if [[ "$has_intel_gpu" -eq 1 ]]; then
             pkgs+=(intel-media-va-driver vainfo firmware-intel-graphics)
         fi
+        if [[ "$has_amd_gpu" -eq 1 ]]; then
+            pkgs+=(firmware-amd-graphics)
+        fi
+        if [[ "$has_nvidia_gpu" -eq 1 ]]; then
+            pkgs+=(nvidia-driver firmware-nvidia-graphics nvidia-vulkan-icd)
+        fi
         if dpkg --print-foreign-architectures 2>/dev/null | grep -qw "i386"; then
             pkgs+=(libgl1-mesa-dri:i386 libglx-mesa0:i386 mesa-vulkan-drivers:i386)
+            if [[ "$has_nvidia_gpu" -eq 1 ]]; then
+                pkgs+=(nvidia-vulkan-icd:i386 nvidia-driver-libs:i386)
+            fi
         fi
         local missing=()
         local pkg

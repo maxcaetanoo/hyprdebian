@@ -1,16 +1,16 @@
 -- =============================================================================
--- modules/env.lua — Variáveis de ambiente Wayland, Qt6, Cursores e GPU Intel
+-- modules/env.lua — Variáveis de ambiente Wayland, Qt6, Cursores e GPU (Intel/NVIDIA/AMD)
 -- =============================================================================
 
 local M = {}
 
-local function hasIntelGpu()
+local function hasGpuVendor(targetVendor)
     for idx = 0, 3 do
         local f = io.open("/sys/class/drm/card" .. idx .. "/device/vendor", "r")
         if f then
             local vendor = (f:read("*l") or ""):lower()
             f:close()
-            if vendor:find("0x8086", 1, true) then
+            if vendor:find(targetVendor, 1, true) then
                 return true
             end
         end
@@ -36,7 +36,10 @@ function M.setup(ctx)
     hl.env("QML_DISABLE_DISTANCEFIELD", "1")
     hl.env("ELECTRON_OZONE_PLATFORM_HINT", "auto")
 
-    if hasIntelGpu() then
+    local hasIntel  = hasGpuVendor("0x8086")
+    local hasNvidia = hasGpuVendor("0x10de")
+
+    if hasIntel and not hasNvidia then
         hl.env("MESA_LOADER_DRIVER_OVERRIDE", "iris")
         if ctx.firstExistingPath({
             "/usr/lib/x86_64-linux-gnu/dri/iHD_drv_video.so",
@@ -45,6 +48,11 @@ function M.setup(ctx)
         }) then
             hl.env("LIBVA_DRIVER_NAME", "iHD")
         end
+    elseif hasNvidia then
+        hl.env("LIBVA_DRIVER_NAME", "nvidia")
+        hl.env("__GLX_VENDOR_LIBRARY_NAME", "nvidia")
+        hl.env("GBM_BACKEND", "nvidia-drm")
+        hl.env("NVD_BACKEND", "direct")
     end
 end
 
