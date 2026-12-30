@@ -38,6 +38,15 @@ Opções:
   --ensure-user-config    Executa apenas o provisionamento rápido e idempotente
                           de configurações de usuário (sem sudo, usado pelo shell)
   --configure-apt-only    Substitui/padroniza /etc/apt no Debian e sai
+  --packages-only         Configura APT (salvo --skip-apt) e instala pacotes do sistema, depois sai
+  --skip-apt              Não reconfigura /etc/apt durante a instalação
+  --skip-packages         Pula instalação de pacotes do sistema
+  --skip-extra-apps       Instala apenas pacotes essenciais (pula Chrome/Spotify/Steam/etc.)
+  --skip-pywal            Pula instalação/configuração do Pywal16, ColorThief e Pywalfox
+  --skip-icons            Pula instalação de Nerd Font, pacotes de ícones e cursores
+  --skip-compile          Pula recompilação dos backends C/C++ (use quando já compilados)
+  --skip-sddm             Pula instalação/ativação do tema SDDM
+  --skip-fingerprint      Pula configuração biométrica PAM/fprintd
   --force                 Ignora aviso de arquitetura diferente de x86_64
   -h, --help              Exibe esta ajuda
 EOF
@@ -46,13 +55,55 @@ EOF
 USE_SUDO=1
 ENSURE_ONLY=0
 APT_ONLY=0
+PACKAGES_ONLY=0
+SKIP_APT=0
+SKIP_PACKAGES=0
+SKIP_EXTRA_APPS=0
+SKIP_PYWAL=0
+SKIP_ICONS=0
+SKIP_COMPILE=0
+SKIP_SDDM=0
+SKIP_FINGERPRINT=0
 FORCE_ARCH=0
+INSTALL_WARNINGS=()
+
+record_warning() {
+    local msg="$1"
+    INSTALL_WARNINGS+=("$msg")
+    echo "⚠️  ${msg}"
+}
+
+retry_net() {
+    local attempts="$1"
+    shift
+    local i=1
+    while [[ "$i" -le "$attempts" ]]; do
+        if "$@"; then
+            return 0
+        fi
+        if [[ "$i" -lt "$attempts" ]]; then
+            echo "↻ Tentativa ${i}/${attempts} falhou — tentando novamente em 2s..."
+            sleep 2
+        fi
+        i=$((i + 1))
+    done
+    return 1
+}
 
 for arg in "$@"; do
     case "$arg" in
         --no-sudo) USE_SUDO=0 ;;
         --ensure-user-config) ENSURE_ONLY=1 ;;
         --configure-apt-only) APT_ONLY=1 ;;
+        --packages-only) PACKAGES_ONLY=1 ;;
+        --skip-apt) SKIP_APT=1 ;;
+        --skip-packages) SKIP_PACKAGES=1 ;;
+        --skip-extra-apps) SKIP_EXTRA_APPS=1 ;;
+        --skip-pywal) SKIP_PYWAL=1 ;;
+        --skip-icons) SKIP_ICONS=1 ;;
+        --skip-compile) SKIP_COMPILE=1 ;;
+        --skip-sddm) SKIP_SDDM=1 ;;
+        --skip-fingerprint) SKIP_FINGERPRINT=1 ;;
         --force) FORCE_ARCH=1 ;;
         -h|--help) usage; exit 0 ;;
         *)
@@ -485,7 +536,7 @@ install_system_packages() {
     fi
 
     if command -v apt-get >/dev/null 2>&1; then
-        configure_debian_apt
+        [[ "$SKIP_APT" -eq 1 ]] || configure_debian_apt
         echo "📦 Distro Debian/Ubuntu detectada — verificando pacotes via apt-get..."
         local pkgs=(
             build-essential pkg-config cmake linux-headers-amd64 wayland-protocols libwayland-dev libwayland-bin
@@ -501,15 +552,20 @@ install_system_packages() {
             qml6-module-qtqml-models polkit-kde-agent-1 gnome-keyring
             papirus-icon-theme breeze-icon-theme adwaita-icon-theme gnome-themes-extra-data bibata-cursor-theme gtk-update-icon-cache
             fonts-quicksand fonts-noto-mono fonts-noto-color-emoji fonts-dejavu fontconfig
-            python3 python3-pip python3-gi python3-yaml python3-cryptography git rsync curl wget jq unzip unar 7zip zip
-            kitty dolphin dolphin-plugins kio-fuse kde-cli-tools gwenview ark filelight gnome-calculator vlc transmission-qt neovim btop bat tree speedtest-go fastfetch firefox-esr openssh-server
+            python3 python3-pip python3-venv pipx python3-gi python3-yaml python3-cryptography git rsync curl wget jq unzip unar 7zip zip
+            kitty dolphin dolphin-plugins kio-fuse kde-cli-tools
             wl-clipboard grim slurp fzf fuzzel psmisc
             libnotify-bin libglib2.0-bin xdg-utils
             playerctl brightnessctl ddcutil network-manager-applet wpasupplicant rfkill
             blueman bluez pipewire pipewire-audio pipewire-pulse wireplumber pulseaudio-utils pipewire-bin
             sound-theme-freedesktop ffmpeg wf-recorder udiskie udisks2 ntfs-3g exfatprogs mesa-vulkan-drivers
-            google-chrome-stable spotify-client spotify-client-gnome-support twingate steam-installer steam-devices
         )
+        if [[ "$SKIP_EXTRA_APPS" -ne 1 ]]; then
+            pkgs+=(
+                gwenview ark filelight gnome-calculator vlc transmission-qt neovim btop bat tree speedtest-go fastfetch firefox-esr openssh-server
+                google-chrome-stable spotify-client spotify-client-gnome-support twingate steam-installer steam-devices
+            )
+        fi
         if grep -qi "GenuineIntel" /proc/cpuinfo 2>/dev/null; then
             pkgs+=(intel-microcode)
         elif grep -qi "AuthenticAMD" /proc/cpuinfo 2>/dev/null; then
@@ -560,8 +616,19 @@ install_system_packages() {
         done
         if [[ "${#missing[@]}" -gt 0 ]]; then
             echo "📥 Instalando pacotes ausentes (${#missing[@]}): ${missing[*]}"
-            sudo apt-get update -qq
-            sudo DEBIAN_FRONTEND=noninteractive apt-get install -y "${missing[@]}"
+            sudo dpkg --configure -a >/dev/null 2>&1 || true
+            sudo apt-get update -qq || record_warning "apt-get update teve avisos em algum repositório (prosseguindo com cache disponível)"
+            if ! sudo DEBIAN_FRONTEND=noninteractive apt-get install -y "${missing[@]}"; then
+                record_warning "Instalação em lote falhou — aplicando contorno: reparo dpkg e instalação individual pacote por pacote"
+                sudo dpkg --configure -a || true
+                sudo DEBIAN_FRONTEND=noninteractive apt-get -f install -y || true
+                local single_pkg
+                for single_pkg in "${missing[@]}"; do
+                    if ! sudo DEBIAN_FRONTEND=noninteractive apt-get install -y "$single_pkg"; then
+                        record_warning "Falha ao instalar pacote opcional/sistema '${single_pkg}' (contornado sem interromper)"
+                    fi
+                done
+            fi
         fi
         if [[ "$has_nvidia_gpu" -eq 1 && -f /etc/default/grub ]]; then
             local grub_changed=0
@@ -661,36 +728,132 @@ install_system_packages() {
     fi
 }
 
-install_system_packages
-
-# 2. Garantir Pywal (wal) instalado para troca dinâmica de cores
-if ! command -v wal >/dev/null 2>&1; then
-    if command -v pip3 >/dev/null 2>&1; then
-        echo "🎨 Instalando pywal16 no ambiente do usuário..."
-        pip3 install --user --break-system-packages pywal16 >/dev/null 2>&1 || \
-            pip3 install --user pywal16 >/dev/null 2>&1 || true
-    fi
+if [[ "$SKIP_PACKAGES" -ne 1 ]]; then
+    install_system_packages
+else
+    echo "⏭️  Pulando instalação de pacotes do sistema (--skip-packages)."
 fi
+
+if [[ "$PACKAGES_ONLY" -eq 1 ]]; then
+    if [[ "${#INSTALL_WARNINGS[@]}" -gt 0 ]]; then
+        echo "⚠️  Avisos da fase de pacotes (${#INSTALL_WARNINGS[@]}): ${INSTALL_WARNINGS[*]}"
+    fi
+    exit 0
+fi
+
+# 2. Garantir Pywal16 + ColorThief + Pywalfox com contorno PEP 668 (pipx -> venv -> pip3)
+install_pywal_and_pywalfox() {
+    if [[ "$SKIP_PYWAL" -eq 1 ]]; then
+        echo "⏭️  Pulando instalação de Pywal e Pywalfox (--skip-pywal)."
+        return 0
+    fi
+
+    echo "🎨 Configurando Pywal16 (backend colorthief) e Pywalfox..."
+    export PATH="${BIN_DIR}:${PATH}"
+
+    local pipx_ok=0
+    if command -v pipx >/dev/null 2>&1; then
+        pipx_ok=1
+    fi
+
+    # 2a. Pywal16 + colorthief (verifica no interpretador real do 'wal', seja pipx, venv ou sistema)
+    local has_wal=0
+    local wal_bin=""
+    wal_bin="$(command -v wal 2>/dev/null || true)"
+    if [[ -n "$wal_bin" ]]; then
+        local wal_py=""
+        wal_py="$(head -n1 "$wal_bin" 2>/dev/null | sed -E 's/^#![[:space:]]*//; s/[[:space:]].*$//' || true)"
+        if [[ -n "$wal_py" && -x "$wal_py" ]] && "$wal_py" -c "import pywal, colorthief" >/dev/null 2>&1; then
+            has_wal=1
+        fi
+    fi
+
+    if [[ "$has_wal" -ne 1 ]]; then
+        if [[ "$pipx_ok" -eq 1 ]] && PIPX_HOME="${HOME}/.local/share/pipx" PIPX_BIN_DIR="${BIN_DIR}" pipx install --force pywal16 >/dev/null 2>&1; then
+            PIPX_HOME="${HOME}/.local/share/pipx" PIPX_BIN_DIR="${BIN_DIR}" pipx inject pywal16 colorthief >/dev/null 2>&1 || true
+            echo "   ✓ pywal16 + colorthief instalados isoladamente via pipx"
+        elif command -v python3 >/dev/null 2>&1; then
+            local wal_venv="${HOME}/.local/share/quickshell/venv-wal"
+            if python3 -m venv "$wal_venv" >/dev/null 2>&1 && "${wal_venv}/bin/pip" install --quiet --upgrade pywal16 colorthief >/dev/null 2>&1; then
+                mkdir -p "$BIN_DIR"
+                ln -sf "${wal_venv}/bin/wal" "${BIN_DIR}/wal"
+                echo "   ✓ pywal16 + colorthief instalados em venv dedicada (${wal_venv})"
+            elif command -v pip3 >/dev/null 2>&1; then
+                pip3 install --user --break-system-packages pywal16 colorthief >/dev/null 2>&1 || \
+                    pip3 install --user pywal16 colorthief >/dev/null 2>&1 || \
+                    record_warning "Não foi possível instalar pywal16/colorthief via pipx, venv ou pip3"
+            fi
+        fi
+    fi
+
+    # 2b. Pywalfox + Native Messaging Host (Firefox/LibreWolf)
+    if ! command -v pywalfox >/dev/null 2>&1; then
+        if [[ "$pipx_ok" -eq 1 ]] && PIPX_HOME="${HOME}/.local/share/pipx" PIPX_BIN_DIR="${BIN_DIR}" pipx install --force pywalfox >/dev/null 2>&1; then
+            echo "   ✓ pywalfox instalado via pipx"
+        else
+            local pf_venv="${HOME}/.local/share/quickshell/venv-pywalfox"
+            if command -v python3 >/dev/null 2>&1 && python3 -m venv "$pf_venv" >/dev/null 2>&1 && "${pf_venv}/bin/pip" install --quiet --upgrade pywalfox >/dev/null 2>&1; then
+                mkdir -p "$BIN_DIR"
+                ln -sf "${pf_venv}/bin/pywalfox" "${BIN_DIR}/pywalfox"
+                echo "   ✓ pywalfox instalado em venv dedicada (${pf_venv})"
+            elif command -v pip3 >/dev/null 2>&1; then
+                pip3 install --user --break-system-packages pywalfox >/dev/null 2>&1 || \
+                    pip3 install --user pywalfox >/dev/null 2>&1 || \
+                    record_warning "Não foi possível instalar pywalfox automaticamente"
+            fi
+        fi
+    fi
+
+    if command -v pywalfox >/dev/null 2>&1; then
+        mkdir -p "${HOME}/.mozilla/native-messaging-hosts"
+        pywalfox install >/dev/null 2>&1 || true
+        if [[ -f "${HOME}/.mozilla/native-messaging-hosts/pywalfox.json" ]]; then
+            echo "   ✓ pywalfox host nativo registrado em ~/.mozilla/native-messaging-hosts/pywalfox.json"
+        else
+            record_warning "pywalfox instalado, mas manifesto Firefox não foi encontrado (rode 'pywalfox install' após abrir o Firefox)"
+        fi
+    fi
+
+    # 2c. Garante colors.json inicial caso o sistema seja recém-instalado
+    if command -v wal >/dev/null 2>&1 && [[ ! -s "${WAL_CACHE_DIR}/colors.json" ]]; then
+        if [[ -f "${HOME}/.cache/quickshell/current_wallpaper" ]] && [[ -x "${BIN_DIR}/wal-theme" ]]; then
+            local wp_saved=""
+            wp_saved="$(tr -d '\r\n' < "${HOME}/.cache/quickshell/current_wallpaper" 2>/dev/null || true)"
+            [[ -f "$wp_saved" ]] && "${BIN_DIR}/wal-theme" "$wp_saved" >/dev/null 2>&1 || true
+        fi
+        if [[ ! -s "${WAL_CACHE_DIR}/colors.json" ]] && [[ -f "${ASSETS_DIR}/wal/colorschemes/dark/tokyonight-night.json" ]]; then
+            wal --theme "${ASSETS_DIR}/wal/colorschemes/dark/tokyonight-night.json" -n -q >/dev/null 2>&1 || true
+        fi
+    fi
+    if command -v pywalfox >/dev/null 2>&1 && [[ -s "${WAL_CACHE_DIR}/colors.json" ]]; then
+        pywalfox update >/dev/null 2>&1 || true
+    fi
+}
+
+install_pywal_and_pywalfox
 
 # 3. Garantir JetBrainsMono Nerd Font (usada em todo o shell.qml e subtelas)
 install_nerd_font() {
+    if [[ "$SKIP_ICONS" -eq 1 ]]; then
+        return 0
+    fi
     if command -v fc-list >/dev/null 2>&1 && fc-list : family | grep -qi "JetBrainsMono Nerd Font"; then
         return 0
     fi
     if ! command -v curl >/dev/null 2>&1 || ! command -v unzip >/dev/null 2>&1; then
-        echo "⚠️  Fonte JetBrainsMono Nerd Font ausente (instale curl + unzip ou o pacote da distro)."
+        record_warning "Fonte JetBrainsMono Nerd Font ausente (instale curl + unzip)"
         return 0
     fi
     echo "🔤 Baixando e instalando JetBrainsMono Nerd Font..."
     local font_dir="${HOME}/.local/share/fonts/JetBrainsMonoNerdFont"
     local tmp_zip="${QS_CACHE_DIR}/JetBrainsMonoNerdFont.zip"
     mkdir -p "$font_dir" "$QS_CACHE_DIR"
-    if curl -fsSL "https://github.com/ryanoasis/nerd-fonts/releases/latest/download/JetBrainsMono.zip" -o "$tmp_zip"; then
+    if retry_net 3 curl -fsSL --connect-timeout 10 --max-time 90 "https://github.com/ryanoasis/nerd-fonts/releases/latest/download/JetBrainsMono.zip" -o "$tmp_zip"; then
         unzip -oq "$tmp_zip" -d "$font_dir"
         rm -f "$tmp_zip"
         command -v fc-cache >/dev/null 2>&1 && fc-cache -f "$font_dir" >/dev/null 2>&1 || true
     else
-        echo "⚠️  Não foi possível baixar a JetBrainsMono Nerd Font (verifique sua conexão)."
+        record_warning "Falha ao baixar JetBrainsMono Nerd Font após 3 tentativas"
     fi
 }
 
@@ -698,6 +861,10 @@ install_nerd_font
 
 # 3b. Garantir todos os pacotes de ícones e cursores idênticos ao sistema (Papirus, WhiteSur, Slot, Bibata, macOS)
 install_icon_and_cursor_themes() {
+    if [[ "$SKIP_ICONS" -eq 1 ]]; then
+        echo "⏭️  Pulando instalação de ícones e cursores (--skip-icons)."
+        return 0
+    fi
     local icons_dir="${HOME}/.local/share/icons"
     local tmp_dir="${QS_CACHE_DIR}/tmp_themes_install"
     mkdir -p "$icons_dir" "$tmp_dir"
@@ -712,7 +879,7 @@ install_icon_and_cursor_themes() {
         fi
     done
 
-    # Bibata Cursors (cópia do sistema ou download oficial do GitHub)
+    # Bibata Cursors (cópia do sistema ou download oficial do GitHub com retry)
     local b_cursor
     for b_cursor in Bibata-Modern-Ice Bibata-Modern-Classic Bibata-Original-Ice Bibata-Original-Classic; do
         if [[ -d "${icons_dir}/${b_cursor}" ]]; then
@@ -723,20 +890,24 @@ install_icon_and_cursor_themes() {
         elif command -v curl >/dev/null 2>&1 && command -v tar >/dev/null 2>&1; then
             echo "🖱️  Baixando cursor ${b_cursor}..."
             local arc="${tmp_dir}/${b_cursor}.tar.xz"
-            if curl -fsSL "https://github.com/ful1e5/Bibata_Cursor/releases/latest/download/${b_cursor}.tar.xz" -o "$arc"; then
+            if retry_net 3 curl -fsSL --connect-timeout 10 --max-time 60 "https://github.com/ful1e5/Bibata_Cursor/releases/latest/download/${b_cursor}.tar.xz" -o "$arc"; then
                 tar -xf "$arc" -C "$icons_dir" || true
+            else
+                record_warning "Falha ao baixar cursor ${b_cursor} (mantendo tema padrão do sistema)"
             fi
         fi
     done
 
-    # macOS Cursors (apple_cursor)
+    # macOS Cursors (apple_cursor com retry)
     local m_cursor
     for m_cursor in macOS macOS-White; do
         if [[ ! -d "${icons_dir}/${m_cursor}" ]] && command -v curl >/dev/null 2>&1 && command -v tar >/dev/null 2>&1; then
             echo "🖱️  Baixando cursor ${m_cursor}..."
             local m_arc="${tmp_dir}/${m_cursor}.tar.xz"
-            if curl -fsSL "https://github.com/ful1e5/apple_cursor/releases/latest/download/${m_cursor}.tar.xz" -o "$m_arc"; then
+            if retry_net 3 curl -fsSL --connect-timeout 10 --max-time 60 "https://github.com/ful1e5/apple_cursor/releases/latest/download/${m_cursor}.tar.xz" -o "$m_arc"; then
                 tar -xf "$m_arc" -C "$icons_dir" || true
+            else
+                record_warning "Falha ao baixar cursor ${m_cursor}"
             fi
         fi
     done
@@ -746,8 +917,10 @@ install_icon_and_cursor_themes() {
         echo "🎨 Instalando pacotes de ícones WhiteSur em ${icons_dir}..."
         local ws_repo="${tmp_dir}/WhiteSur-icon-theme"
         rm -rf "$ws_repo"
-        if git clone --depth=1 https://github.com/vinceliuice/WhiteSur-icon-theme.git "$ws_repo" >/dev/null 2>&1; then
+        if retry_net 2 git clone --depth=1 https://github.com/vinceliuice/WhiteSur-icon-theme.git "$ws_repo" >/dev/null 2>&1; then
             bash "${ws_repo}/install.sh" -d "$icons_dir" >/dev/null 2>&1 || true
+        else
+            record_warning "Falha ao baixar WhiteSur-icon-theme do GitHub"
         fi
     fi
 
@@ -756,7 +929,7 @@ install_icon_and_cursor_themes() {
         echo "🎨 Instalando pacotes de ícones Slot em ${icons_dir}..."
         local slot_repo="${tmp_dir}/Slot-Plasma-Themes"
         rm -rf "$slot_repo"
-        if git clone --depth=1 --filter=blob:none --sparse https://github.com/L4ki/Slot-Plasma-Themes.git "$slot_repo" >/dev/null 2>&1; then
+        if retry_net 2 git clone --depth=1 --filter=blob:none --sparse https://github.com/L4ki/Slot-Plasma-Themes.git "$slot_repo" >/dev/null 2>&1; then
             git -C "$slot_repo" sparse-checkout set "Slot Icons Themes/Slot-Dark-Icons" "Slot Icons Themes/Slot-Light-Icons" "Slot Icons Themes/Slot-Nord-Dark-Icons" >/dev/null 2>&1 || true
             local s_name
             for s_name in Slot-Dark-Icons Slot-Light-Icons Slot-Nord-Dark-Icons; do
@@ -764,6 +937,8 @@ install_icon_and_cursor_themes() {
                     cp -af "${slot_repo}/Slot Icons Themes/${s_name}" "${icons_dir}/${s_name}"
                 fi
             done
+        else
+            record_warning "Falha ao baixar Slot-Plasma-Themes do GitHub"
         fi
     fi
 
@@ -791,9 +966,11 @@ ensure_local_bin_in_path() {
 ensure_local_bin_in_path
 
 # 5. Compilação otimizada de todos os binários C e bibliotecas em ~/.local/bin/src
-if [[ -x "${BIN_DIR}/install.sh" ]]; then
+if [[ "$SKIP_COMPILE" -eq 1 ]]; then
+    echo "⏭️  Compilação C/C++ ignorada nesta etapa (--skip-compile)."
+elif [[ -x "${BIN_DIR}/install.sh" ]]; then
     echo "🔨 Compilando backends nativos em C via ~/.local/bin/install.sh --build-only..."
-    "${BIN_DIR}/install.sh" --build-only
+    "${BIN_DIR}/install.sh" --build-only || "${BIN_DIR}/install.sh" --build-only --portable || record_warning "Falha parcial ao compilar backends C"
 elif [[ -f "${SRC_DIR}/Makefile" ]]; then
     echo "🔨 Compilando backends nativos em C (-O2 -march=native -s -Wall -Wextra) e libmacfinder.so..."
     make -B -C "$SRC_DIR" BIN_DIR="$BIN_DIR" LIB_DIR="$LIB_DIR" install
@@ -833,6 +1010,10 @@ fi
 
 # 6b. Instalação e ativação obrigatória do novo tema SDDM (quickshell-dynamic + /etc/sddm.conf.d/10-theme.conf)
 install_sddm_theme() {
+    if [[ "$SKIP_SDDM" -eq 1 ]]; then
+        echo "⏭️  Pulando instalação do tema SDDM (--skip-sddm)."
+        return 0
+    fi
     if [[ "$USE_SUDO" -ne 1 ]] || ! command -v sudo >/dev/null 2>&1; then
         echo "⏭️  --no-sudo ativo: pulando instalação de sistema do SDDM."
         return 0
@@ -937,6 +1118,10 @@ has_synaptics_metallica_sensor() {
 }
 
 install_fingerprint_support() {
+    if [[ "$SKIP_FINGERPRINT" -eq 1 ]]; then
+        echo "⏭️  Pulando configuração biométrica (--skip-fingerprint)."
+        return 0
+    fi
     if ! detect_fingerprint_sensor; then
         echo "⏭️  Nenhum sensor de impressão digital detectado — pulando instalação biométrica e PAM."
         return 0
@@ -1044,6 +1229,14 @@ if detect_fingerprint_sensor; then
     else
         echo "   ⚠ pam_qs_fprint.so: sensor detectado, mas módulo PAM não instalado no sistema"
     fi
+fi
+
+if [[ "${#INSTALL_WARNINGS[@]}" -gt 0 ]]; then
+    echo ""
+    echo "⚠️  Resumo de contornos/avisos durante a instalação (${#INSTALL_WARNINGS[@]}):"
+    for w in "${INSTALL_WARNINGS[@]}"; do
+        echo "   • ${w}"
+    done
 fi
 
 echo ""

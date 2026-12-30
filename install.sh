@@ -32,7 +32,21 @@ FORCE_ARCH=0
 REPLACE_MODE=0
 DRY_RUN=0
 NO_RELOAD=0
+NON_INTERACTIVE=0
+FORCE_INTERACTIVE=0
+TARGET_PHASE=""
 BACKUP_DIR=""
+
+# Opções modulares do wizard passo a passo (1 = instalar, 0 = pular)
+OPT_APT=1
+OPT_BASE_PKGS=1
+OPT_EXTRA_APPS=1
+OPT_COMPILE=1
+OPT_PYWAL=1
+OPT_ICONS=1
+OPT_SDDM=1
+OPT_FINGERPRINT=1
+WIZARD_WARNINGS=()
 
 # Binários/links críticos preservados em ~/.local/bin durante --replace
 PRESERVE_BIN_ITEMS=(
@@ -69,14 +83,18 @@ Opções:
                       antigos conflitantes, substitui ~/.config/hypr e
                       ~/.config/quickshell do zero, limpa ~/.local/bin preservando
                       apenas os binários críticos e recarrega a sessão ativa
+  --yes, -y           Executa todas as 3 fases sem perguntas interativas (padrões)
+  --interactive       Força o modo passo a passo interativo
+  --phase N           Executa somente a fase N (1=Preparo/APT/Pacotes, 2=Compilação,
+                      3=Pywal/Pywalfox/Temas/SDDM/Serviços)
   --dry-run           Simula as ações (especialmente com --replace) sem alterar nada
   --backup-dir DIR    Define o diretório de backup usado pelo --replace
                       (padrão: ~/.backup/pre-hyprdebian-YYYYMMDD-HHMMSS)
-  --no-reload         Não recarrega o Hyprland/Quickshell ao final do --replace
+  --no-reload         Não recarrega o Hyprland/Quickshell ao final
   --deploy-only       Apenas separa e copia hypr/, quickshell/ e bin/ para
                       ~/.config/hypr, ~/.config/quickshell e ~/.local/bin
   --no-sudo           Pula a instalação de pacotes do sistema via sudo
-  --build-only        Separa os arquivos e compila os binários C/C++ (sem sudo)
+  --build-only        Separa os arquivos e executa apenas a Fase 2 (compilação C/C++)
   --portable          Compila os backends C/C++ com -march=x86-64 genérico
   --force             Ignora aviso de arquitetura diferente de x86_64
   -h, --help          Exibe esta ajuda
@@ -86,6 +104,16 @@ EOF
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --replace) REPLACE_MODE=1 ;;
+        --yes|-y) NON_INTERACTIVE=1 ;;
+        --interactive) FORCE_INTERACTIVE=1 ;;
+        --phase)
+            if [[ $# -lt 2 ]] || ! [[ "$2" =~ ^[123]$ ]]; then
+                echo "❌ --phase requer 1, 2 ou 3." >&2
+                exit 1
+            fi
+            TARGET_PHASE="$2"
+            shift
+            ;;
         --dry-run) DRY_RUN=1 ;;
         --no-reload) NO_RELOAD=1 ;;
         --backup-dir)
@@ -347,85 +375,241 @@ sync_component() {
     fi
 }
 
-if [[ "$REPLACE_MODE" -eq 1 ]]; then
+add_wizard_warning() {
+    local msg="$1"
+    WIZARD_WARNINGS+=("$msg")
+    echo "⚠️  ${msg}"
+}
+
+ask_yes_no() {
+    local prompt="$1"
+    local default_val="${2:-1}"
+    local suffix="[S/n]"
+    [[ "$default_val" -eq 0 ]] && suffix="[s/N]"
+
+    local ans=""
+    read -r -p "${prompt} ${suffix}: " ans || ans=""
+    ans="${ans// /}"
+    if [[ -z "$ans" ]]; then
+        [[ "$default_val" -eq 1 ]] && return 0 || return 1
+    fi
+    case "${ans,,}" in
+        s|sim|y|yes) return 0 ;;
+        n|nao|não|no) return 1 ;;
+        *)
+            [[ "$default_val" -eq 1 ]] && return 0 || return 1
+            ;;
+    esac
+}
+
+detect_hardware_summary() {
+    local cpu_name gpu_names="" fp_status="Não detectado"
+    cpu_name="$(awk -F: '/model name/{print $2; exit}' /proc/cpuinfo 2>/dev/null | sed 's/^[[:space:]]*//' || echo "x86_64")"
+    if command -v lspci >/dev/null 2>&1; then
+        gpu_names="$(lspci 2>/dev/null | grep -iE 'vga|3d controller' | sed 's/^[^:]*: //' | paste -sd '; ' - || true)"
+    fi
+    [[ -n "$gpu_names" ]] || gpu_names="Detecção via DRM (/sys/class/drm)"
+    local usb_dev
+    for usb_dev in /sys/bus/usb/devices/*; do
+        [[ -f "${usb_dev}/idVendor" && -f "${usb_dev}/idProduct" ]] || continue
+        local vid pid
+        vid="$(tr '[:upper:]' '[:lower:]' < "${usb_dev}/idVendor" 2>/dev/null | tr -d ' \r\n')"
+        pid="$(tr '[:upper:]' '[:lower:]' < "${usb_dev}/idProduct" 2>/dev/null | tr -d ' \r\n')"
+        case "${vid}:${pid}" in
+            06cb:009*|06cb:00b*|06cb:00d*|06cb:00f*|138a:*|27c6:5*|27c6:6*|10a5:*|04f3:0c*|1c7a:*)
+                fp_status="Detectado (${vid}:${pid})"
+                break
+                ;;
+        esac
+    done
+    if [[ "$fp_status" == "Não detectado" ]] && command -v lsusb >/dev/null 2>&1 && lsusb 2>/dev/null | grep -qiE 'fingerprint|validity|biometric'; then
+        fp_status="Detectado"
+    fi
+    echo "💻 Hardware detectado:"
+    echo "   • CPU: ${cpu_name}"
+    echo "   • GPU: ${gpu_names}"
+    echo "   • Leitor Digital: ${fp_status}"
+}
+
+run_interactive_wizard() {
+    echo ""
+    echo "════════════════════════════════════════════════════════════════"
+    echo "  HYPRDEBIAN — INSTALADOR MODULAR PASSO A PASSO (3 FASES)"
+    echo "════════════════════════════════════════════════════════════════"
+    detect_hardware_summary
+    echo "════════════════════════════════════════════════════════════════"
+    echo ""
+
+    if [[ "$REPLACE_MODE" -ne 1 && ( -d "$HYPR_DIR" || -d "$QS_DIR" ) ]]; then
+        if ask_yes_no "Configurações anteriores encontradas. Usar migração limpa (--replace com backup + restore.sh)?" 1; then
+            REPLACE_MODE=1
+        fi
+    fi
+
+    echo ""
+    echo "── FASE 1: Sistema, APT e Pacotes ──"
+    if [[ "$USE_SUDO" -eq 1 ]]; then
+        ask_yes_no "1. Padronizar /etc/apt (mantendo fontes vendor) e drivers CPU/GPU?" 1 && OPT_APT=1 || OPT_APT=0
+        ask_yes_no "2. Instalar dependências base (Hyprland, Quickshell, áudio, rede, deps C)?" 1 && OPT_BASE_PKGS=1 || OPT_BASE_PKGS=0
+        if [[ "$OPT_BASE_PKGS" -eq 1 ]]; then
+            ask_yes_no "3. Instalar aplicativos extras (Chrome, Spotify, Steam, Twingate, Firefox, VLC, Ark, btop)?" 1 && OPT_EXTRA_APPS=1 || OPT_EXTRA_APPS=0
+        else
+            OPT_EXTRA_APPS=0
+        fi
+    else
+        OPT_APT=0
+        OPT_BASE_PKGS=0
+        OPT_EXTRA_APPS=0
+        echo "⏭️  --no-sudo ativo: APT e pacotes do sistema serão pulados."
+    fi
+
+    echo ""
+    echo "── FASE 2: Backends Nativos C/C++ ──"
+    ask_yes_no "4. Compilar os 26 backends em C e o plugin libhyprbars.so (-O2 -march=native)?" 1 && OPT_COMPILE=1 || OPT_COMPILE=0
+
+    echo ""
+    echo "── FASE 3: Pywal, Pywalfox, Temas, SDDM e Serviços ──"
+    ask_yes_no "5. Instalar e configurar Pywal16 + ColorThief + Pywalfox (Firefox)?" 1 && OPT_PYWAL=1 || OPT_PYWAL=0
+    ask_yes_no "6. Instalar fonte JetBrainsMono Nerd Font e pacotes de ícones/cursores (Papirus/WhiteSur/Slot/Bibata)?" 1 && OPT_ICONS=1 || OPT_ICONS=0
+    if [[ "$USE_SUDO" -eq 1 ]]; then
+        ask_yes_no "7. Instalar e ativar tela de login SDDM (quickshell-dynamic)?" 1 && OPT_SDDM=1 || OPT_SDDM=0
+        ask_yes_no "8. Configurar biometria (fprintd + pam_qs_fprint.so) se houver leitor digital?" 1 && OPT_FINGERPRINT=1 || OPT_FINGERPRINT=0
+    else
+        OPT_SDDM=0
+        OPT_FINGERPRINT=0
+    fi
+
+    echo ""
+    echo "════════════════════════════════════════════════════════════════"
+    echo "  RESUMO DA INSTALAÇÃO EM 3 FASES:"
+    echo "  • Migração limpa (--replace): $([[ "$REPLACE_MODE" -eq 1 ]] && echo 'SIM' || echo 'NÃO (sobreposição)')"
+    echo "  • Fase 1 — APT=${OPT_APT} | Base=${OPT_BASE_PKGS} | AppsExtras=${OPT_EXTRA_APPS}"
+    echo "  • Fase 2 — Compilação C/C++=${OPT_COMPILE}"
+    echo "  • Fase 3 — Pywal/Pywalfox=${OPT_PYWAL} | Ícones/Fontes=${OPT_ICONS} | SDDM=${OPT_SDDM} | Biometria=${OPT_FINGERPRINT}"
+    echo "════════════════════════════════════════════════════════════════"
+    if ! ask_yes_no "Iniciar a instalação com essas escolhas?" 1; then
+        echo "Instalação cancelada pelo usuário."
+        exit 0
+    fi
+}
+
+should_run_phase() {
+    local p="$1"
+    [[ -z "$TARGET_PHASE" || "$TARGET_PHASE" == "$p" ]]
+}
+
+if [[ "$DRY_RUN" -eq 1 && "$REPLACE_MODE" -eq 1 ]]; then
     prepare_replace_migration
 elif [[ "$DRY_RUN" -eq 1 ]]; then
     echo "🧪 [DRY-RUN] Modo padrão (sobreposição sem --replace): nenhuma alteração aplicada."
     exit 0
 fi
 
-echo "📂 Separando e instalando componentes para o usuário $(whoami) (${TARGET_HOME})..."
-echo "   • hypr/       -> ${HYPR_DIR}"
-sync_component "${REPO_DIR}/hypr" "${HYPR_DIR}"
-
-echo "   • quickshell/ -> ${QS_DIR}"
-sync_component "${REPO_DIR}/quickshell" "${QS_DIR}"
-
-echo "   • bin/        -> ${BIN_DIR}"
-sync_component "${REPO_DIR}/bin" "${BIN_DIR}"
-
-if [[ -d "${REPO_DIR}/apt" ]]; then
-    echo "   • apt/        -> ${QS_DIR}/assets/apt"
-    sync_component "${REPO_DIR}/apt" "${QS_DIR}/assets/apt"
+if [[ "$DEPLOY_ONLY" -ne 1 && "$BUILD_ONLY" -ne 1 && -z "$TARGET_PHASE" ]]; then
+    if [[ "$FORCE_INTERACTIVE" -eq 1 ]] || [[ "$NON_INTERACTIVE" -ne 1 && -t 0 ]]; then
+        run_interactive_wizard
+    fi
 fi
 
-mkdir -p "${CACHE_DIR}"
+# ==============================================================================
+# FASE 1 — PREPARAÇÃO, DEPLOY DE ARQUIVOS E PACOTES DO SISTEMA
+# ==============================================================================
+if should_run_phase 1; then
+    echo ""
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    echo "  FASE 1/3 — Preparação, Arquivos de Configuração e Pacotes"
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 
-# Links portáveis para GEMINI.md apontando sempre para o $HOME do usuário atual
-ln -sfn "${QS_DIR}/GEMINI.md" "${HYPR_DIR}/GEMINI.md"
-ln -sfn "${QS_DIR}/GEMINI.md" "${BIN_DIR}/GEMINI.md"
+    if [[ "$REPLACE_MODE" -eq 1 ]]; then
+        prepare_replace_migration
+    fi
 
-# Permissões de execução dos scripts e utilitários
-chmod +x \
-    "${BIN_DIR}/install.sh" \
-    "${BIN_DIR}/wal-theme" \
-    "${BIN_DIR}/dolphin" \
-    "${BIN_DIR}/src/install-pam-qs-fprint.sh" \
-    "${BIN_DIR}/src/fix-validity-usb.sh" \
-    "${QS_DIR}/install.sh" 2>/dev/null || true
+    echo "📂 Separando e instalando componentes para o usuário $(whoami) (${TARGET_HOME})..."
+    echo "   • hypr/       -> ${HYPR_DIR}"
+    sync_component "${REPO_DIR}/hypr" "${HYPR_DIR}"
 
-if [[ "$DEPLOY_ONLY" -eq 1 ]]; then
-    echo "✅ Arquivos separados e sincronizados com sucesso para ${TARGET_HOME}!"
-    [[ "$REPLACE_MODE" -eq 1 ]] && echo "🛟 Backup e rollback disponíveis em: ${BACKUP_DIR}/restore.sh"
+    echo "   • quickshell/ -> ${QS_DIR}"
+    sync_component "${REPO_DIR}/quickshell" "${QS_DIR}"
+
+    echo "   • bin/        -> ${BIN_DIR}"
+    sync_component "${REPO_DIR}/bin" "${BIN_DIR}"
+
+    if [[ -d "${REPO_DIR}/apt" ]]; then
+        echo "   • apt/        -> ${QS_DIR}/assets/apt"
+        sync_component "${REPO_DIR}/apt" "${QS_DIR}/assets/apt"
+    fi
+
+    mkdir -p "${CACHE_DIR}"
+
+    # Links portáveis para GEMINI.md apontando sempre para o $HOME do usuário atual
+    ln -sfn "${QS_DIR}/GEMINI.md" "${HYPR_DIR}/GEMINI.md"
+    ln -sfn "${QS_DIR}/GEMINI.md" "${BIN_DIR}/GEMINI.md"
+
+    # Permissões de execução dos scripts e utilitários
+    chmod +x \
+        "${BIN_DIR}/install.sh" \
+        "${BIN_DIR}/wal-theme" \
+        "${BIN_DIR}/dolphin" \
+        "${BIN_DIR}/src/install-pam-qs-fprint.sh" \
+        "${BIN_DIR}/src/fix-validity-usb.sh" \
+        "${QS_DIR}/install.sh" 2>/dev/null || true
+
+    if [[ "$DEPLOY_ONLY" -eq 1 ]]; then
+        echo "✅ Arquivos separados e sincronizados com sucesso para ${TARGET_HOME}!"
+        [[ "$REPLACE_MODE" -eq 1 ]] && echo "🛟 Backup e rollback disponíveis em: ${BACKUP_DIR}/restore.sh"
+        exit 0
+    fi
+
+    if [[ "$BUILD_ONLY" -ne 1 && "$USE_SUDO" -eq 1 && ( "$OPT_APT" -eq 1 || "$OPT_BASE_PKGS" -eq 1 ) ]]; then
+        PHASE1_ARGS=(--packages-only)
+        [[ "$OPT_APT" -ne 1 ]] && PHASE1_ARGS+=(--skip-apt)
+        [[ "$OPT_BASE_PKGS" -ne 1 ]] && PHASE1_ARGS+=(--skip-packages)
+        [[ "$OPT_EXTRA_APPS" -ne 1 ]] && PHASE1_ARGS+=(--skip-extra-apps)
+        [[ "$FORCE_ARCH" -eq 1 ]] && PHASE1_ARGS+=(--force)
+
+        if ! HOME="${TARGET_HOME}" "${QS_DIR}/install.sh" "${PHASE1_ARGS[@]}"; then
+            add_wizard_warning "Fase 1 encontrou erro nos pacotes — tentando contorno com dpkg/apt-get -f..."
+            if command -v apt-get >/dev/null 2>&1 && command -v sudo >/dev/null 2>&1; then
+                sudo dpkg --configure -a || true
+                sudo DEBIAN_FRONTEND=noninteractive apt-get -f install -y || true
+                HOME="${TARGET_HOME}" "${QS_DIR}/install.sh" "${PHASE1_ARGS[@]}" || \
+                    add_wizard_warning "Alguns pacotes falharam mesmo após reparo (prosseguindo para Fase 2)"
+            fi
+        fi
+    fi
+fi
+
+# ==============================================================================
+# FASE 2 — COMPILAÇÃO NATIVA DOS BACKENDS C/C++
+# ==============================================================================
+if should_run_phase 2 && [[ "$OPT_COMPILE" -eq 1 ]]; then
+    echo ""
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    echo "  FASE 2/3 — Compilação Nativa dos Backends C/C++"
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+
+    BIN_ARGS=(--build-only)
+    [[ "$PORTABLE" -eq 1 ]] && BIN_ARGS+=(--portable)
+    [[ "$FORCE_ARCH" -eq 1 ]] && BIN_ARGS+=(--force)
+
+    if ! HOME="${TARGET_HOME}" "${BIN_DIR}/install.sh" "${BIN_ARGS[@]}"; then
+        if [[ "$PORTABLE" -ne 1 ]]; then
+            add_wizard_warning "Compilação com -march=native falhou — aplicando fallback --portable (-march=x86-64)..."
+            HOME="${TARGET_HOME}" "${BIN_DIR}/install.sh" --build-only --portable || \
+                add_wizard_warning "Compilação C apresentou erros parciais (verifique libs *-dev)"
+        else
+            add_wizard_warning "Compilação C apresentou erros parciais (verifique libs *-dev)"
+        fi
+    fi
+fi
+
+if [[ "$BUILD_ONLY" -eq 1 ]]; then
+    echo "✅ Fase 2 concluída (--build-only)!"
     exit 0
 fi
 
-BIN_ARGS=()
-QS_ARGS=()
-
-if [[ "$USE_SUDO" -ne 1 ]]; then
-    BIN_ARGS+=(--no-sudo)
-    QS_ARGS+=(--no-sudo)
-fi
-if [[ "$BUILD_ONLY" -eq 1 ]]; then
-    BIN_ARGS+=(--build-only)
-fi
-if [[ "$PORTABLE" -eq 1 ]]; then
-    BIN_ARGS+=(--portable)
-fi
-if [[ "$FORCE_ARCH" -eq 1 ]]; then
-    BIN_ARGS+=(--force)
-    QS_ARGS+=(--force)
-fi
-
-if [[ "$USE_SUDO" -eq 1 && "$BUILD_ONLY" -ne 1 ]] && [[ -x "${QS_DIR}/install.sh" ]]; then
-    echo ""
-    echo "🛠️  Verificando/substituindo /etc/apt antes da instalação de pacotes..."
-    HOME="${TARGET_HOME}" "${QS_DIR}/install.sh" --configure-apt-only
-fi
-
-echo ""
-echo "🔨 Executando instalador dos backends C/C++ em ${BIN_DIR}/install.sh..."
-HOME="${TARGET_HOME}" "${BIN_DIR}/install.sh" "${BIN_ARGS[@]}"
-
-if [[ "$BUILD_ONLY" -ne 1 ]]; then
-    echo ""
-    echo "🎨 Executando instalador da UI e temas em ${QS_DIR}/install.sh..."
-    HOME="${TARGET_HOME}" "${QS_DIR}/install.sh" "${QS_ARGS[@]}"
-fi
-
 activate_live_session() {
-    if [[ "$NO_RELOAD" -eq 1 || "$BUILD_ONLY" -eq 1 ]]; then
+    if [[ "$NO_RELOAD" -eq 1 ]]; then
         return 0
     fi
     if [[ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]] || ! command -v hyprctl >/dev/null 2>&1; then
@@ -441,7 +625,7 @@ activate_live_session() {
     export QSG_RHI_BACKEND="opengl"
     export QML_DISABLE_DISTANCEFIELD="1"
 
-    if grep -qi '0x10de' /sys/class/drm/card*/device/vendor 2>/dev/null; then
+    if grep -qi '0x10de' /sys/class/drm/card*/device/vendor 2>/dev/null && ! grep -qiE '0x8086|0x1002' /sys/class/drm/card*/device/vendor 2>/dev/null; then
         export LIBVA_DRIVER_NAME="nvidia"
         export GBM_BACKEND="nvidia-drm"
         export __GLX_VENDOR_LIBRARY_NAME="nvidia"
@@ -479,16 +663,49 @@ activate_live_session() {
     fi
 }
 
-if [[ "$REPLACE_MODE" -eq 1 ]]; then
-    activate_live_session
+# ==============================================================================
+# FASE 3 — PYWAL / PYWALFOX, TEMAS, ÍCONES, SDDM, SERVIÇOS E ATIVAÇÃO
+# ==============================================================================
+if should_run_phase 3; then
+    echo ""
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    echo "  FASE 3/3 — Pywal / Pywalfox, Temas, Ícones, SDDM e Serviços"
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+
+    PHASE3_ARGS=(--skip-apt --skip-packages --skip-compile)
+    [[ "$USE_SUDO" -ne 1 ]] && PHASE3_ARGS+=(--no-sudo)
+    [[ "$FORCE_ARCH" -eq 1 ]] && PHASE3_ARGS+=(--force)
+    [[ "$OPT_PYWAL" -ne 1 ]] && PHASE3_ARGS+=(--skip-pywal)
+    [[ "$OPT_ICONS" -ne 1 ]] && PHASE3_ARGS+=(--skip-icons)
+    [[ "$OPT_SDDM" -ne 1 ]] && PHASE3_ARGS+=(--skip-sddm)
+    [[ "$OPT_FINGERPRINT" -ne 1 ]] && PHASE3_ARGS+=(--skip-fingerprint)
+
+    if ! HOME="${TARGET_HOME}" "${QS_DIR}/install.sh" "${PHASE3_ARGS[@]}"; then
+        add_wizard_warning "Fase 3 encontrou avisos — aplicando ensure-user-config como contorno seguro..."
+        HOME="${TARGET_HOME}" "${QS_DIR}/install.sh" --ensure-user-config || true
+    fi
+
+    # Garante serviço qs-tray.service e D-Bus Dolphin mesmo sem recompilar no modo --phase 3
+    if [[ -x "${BIN_DIR}/install.sh" ]]; then
+        HOME="${TARGET_HOME}" "${BIN_DIR}/install.sh" --no-sudo >/dev/null 2>&1 || true
+    fi
+
+    if [[ "$REPLACE_MODE" -eq 1 || -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
+        activate_live_session
+    fi
 fi
 
 echo ""
-echo "✅ Instalação completa do ecossistema Hyprland + Quickshell finalizada para $(whoami) (${TARGET_HOME})!"
+echo "════════════════════════════════════════════════════════════════"
+echo "✅ Instalação em 3 Fases finalizada para $(whoami) (${TARGET_HOME})!"
+if [[ "${#WIZARD_WARNINGS[@]}" -gt 0 ]]; then
+    echo "⚠️  Avisos/Contornos aplicados (${#WIZARD_WARNINGS[@]}):"
+    for w in "${WIZARD_WARNINGS[@]}"; do
+        echo "   • ${w}"
+    done
+fi
 if [[ "$REPLACE_MODE" -eq 1 ]]; then
     echo "🛟 Backup completo salvo em: ${BACKUP_DIR}"
     echo "↩️  Para reverter se necessário: ${BACKUP_DIR}/restore.sh"
 fi
-
-echo ""
-echo "✅ Instalação completa do ecossistema Hyprland + Quickshell finalizada para $(whoami) (${TARGET_HOME})!"
+echo "════════════════════════════════════════════════════════════════"
