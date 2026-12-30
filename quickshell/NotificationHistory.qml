@@ -535,7 +535,8 @@ QtObject {
             (item.appName ? String(item.appName) : "") + " "
             + (item.desktopEntry ? String(item.desktopEntry) : "") + " "
             + (item.appIcon ? String(item.appIcon) : "") + " "
-            + (item.summary ? String(item.summary) : "")
+            + (item.summary ? String(item.summary) : "") + " "
+            + (item.body ? String(item.body) : "")
         ).toLowerCase();
         return haystack.includes("twingate");
     }
@@ -548,17 +549,37 @@ QtObject {
             if (!act) continue;
             let id = String(act.identifier || "").toLowerCase();
             let txt = String(act.text || "").trim().toLowerCase();
-            if (id === "default") continue;
-            if (id === "open_url_action" || txt.includes("authenticate") || txt.includes("autenticar")) {
+            if (id === "open_url_action" || id === "open_url"
+                    || txt.includes("authenticate") || txt.includes("autenticar")
+                    || txt.includes("sign in") || txt.includes("log in")) {
                 return true;
             }
         }
-        return false;
+        let textBlob = (
+            (item.summary ? String(item.summary) : "") + " "
+            + (item.body ? String(item.body) : "")
+        ).toLowerCase();
+        if (textBlob.includes("authentication completed")
+                || textBlob.includes("authentication succeeded")
+                || textBlob.includes("autenticação concluída")) {
+            return false;
+        }
+        return textBlob.includes("authenticate")
+            || textBlob.includes("authentication")
+            || textBlob.includes("autenticar")
+            || textBlob.includes("autenticação")
+            || textBlob.includes("sign in")
+            || textBlob.includes("signing in")
+            || textBlob.includes("log in")
+            || textBlob.includes("re-authenticate")
+            || textBlob.includes("reauthenticate");
     }
 
     function isCriticalNotification(item): bool {
         if (!item) return false;
-        return (item.urgency === 2 || String(item.urgency).toLowerCase() === "critical");
+        return (item.urgency === 2
+            || String(item.urgency).toLowerCase() === "critical"
+            || root.isTwingateAuthNotification(item));
     }
 
     function isFinalTimerNotification(item): bool {
@@ -1262,11 +1283,56 @@ QtObject {
     function mergeLoadedOrReplayNotification(item, liveNotif): void {
         if (!item) return;
 
-        // 1. Se o objeto liveNotif já está ligado a um registro existente, reutiliza sem duplicar
+        // 1. Se o objeto liveNotif já está ligado a um registro existente, atualiza em vigor (ex: Twingate escalado para crítico/novo texto) sem duplicar
         let existingId = liveNotif ? root.entryIdForLiveNotif(liveNotif) : "";
-        if (existingId.length > 0 && root.findById(existingId)) {
+        let existingEntry = (existingId.length > 0) ? root.findById(existingId) : null;
+        if (existingEntry) {
             root.registerLiveNotif(existingId, liveNotif);
-            root.syncEntryActionsFromLive(existingId, liveNotif);
+            let nextUrg = (item.urgency !== undefined) ? Number(item.urgency) : existingEntry.urgency;
+            let nextCrit = (nextUrg === 2 || Boolean(item.pendingCriticalPopup) || root.isTwingateAuthNotification(item));
+            if (nextCrit) nextUrg = 2;
+            let nextSum = (item.summary !== undefined) ? String(item.summary).trim() : (existingEntry.summary || "");
+            let nextBody = (item.body !== undefined) ? String(item.body).trim() : (existingEntry.body || "");
+            let nextIcon = (item.appIcon !== undefined && String(item.appIcon).trim().length > 0)
+                ? String(item.appIcon).trim()
+                : (existingEntry.appIcon || "");
+            let nextActs = (item.actions && Array.isArray(item.actions))
+                ? item.actions
+                : root.extractActionsMeta(liveNotif);
+            let nextPendingPopup = (item.pendingPopup !== undefined) ? Boolean(item.pendingPopup) : Boolean(existingEntry.pendingPopup);
+
+            let changedExisting = (existingEntry.urgency !== nextUrg)
+                || (Boolean(existingEntry.pendingCriticalPopup) !== nextCrit)
+                || (Boolean(existingEntry.pendingPopup) !== nextPendingPopup)
+                || ((existingEntry.summary || "") !== nextSum)
+                || ((existingEntry.body || "") !== nextBody)
+                || ((existingEntry.appIcon || "") !== nextIcon)
+                || (JSON.stringify(existingEntry.actions || []) !== JSON.stringify(nextActs || []));
+
+            if (changedExisting) {
+                let updatedHistory = [];
+                for (let u = 0; u < root.history.length; u++) {
+                    let h = root.history[u];
+                    if (h && h.id === existingId) {
+                        let copy = Object.assign({}, h);
+                        copy.urgency = nextUrg;
+                        copy.pendingCriticalPopup = nextCrit;
+                        copy.pendingPopup = nextPendingPopup;
+                        copy.summary = nextSum;
+                        copy.body = nextBody;
+                        copy.appIcon = nextIcon;
+                        copy.actions = nextActs;
+                        if (nextCrit) {
+                            copy.timestamp = Date.now();
+                        }
+                        updatedHistory.push(copy);
+                    } else {
+                        updatedHistory.push(h);
+                    }
+                }
+                root.history = updatedHistory;
+                root.saveHistory();
+            }
             return;
         }
 
@@ -1297,7 +1363,10 @@ QtObject {
             ? item.actions
             : root.extractActionsMeta(liveNotif);
         let effUrgency = (item.urgency !== undefined) ? Number(item.urgency) : 1;
-        let isCriticalUrgency = (effUrgency === 2 || Boolean(item.pendingCriticalPopup));
+        let isCriticalUrgency = (effUrgency === 2 || Boolean(item.pendingCriticalPopup) || root.isTwingateAuthNotification(item));
+        if (isCriticalUrgency) {
+            effUrgency = 2;
+        }
         let effExpireTimeout = (item.expireTimeout !== undefined) ? Number(item.expireTimeout) : -1;
 
         let entry = {

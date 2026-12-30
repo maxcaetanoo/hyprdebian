@@ -144,7 +144,10 @@ Scope {
 
     function isEffectiveCritical(notif): bool {
         if (!notif) return false;
-        if (notif.urgency === NotificationUrgency.Critical || notif.urgency === 2 || String(notif.urgency).toLowerCase() === "critical") {
+        if (notif.urgency === NotificationUrgency.Critical
+                || notif.urgency === 2
+                || String(notif.urgency).toLowerCase() === "critical"
+                || NotificationHistory.isTwingateAuthNotification(notif)) {
             return true;
         }
         let key = notifWindow.notifKey(notif);
