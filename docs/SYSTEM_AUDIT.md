@@ -211,7 +211,7 @@ Compilados com `-O2 -march=native -s -Wall -Wextra` (ou `-march=x86-64` com `POR
 | `qs-audio` | Controle PipeWire/PulseAudio (`pactl -f json`, `pw-play`, `pw-record`) | `status`, `select-sink/source`, `set-*-volume`, `toggle-*-mute`, `test-sink/source` |
 | `qs-auth` | PAM (`libpam.so.0` `qs-auth`) + Fprintd (`sd-bus`, 4 tentativas lock / 3 teste) + `gnome-keyring` | `login`, `fingerprint`, `fingerprint-test`, `fingerprint-status/enroll/rename/delete/clear`, `keyring-auto-unlock` • `fingerprints.map` |
 | `pam_qs_fprint.so` | Módulo PAM paralelo (`/dev/tty` + `sd-bus` em terminal; `socket-cancel` para Polkit) | Usado em `/etc/pam.d/common-auth` e `/etc/pam.d/polkit-1` (`max-tries=3 timeout=300`) |
-| `qs-battery` | Telemetria `/sys/class/power_supply` e Eco automático (`< 30%`) | `--simulate <0-100>` • `auto_eco_prev`, `auto_eco_dismissed`, `power_profile` |
+| `qs-battery` | Telemetria `/sys/class/power_supply` + BlueZ `Battery1`, dispositivos HID/USB/Bluetooth e Eco automático (`< 30%`) | `devices`/`all`, `--simulate <0-100>` • `auto_eco_prev`, `auto_eco_dismissed`, `power_profile` |
 | `qs-bluetooth` | `sd-bus` BlueZ + `bluetoothctl` + bateria | `status`, `watch`, `watch-events`, `battery`, `toggle/on/off`, `scan`, `connect/disconnect/pair/remove` • `bluetooth_devices.cache` |
 | `qs-brightness` | Daemon Wayland `hyprland-ctm-control-v1` + backlight interno (`qs-paths.h`) | `daemon`, `daemon-loop`, `set <1-100>`, `status` • socket `$XDG_RUNTIME_DIR/qs-brightness.sock`, `brightness` |
 | `qs-calendar` | CRUD agenda e daemon de alertas (`30s` + recuperação 30 dias) | `status [YYYY-MM]`, `add`, `update`, `delete`, `toggle-done`, `daemon` • `calendar/events.json`, `notified.json` |
@@ -247,13 +247,14 @@ Compilados com `-O2 -march=native -s -Wall -Wextra` (ou `-march=x86-64` com `POR
   - `theme`: `reload`, `getBg`, `getFg`, `getAccent`, `getAccentColor`, `setAccent`, `setIcons`, `setCursor`, `toggleBarTranslucent`, `setBarTranslucent`, `isBarTranslucent`, `toggleBarAutoHide`, `setBarAutoHide`, `isBarAutoHide`, `syncPowerSaverState`
   - `locale`: `set <en-US|pt-BR>`, `toggle`, `get`
   - `wallpaper`: `reload`, `set <path>`, `get`
-  - `btBattery`: `check`, `status`, `testAlert`
+  - `btBattery`: `check`, `status`, `devices`, `testAlert`
+  - `batteryMonitor`: `check`, `status`, `devices`, `test`
   - `gameMode`: `toggle`, `set <bool>`, `status`
 - **Telas e Menus (`DynamicBar.qml`)**:
   - `bar`: `setPrimaryScreen`, `getPrimaryScreen`, `setLidClosed`, `isLidClosed`, `toggleAutoHide`, `setAutoHide`, `isAutoHide`
   - `lockScreen`: `lock`, `unlock`, `toggle`, `isLocked`
   - `powerMenu`, `searchMenu`, `wallpaperMenu`, `notificationMenu`, `timerMenu`, `calendarMenu`, `clipboardMenu`, `mediaMenu`, `browserMediaMenu`, `gamesMenu`: `toggle`, `open`, `close` (e `isOpen` em `gamesMenu`)
-  - `controlCenter`: `toggle`, `open`, `close`, `openWifi`, `openBluetooth`, `openTheme`, `openAudio`, `openDisplay`, `openWidgets`, `openDepthClock`, `openScreenshot`, `openRecord`, `openCapture`, `openFingerprint`
+  - `controlCenter`: `toggle`, `open`, `close`, `openWifi`, `openBluetooth`, `openTheme`, `openAudio`, `openDisplay`, `openWidgets`, `openDepthClock`, `openScreenshot`, `openRecord`, `openCapture`, `openFingerprint`, `openBattery`
   - `overviewWorkspaces`: `toggle`, `open`, `close`, `focusWindow`, `focusWorkspace`
   - `windowSwitcher`: `step`, `commit`, `cancel`, `toggle`, `open`, `close`, `isOpen`
 - **OSD e Feedback (`OsdWindow.qml`)**:
@@ -261,7 +262,7 @@ Compilados com `-O2 -march=native -s -Wall -Wextra` (ou `-march=x86-64` com `POR
 - **Widgets & Game Bar (`shell.qml` e `widgets/`)**:
   - `widgetOverlay`: `toggle`, `open`, `close`, `toggleQuickAccess`, `revealPinned`, `hidePinned`, `onCtrlPressed`, `togglePin`, `status`
   - `widgets`: `toggle`, `open`, `close`, `insert`, `remove`, `setSize`, `refreshGaps`, `gaps`, `status`
-  - `sysmon` / `mediaWidget` / `notesWidget`: `toggle`, `open`, `close`, `setSize`, `setLayout`, `resetPosition`, `status` (+ ações específicas como `flip`, `toggleLyrics`, `addPage`, `detachCurrent`)
+  - `sysmon` / `mediaWidget` / `notesWidget` / `batteryWidget`: `toggle`, `open`, `close`, `setSize`, `setLayout`, `resetPosition`, `status` (+ ações específicas como `flip`, `toggleLyrics`, `addPage`, `detachCurrent`, `refresh`)
 
 ---
 

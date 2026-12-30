@@ -36,6 +36,7 @@ QtObject {
     property bool isPowerSaverActive: false
     property bool isBarTranslucent: true
     property bool isBarAutoHide: false
+    property string barBatteryMode: "inside" // "inside" | "outside" | "icon"
     property bool isBarPrefsLoaded: false
     property bool isThemeSwitching: false
 
@@ -156,6 +157,13 @@ QtObject {
     function syncPowerSaverState(powerSaver, translucent) {
         root.isPowerSaverActive = (powerSaver === true);
         root.isBarTranslucent = root.isPowerSaverActive ? false : (translucent === true);
+    }
+
+    function setBarBatteryMode(mode) {
+        let m = (mode === "outside" || mode === "icon") ? mode : "inside";
+        if (root.barBatteryMode !== m) {
+            root.barBatteryMode = m;
+        }
     }
 
     // Hot Reload reativo das cores sem reiniciar o Quickshell

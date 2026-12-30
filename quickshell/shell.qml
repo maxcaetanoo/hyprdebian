@@ -108,7 +108,7 @@ ShellRoot {
         command: [
             "sh",
             "-c",
-            "p=$(cat '" + Theme.cacheDir + "/power_profile' 2>/dev/null | tr -d ' \\r\\n'); [ -z \"$p\" ] && p=1; t=$(cat '" + Theme.cacheDir + "/bar_translucent' 2>/dev/null | tr -d ' \\r\\n'); [ -z \"$t\" ] && t=1; h=$(cat '" + Theme.cacheDir + "/bar_autohide' 2>/dev/null | tr -d ' \\r\\n'); [ -z \"$h\" ] && h=0; g=$(cat '" + Theme.cacheDir + "/game_mode' 2>/dev/null | tr -d ' \\r\\n'); [ -z \"$g\" ] && g=0; b=$(cat '" + Theme.cacheDir + "/autostart_pending' 2>/dev/null | tr -d ' \\r\\n'); [ -z \"$b\" ] && b=0; printf '%s %s %s %s %s\\n' \"$p\" \"$t\" \"$h\" \"$g\" \"$b\""
+            "p=$(cat '" + Theme.cacheDir + "/power_profile' 2>/dev/null | tr -d ' \\r\\n'); [ -z \"$p\" ] && p=1; t=$(cat '" + Theme.cacheDir + "/bar_translucent' 2>/dev/null | tr -d ' \\r\\n'); [ -z \"$t\" ] && t=1; h=$(cat '" + Theme.cacheDir + "/bar_autohide' 2>/dev/null | tr -d ' \\r\\n'); [ -z \"$h\" ] && h=0; g=$(cat '" + Theme.cacheDir + "/game_mode' 2>/dev/null | tr -d ' \\r\\n'); [ -z \"$g\" ] && g=0; b=$(cat '" + Theme.cacheDir + "/autostart_pending' 2>/dev/null | tr -d ' \\r\\n'); [ -z \"$b\" ] && b=0; bm=$(cat '" + Theme.cacheDir + "/bar_battery_mode' 2>/dev/null | tr -d ' \\r\\n'); [ -z \"$bm\" ] && bm=inside; printf '%s %s %s %s %s %s\\n' \"$p\" \"$t\" \"$h\" \"$g\" \"$b\" \"$bm\""
         ]
         stdout: SplitParser {
             onRead: data => {
@@ -118,8 +118,10 @@ ShellRoot {
                 let isAutoHide = (parts.length > 2) ? (parts[2] === "1" || parts[2] === "true") : false;
                 let isGameMode = (parts.length > 3) ? (parts[3] === "1" || parts[3] === "true") : false;
                 let isBootPending = (parts.length > 4) ? (parts[4] === "1" || parts[4] === "true") : false;
+                let batMode = (parts.length > 5) ? parts[5] : "inside";
                 Theme.syncPowerSaverState(isEco, isTrans);
                 Theme.setBarAutoHide(isAutoHide);
+                Theme.setBarBatteryMode(batMode);
                 WidgetManager.gameModeEnabled = isGameMode;
                 if (isBootPending) {
                     WidgetManager.isBootTransitionPending = true;
@@ -178,6 +180,32 @@ ShellRoot {
         barAutoHideSaver.running = true;
     }
 
+    property bool pendingBarBatteryModeSave: false
+
+    Process {
+        id: barBatteryModeSaver
+        onExited: {
+            if (root.pendingBarBatteryModeSave) {
+                root.pendingBarBatteryModeSave = false;
+                root.flushBarBatteryModeSave();
+            }
+        }
+    }
+
+    function flushBarBatteryModeSave(): void {
+        if (barBatteryModeSaver.running) {
+            root.pendingBarBatteryModeSave = true;
+            return;
+        }
+        let val = Theme.barBatteryMode;
+        barBatteryModeSaver.command = [
+            "/bin/sh",
+            "-c",
+            "mkdir -p '" + Theme.cacheDir + "' && printf '%s' '" + val + "' > '" + Theme.cacheDir + "/bar_battery_mode.tmp' && mv -f '" + Theme.cacheDir + "/bar_battery_mode.tmp' '" + Theme.cacheDir + "/bar_battery_mode'"
+        ];
+        barBatteryModeSaver.running = true;
+    }
+
     Connections {
         target: Theme
         function onAccentKeyChanged() {
@@ -208,6 +236,12 @@ ShellRoot {
                 return;
             }
             root.flushBarAutoHideSave();
+        }
+        function onBarBatteryModeChanged() {
+            if (!root.hasLoadedBarTranslucent) {
+                return;
+            }
+            root.flushBarBatteryModeSave();
         }
     }
 
@@ -368,7 +402,7 @@ ShellRoot {
         }
     }
 
-    // IPC Handler para telemetria e testes do monitor de bateria Bluetooth
+    // IPC Handler para telemetria e testes do monitor de bateria unificado (Sistema + Bluetooth + USB/HID)
     IpcHandler {
         target: "btBattery"
 
@@ -380,8 +414,40 @@ ShellRoot {
             return JSON.stringify(btBatteryService.getAlertStates());
         }
 
+        function devices(): string {
+            return JSON.stringify(btBatteryService.getDevicesSnapshot());
+        }
+
         function testAlert(mac: string, level: int): void {
             btBatteryService.simulateBattery(mac, level);
+        }
+    }
+
+    IpcHandler {
+        target: "batteryMonitor"
+
+        function check(): void {
+            btBatteryService.checkNow();
+        }
+
+        function status(): string {
+            return JSON.stringify(btBatteryService.getAlertStates());
+        }
+
+        function devices(): string {
+            return JSON.stringify(btBatteryService.getDevicesSnapshot());
+        }
+
+        function test(devId: string, name: string, kind: string, percent: int, charging: bool, full: bool): void {
+            btBatteryService.simulateDeviceEvent(devId, name, kind, percent, charging, full);
+        }
+
+        function setBarMode(mode: string): void {
+            Theme.setBarBatteryMode(mode);
+        }
+
+        function getBarMode(): string {
+            return Theme.barBatteryMode;
         }
     }
 
@@ -637,6 +703,14 @@ ShellRoot {
             }
 
             ShellModuleBoundary {
+                id: sBatteryWidgetBoundary
+                moduleName: "BatteryWidget.qml (" + screenWidgetScope.modelData.name + ")"
+                sourceFile: Qt.resolvedUrl("widgets/BatteryWidget.qml")
+                initialProperties: ({ targetScreen: screenWidgetScope.modelData })
+                errorIndex: 18
+            }
+
+            ShellModuleBoundary {
                 id: sSysmonOverlayBoundary
                 moduleName: "SystemMonitorOverlay.qml (" + screenWidgetScope.modelData.name + ")"
                 sourceFile: Qt.resolvedUrl("widgets/SystemMonitorOverlay.qml")
@@ -664,6 +738,16 @@ ShellRoot {
                 active: WidgetManager.widgetsEnabled && WidgetManager.isWidgetEnabled("notes") && (root.overlaySessionActive || WidgetManager.pinnedRevealed)
                 initialProperties: ({ targetScreen: screenWidgetScope.modelData })
                 errorIndex: 14
+            }
+
+            ShellModuleBoundary {
+                id: sBatteryOverlayBoundary
+                moduleName: "BatteryWidgetOverlay.qml (" + screenWidgetScope.modelData.name + ")"
+                sourceFile: Qt.resolvedUrl("widgets/BatteryWidgetOverlay.qml")
+                asyncLoad: true
+                active: WidgetManager.widgetsEnabled && WidgetManager.isWidgetEnabled("battery") && (root.overlaySessionActive || WidgetManager.pinnedRevealed)
+                initialProperties: ({ targetScreen: screenWidgetScope.modelData })
+                errorIndex: 19
             }
         }
     }

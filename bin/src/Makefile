@@ -98,7 +98,7 @@ $(LIB_DIR)/libmacfinder.so: qs-macfinder.c qs-paths.h | $(LIB_DIR)
 	$(CC) $(CFLAGS) -fPIC -shared $< -ldl -o $@.tmp && mv -f $@.tmp $@
 
 $(BIN_DIR)/qs-battery: qs-battery.c qs-paths.h | $(BIN_DIR)
-	$(CC) $(CFLAGS) $< -o $@.tmp && mv -f $@.tmp $@
+	$(CC) $(CFLAGS) $(SYSTEMD_CFLAGS) $< $(SYSTEMD_LIBS) -o $@.tmp && mv -f $@.tmp $@
 
 $(BIN_DIR)/qs-session: qs-session.c qs-paths.h | $(BIN_DIR)
 	$(CC) $(CFLAGS) $< -o $@.tmp && mv -f $@.tmp $@

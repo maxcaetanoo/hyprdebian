@@ -170,6 +170,9 @@ Item {
         } else if (activeView === "fingerprint") {
             let h = subViewHeight(fingerprintLoader);
             if (h > 0) return h;
+        } else if (activeView === "battery") {
+            let h = subViewHeight(batteryLoader);
+            if (h > 0) return h;
         }
         return headerItem.height + layoutInfo.totalH + (showNotice ? 34 : 0) + 34;
     }
@@ -203,6 +206,8 @@ Item {
             root.activeView = "main";
         } else if (root.activeView === "fingerprint") {
             root.activeView = "main";
+        } else if (root.activeView === "battery") {
+            root.activeView = "main";
         } else {
             root.closeRequested();
         }
@@ -231,6 +236,8 @@ Item {
             recordLoader.item.forceActiveFocus();
         } else if (activeView === "fingerprint" && fingerprintLoader.item) {
             fingerprintLoader.item.forceActiveFocus();
+        } else if (activeView === "battery" && batteryLoader.item) {
+            batteryLoader.item.forceActiveFocus();
         } else if (activeView === "main") {
             root.forceActiveFocus();
         }
@@ -3412,27 +3419,67 @@ Item {
                             visible: wrapSystemStatus.height < 75
                             anchors.fill: parent
 
-                            // Bateria (esquerda)
-                            Row {
+                            // Bateria (esquerda - clique abre Monitor de Bateria de todos os dispositivos)
+                            Item {
                                 anchors.left: parent.left
-                                anchors.leftMargin: 6
+                                anchors.leftMargin: 4
                                 anchors.verticalCenter: parent.verticalCenter
-                                spacing: 6
-                                Text {
-                                    text: root.batteryIcon
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: 14
-                                    color: root.batteryColor
-                                    anchors.verticalCenter: parent.verticalCenter
+                                width: batRowFullShort.implicitWidth + 18
+                                height: 24
+
+                                Rectangle {
+                                    anchors.fill: parent
+                                    radius: 7
+                                    color: (!root.isEditMode && batMouseFullShort.containsMouse) ? Theme.surfaceHover : "transparent"
                                     Behavior on color { ColorAnimation { duration: 150 } }
                                 }
-                                Text {
-                                    text: root.batteryPct + "%"
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.bold: true
-                                    font.pixelSize: 11
-                                    color: Theme.fg
+
+                                Row {
+                                    id: batRowFullShort
+                                    anchors.left: parent.left
+                                    anchors.leftMargin: 4
                                     anchors.verticalCenter: parent.verticalCenter
+                                    spacing: 6
+                                    Text {
+                                        text: root.batteryIcon
+                                        font.family: "JetBrainsMono Nerd Font"
+                                        font.pixelSize: 14
+                                        color: root.batteryColor
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        Behavior on color { ColorAnimation { duration: 150 } }
+                                    }
+                                    Text {
+                                        text: root.batteryPct + "%"
+                                        font.family: "JetBrainsMono Nerd Font"
+                                        font.bold: true
+                                        font.pixelSize: 11
+                                        color: Theme.fg
+                                        anchors.verticalCenter: parent.verticalCenter
+                                    }
+                                }
+
+                                Text {
+                                    anchors.right: parent.right
+                                    anchors.rightMargin: 3
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: "\uf0da"
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: 11
+                                    color: Theme.accent
+                                    opacity: (!root.isEditMode && batMouseFullShort.containsMouse) ? 1.0 : 0.0
+                                    Behavior on opacity { NumberAnimation { duration: 150 } }
+                                }
+
+                                MouseArea {
+                                    id: batMouseFullShort
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    enabled: !root.isEditMode
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        root.previousView = "main";
+                                        root.activeView = "battery";
+                                    }
                                 }
                             }
 
@@ -3607,26 +3654,65 @@ Item {
                                 height: 22
                                 anchors.top: parent.top
 
-                                Row {
+                                Item {
                                     anchors.left: parent.left
-                                    anchors.leftMargin: 2
                                     anchors.verticalCenter: parent.verticalCenter
-                                    spacing: 6
-                                    Text {
-                                        text: root.batteryIcon
-                                        font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: 13
-                                        color: root.batteryColor
-                                        anchors.verticalCenter: parent.verticalCenter
+                                    width: batRowFullTall.implicitWidth + 18
+                                    height: 22
+
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        radius: 6
+                                        color: (!root.isEditMode && batMouseFullTall.containsMouse) ? Theme.surfaceHover : "transparent"
                                         Behavior on color { ColorAnimation { duration: 150 } }
                                     }
-                                    Text {
-                                        text: root.batteryPct + "%" + (root.isCharging ? (" (" + I18n.t("charging") + ")") : "")
-                                        font.family: "JetBrainsMono Nerd Font"
-                                        font.bold: true
-                                        font.pixelSize: 10
-                                        color: Theme.fg
+
+                                    Row {
+                                        id: batRowFullTall
+                                        anchors.left: parent.left
+                                        anchors.leftMargin: 3
                                         anchors.verticalCenter: parent.verticalCenter
+                                        spacing: 6
+                                        Text {
+                                            text: root.batteryIcon
+                                            font.family: "JetBrainsMono Nerd Font"
+                                            font.pixelSize: 13
+                                            color: root.batteryColor
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            Behavior on color { ColorAnimation { duration: 150 } }
+                                        }
+                                        Text {
+                                            text: root.batteryPct + "%" + (root.isCharging ? (" (" + I18n.t("charging") + ")") : "")
+                                            font.family: "JetBrainsMono Nerd Font"
+                                            font.bold: true
+                                            font.pixelSize: 10
+                                            color: Theme.fg
+                                            anchors.verticalCenter: parent.verticalCenter
+                                        }
+                                    }
+
+                                    Text {
+                                        anchors.right: parent.right
+                                        anchors.rightMargin: 3
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: "\uf0da"
+                                        font.family: "JetBrainsMono Nerd Font"
+                                        font.pixelSize: 10
+                                        color: Theme.accent
+                                        opacity: (!root.isEditMode && batMouseFullTall.containsMouse) ? 1.0 : 0.0
+                                        Behavior on opacity { NumberAnimation { duration: 150 } }
+                                    }
+
+                                    MouseArea {
+                                        id: batMouseFullTall
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        enabled: !root.isEditMode
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            root.previousView = "main";
+                                            root.activeView = "battery";
+                                        }
                                     }
                                 }
 
@@ -3812,26 +3898,65 @@ Item {
                             height: (wrapSystemStatus.height < 75) ? 15 : 20
                             anchors.top: parent.top
 
-                            Row {
+                            Item {
                                 anchors.left: parent.left
-                                anchors.leftMargin: 2
                                 anchors.verticalCenter: parent.verticalCenter
-                                spacing: 4
-                                Text {
-                                    text: root.batteryIcon
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: (wrapSystemStatus.height < 75) ? 11 : 13
-                                    color: root.batteryColor
-                                    anchors.verticalCenter: parent.verticalCenter
+                                width: batRowHalf.implicitWidth + 14
+                                height: halfTopBar.height
+
+                                Rectangle {
+                                    anchors.fill: parent
+                                    radius: 5
+                                    color: (!root.isEditMode && batMouseHalf.containsMouse) ? Theme.surfaceHover : "transparent"
                                     Behavior on color { ColorAnimation { duration: 150 } }
                                 }
-                                Text {
-                                    text: root.batteryPct + "%"
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.bold: true
-                                    font.pixelSize: (wrapSystemStatus.height < 75) ? 9 : 10
-                                    color: Theme.fg
+
+                                Row {
+                                    id: batRowHalf
+                                    anchors.left: parent.left
+                                    anchors.leftMargin: 2
                                     anchors.verticalCenter: parent.verticalCenter
+                                    spacing: 4
+                                    Text {
+                                        text: root.batteryIcon
+                                        font.family: "JetBrainsMono Nerd Font"
+                                        font.pixelSize: (wrapSystemStatus.height < 75) ? 11 : 13
+                                        color: root.batteryColor
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        Behavior on color { ColorAnimation { duration: 150 } }
+                                    }
+                                    Text {
+                                        text: root.batteryPct + "%"
+                                        font.family: "JetBrainsMono Nerd Font"
+                                        font.bold: true
+                                        font.pixelSize: (wrapSystemStatus.height < 75) ? 9 : 10
+                                        color: Theme.fg
+                                        anchors.verticalCenter: parent.verticalCenter
+                                    }
+                                }
+
+                                Text {
+                                    anchors.right: parent.right
+                                    anchors.rightMargin: 2
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: "\uf0da"
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: 9
+                                    color: Theme.accent
+                                    opacity: (!root.isEditMode && batMouseHalf.containsMouse) ? 1.0 : 0.0
+                                    Behavior on opacity { NumberAnimation { duration: 150 } }
+                                }
+
+                                MouseArea {
+                                    id: batMouseHalf
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    enabled: !root.isEditMode
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        root.previousView = "main";
+                                        root.activeView = "battery";
+                                    }
                                 }
                             }
 
@@ -4806,5 +4931,37 @@ Item {
         }
         function onCloseRequested() { root.closeRequested(); }
         function onEnrolledChanged(cnt) { root.fingerprintCount = cnt; }
+    }
+
+    // ----------------------------------------------------------
+    // 14. SUBMENU MODULAR DE MONITOR DE BATERIA DE DISPOSITIVOS (Regras 1 e 4)
+    // ----------------------------------------------------------
+    ErrorBoundary {
+        id: batteryLoader
+        anchors.fill: parent
+        active: root.activeView === "battery" || opacity > 0.01
+        visible: opacity > 0.01
+        opacity: root.activeView === "battery" ? 1.0 : 0.0
+        sourceFile: Qt.resolvedUrl("BatteryMonitorScreen.qml")
+        showBackButton: true
+        onBackRequested: root.activeView = "main"
+        onErrorCloseRequested: root.closeRequested()
+
+        Behavior on opacity {
+            NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+        }
+
+        onItemChanged: {
+            if (item && root.activeView !== "main") {
+                Qt.callLater(() => root.focusActiveSubmenu());
+            }
+        }
+    }
+
+    Connections {
+        target: batteryLoader.item
+        ignoreUnknownSignals: true
+        function onBackRequested() { root.activeView = "main"; }
+        function onCloseRequested() { root.closeRequested(); }
     }
 }

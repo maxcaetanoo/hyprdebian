@@ -51,6 +51,18 @@ QtObject {
             defaultH: 230,
             maxW: maxWidgetWidth,
             maxH: maxWidgetHeight
+        },
+        {
+            id: "battery",
+            nameKey: "widgetBatteryName",
+            descKey: "widgetBatteryDesc",
+            icon: "󰁹",
+            minW: 180,
+            minH: 104,
+            defaultW: 364,
+            defaultH: 104,
+            maxW: maxWidgetWidth,
+            maxH: maxWidgetHeight
         }
     ]
 
@@ -71,6 +83,12 @@ QtObject {
             "horizontal": { w: 640, h: 180 },
             "vertical": { w: 320, h: 460 },
             "large": { w: 728, h: 460 }
+        },
+        "battery": {
+            "square": { w: 230, h: 230 },
+            "compact": { w: 364, h: 104 },
+            "horizontal": { w: 460, h: 104 },
+            "vertical": { w: 260, h: 360 }
         }
     })
 
@@ -255,6 +273,14 @@ QtObject {
             enabled: false,
             w: 364,
             h: 230,
+            x: -1,
+            y: -1,
+            pinned: false
+        },
+        "battery": {
+            enabled: false,
+            w: 364,
+            h: 104,
             x: -1,
             y: -1,
             pinned: false
@@ -2669,5 +2695,46 @@ QtObject {
         sharedLyricsProc.running = false;
         sharedLyricsProc.command = [Theme.binDir + "/qs-media", "lyrics", artist, title];
         sharedLyricsProc.running = true;
+    }
+
+    // Telemetria compartilhada de bateria (Sistema + Bluetooth + USB/HID + Controles + Baterias Externas)
+    property string lastBatteryJson: ""
+
+    readonly property bool shouldRunSharedBattery: {
+        let _v = root.stateVersion;
+        return root.isLoaded && root.widgetsEnabled && root.isWidgetEnabled("battery") && (!root.gameModeEnabled || root.overlayActive);
+    }
+
+    onShouldRunSharedBatteryChanged: {
+        if (shouldRunSharedBattery) {
+            root.refreshSharedBattery();
+        }
+    }
+
+    property var sharedBatteryProc: Process {
+        id: sharedBatteryProc
+        command: [Theme.binDir + "/qs-battery", "devices"]
+        stdout: SplitParser {
+            splitMarker: "\n"
+            onRead: line => {
+                let t = (line || "").trim();
+                if (t.length > 0) root.lastBatteryJson = t;
+            }
+        }
+    }
+
+    property var sharedBatteryPollTimer: Timer {
+        id: sharedBatteryPollTimer
+        interval: 4000
+        repeat: true
+        running: root.shouldRunSharedBattery
+        triggeredOnStart: true
+        onTriggered: root.refreshSharedBattery()
+    }
+
+    function refreshSharedBattery(): void {
+        if (!sharedBatteryProc.running) {
+            sharedBatteryProc.running = true;
+        }
     }
 }

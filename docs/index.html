@@ -780,6 +780,25 @@
   .resize-corner svg { width: 100%; height: 100%; display: block; pointer-events: none; }
 
   /* SystemMonitorWidget (4x1 / 2x2 / 1x4 responsive grid + 3D coin flip tiles + monochrome white glass) */
+  .bat-ring-slot { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; width: 100%; }
+  .bat-ring-label-wrap { position: relative; width: 100%; height: 12px; display: flex; align-items: center; justify-content: center; }
+  .bat-ring-name, .bat-ring-pct { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity 0.14s ease; }
+  .bat-ring-name { font-size: 8px; color: rgba(var(--fg-rgb), 0.8); opacity: 1; }
+  .bat-ring-pct { font-size: 9px; font-weight: 800; color: var(--fg); opacity: 0; }
+  .bat-ring-slot:hover .bat-ring-name { opacity: 0; }
+  .bat-ring-slot:hover .bat-ring-pct { opacity: 1; }
+  .bar-bat-wrap { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+  .bar-bat-icon-grp { display: inline-flex; align-items: center; gap: 1.5px; }
+  .bar-bat-cap { position: relative; width: 33px; height: 14px; border-radius: 4px; background: rgba(var(--fg-rgb), 0.16); display: flex; align-items: center; justify-content: center; }
+  .bar-bat-fill { position: absolute; inset: 0; border-radius: 4px; overflow: hidden; }
+  .bar-bat-fill-inner { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(var(--fg-rgb), 0.36); transition: width 0.35s ease, background 0.2s ease; }
+  .bar-bat-wrap.charging .bar-bat-fill-inner { background: rgba(48, 209, 88, 0.72); }
+  .bar-bat-wrap.charging .bar-bat-fill-inner::after { content: ""; position: absolute; top: 0; bottom: 0; left: -16px; width: 14px; background: linear-gradient(90deg, transparent, rgba(255,255,255,0.40), transparent); transform: rotate(12deg); animation: barBatShimmer 1.8s ease-out infinite; }
+  @keyframes barBatShimmer { 0% { left: -16px; } 70%, 100% { left: 42px; } }
+  .bar-bat-txt { position: relative; font-size: 13.5px; font-weight: 900; line-height: 1; display: inline-flex; align-items: center; gap: 1px; z-index: 2; color: var(--fg); text-shadow: 0 1px 2px rgba(var(--bg-rgb), 0.55); pointer-events: none; }
+  .bar-bat-ext { font-size: 12px; font-weight: 800; color: var(--fg); }
+  .bar-bat-wrap.charging .bar-bat-ext { color: #30d158; }
+  .bar-bat-nub { width: 2.2px; height: 6px; border-radius: 1.1px; background: rgba(var(--fg-rgb), 0.45); }
   .sysmon-inner { position: absolute; inset: 0; padding: 12px; display: grid; gap: 8px; }
   .sysmon-inner.compact-pad { padding: 10px 8px 8px; gap: 6px; }
   .sysmon-inner.cols-2 { grid-template-columns: repeat(2, 1fr); grid-template-rows: repeat(2, 1fr); }
@@ -1946,8 +1965,16 @@
             </div>
             <div style="display:flex;align-items:center;gap:8px;">
               <span id="recDot" class="rec-dot" style="display:none;"></span>
-              <span id="barBatGlyph" class="nf" style="font-size:14px;"></span>
-              <span id="barBatText" style="font-size:12px;">84%</span>
+              <div id="barBatPill" class="bar-bat-wrap" title="Battery Monitor">
+                <div class="bar-bat-icon-grp">
+                  <div class="bar-bat-cap">
+                    <div class="bar-bat-fill"><div class="bar-bat-fill-inner" id="barBatFill" style="width:84%"></div></div>
+                    <span class="bar-bat-txt" id="barBatBaseTxt">84</span>
+                  </div>
+                  <div class="bar-bat-nub"></div>
+                </div>
+                <span class="bar-bat-ext" id="barBatExtTxt" style="display:none;">84%</span>
+              </div>
             </div>
           </div>
 
@@ -1973,6 +2000,7 @@
       <div id="widgetSysmon" class="desktop-widget glass-gradient" data-wid="sysmon"></div>
       <div id="widgetMedia" class="desktop-widget glass-gradient" data-wid="media"></div>
       <div id="widgetNotes" class="desktop-widget sn-card" data-wid="notes"></div>
+      <div id="widgetBattery" class="desktop-widget glass-gradient" data-wid="battery"></div>
       <div id="widgetsDetachedLayer"></div>
       <div id="snTearGhost" class="sn-tear-ghost" style="display:none;"></div>
     </div>
@@ -2226,6 +2254,13 @@
       controlCenter: "Control Center",
       editControlCenter: "Edit Layout",
       wifi: "Wi-Fi",
+      batteryMonitor: "Battery Monitor",
+      notebookBattery: "Laptop Battery",
+      connectedDevicesBattery: "Connected Devices",
+      batteryChargingNow: "Charging (%1%)",
+      charging: "Charging",
+      acConnected: "AC Power",
+      discharging: "Discharging",
       bluetooth: "Bluetooth",
       theme: "Theme",
       accentColor: "Accent Color",
@@ -2295,6 +2330,7 @@
       specialWs: "Special Workspace",
       wsWords: { "1": "One", "2": "Two", "3": "Three", "4": "Four" },
       sysmon: "System Monitor",
+      batteryWidget: "Batteries",
       notes: "Sticky Notes",
       clear: "Clear",
       delete: "Delete",
@@ -2339,6 +2375,13 @@
       controlCenter: "Central de Controle",
       editControlCenter: "Editar Layout",
       wifi: "Wi-Fi",
+      batteryMonitor: "Monitor de Bateria",
+      notebookBattery: "Bateria do Notebook",
+      connectedDevicesBattery: "Dispositivos Conectados",
+      batteryChargingNow: "Carregando (%1%)",
+      charging: "Carregando",
+      acConnected: "Na Tomada",
+      discharging: "Descarregando",
       bluetooth: "Bluetooth",
       theme: "Tema",
       accentColor: "Cor de Destaque",
@@ -2408,6 +2451,7 @@
       specialWs: "Espaço Especial",
       wsWords: { "1": "Um", "2": "Dois", "3": "Três", "4": "Quatro" },
       sysmon: "Monitor do Sistema",
+      batteryWidget: "Baterias",
       notes: "Notas Adesivas",
       clear: "Limpar",
       delete: "Excluir",
@@ -2605,6 +2649,9 @@
     wifiNet: "Home-5GHz",
     btOn: true,
     btDev: "WH-1000XM4",
+    sysBattery: 84,
+    sysCharging: false,
+    barBatMode: "inside",
     dnd: false,
     activeWs: "1",
     activePanel: null,
@@ -2708,7 +2755,8 @@
     widgets: {
       sysmon: { id: "sysmon", enabled: true, x: 20, y: 69, w: 344, h: 218, minW: 260, minH: 168, maxW: 728, maxH: 460, pinned: true, editMode: false },
       media:  { id: "media",  enabled: true, x: 20, y: 299, w: 344, h: 142, minW: 240, minH: 104, maxW: 728, maxH: 460, pinned: false, editMode: false, showLyrics: false },
-      notes:  { id: "notes",  enabled: true, x: -1, y: 299, w: 344, h: 224, minW: 260, minH: 180, maxW: 728, maxH: 460, pinned: true, editMode: false }
+      notes:  { id: "notes",  enabled: true, x: -1, y: 299, w: 344, h: 224, minW: 260, minH: 180, maxW: 728, maxH: 460, pinned: true, editMode: false },
+      battery:{ id: "battery", enabled: true, x: -1, y: 69, w: 344, h: 104, minW: 180, minH: 104, maxW: 728, maxH: 460, pinned: true, editMode: false }
     },
     sysmonData: {
       cpu: 24, gpu: 18, ram: 47, disk: 47,
@@ -2916,7 +2964,7 @@
       },
       actions: [
         { label: { "en-US": "Expand Quick Settings", "pt-BR": "Expandir Ajustes" }, cls: "", fn: () => { state.activePanel = "control"; state.ccSubmenu = "main"; state.ccQuickExpanded = !state.ccQuickExpanded; renderPanel(); } },
-        { label: { "en-US": "Open Theme Options", "pt-BR": "Abrir Tema" }, cls: "secondary", fn: () => { state.activePanel = "control"; state.ccSubmenu = "theme"; renderPanel(); } },
+        { label: { "en-US": "Battery Monitor", "pt-BR": "Monitor de Bateria" }, cls: "secondary", fn: () => { state.activePanel = "control"; state.ccSubmenu = "battery"; renderPanel(); } },
         { label: { "en-US": "Open Monitors", "pt-BR": "Abrir Monitores" }, cls: "secondary", fn: () => { state.activePanel = "control"; state.ccSubmenu = "display"; renderPanel(); } }
       ],
       tour: [
@@ -2940,8 +2988,8 @@
         },
         {
           target: "#ccSysStatusBox",
-          title: { "en-US": "Power Modes, Language & Edit", "pt-BR": "Perfis de Energia, Idioma & Edição" },
-          text: { "en-US": "Switch between Eco, Balanced, and Performance battery profiles, toggle en-US/pt-BR language on the right, or click the top pencil to rearrange cards.", "pt-BR": "Alterne entre os perfis Eco, Equilibrado e Desempenho, mude o idioma en-US/pt-BR ao lado, ou use o lápis no topo para reorganizar a Central." },
+          title: { "en-US": "Battery Monitor, Power Modes & Language", "pt-BR": "Monitor de Bateria, Perfis & Idioma" },
+          text: { "en-US": "Click the battery percentage to open the Connected Devices Battery Monitor (with charging & low-battery alerts), switch Eco/Balanced/Performance profiles, or toggle en-US/pt-BR.", "pt-BR": "Clique na porcentagem da bateria para abrir o Monitor de Bateria de todos os dispositivos conectados (com alertas ao carregar e descarregar), alternar perfis ou mudar o idioma." },
           prepare: () => { state.activePanel = "control"; state.ccSubmenu = "main"; state.ccQuickExpanded = false; renderBarState(); renderPanel(); }
         }
       ]
@@ -3355,10 +3403,16 @@
       ],
       tour: [
         {
+          target: "#widgetBattery",
+          title: { "en-US": "iPhone Batteries Widget", "pt-BR": "Widget Baterias Estilo iPhone" },
+          text: { "en-US": "Tracks your laptop, earbuds, game controllers, power banks, mice, and keyboards with circular iOS battery rings and custom SVG icons (adapts to 2x2, 4x1 strip, or scrollable device list).", "pt-BR": "Acompanha notebook, fones TWS, controles, baterias externas, mouses e teclados com anéis circulares estilo iPhone e ícones SVG dedicados (adapta-se entre grade 2x2, faixa 4x1 e lista)." },
+          prepare: () => { ["sysmon","media","notes","battery"].forEach(id => { state.widgets[id].editMode = false; }); renderWidgetsLayer(); }
+        },
+        {
           target: "#widgetSysmon",
           title: { "en-US": "Live Stats & Flip Cards", "pt-BR": "Monitor & Cartões Giratórios" },
           text: { "en-US": "Click any card (CPU, GPU, RAM, SSD) to flip it over for hardware specs. Resize it wide or tall and the grid reorganizes automatically.", "pt-BR": "Clique em qualquer cartão (CPU, GPU, RAM, SSD) para virar e ver detalhes. Ao esticar o widget na largura ou altura, a grade se adapta sozinha." },
-          prepare: () => { ["sysmon","media","notes"].forEach(id => { state.widgets[id].editMode = false; }); renderWidgetsLayer(); }
+          prepare: () => { ["sysmon","media","notes","battery"].forEach(id => { state.widgets[id].editMode = false; }); renderWidgetsLayer(); }
         },
         {
           target: "#widgetMedia",
@@ -3402,9 +3456,27 @@
     { id: "q_clock", name: "Timer", icon: NF.timer }
   ];
 
+  function syncTopBarBattery() {
+    const wrap = $("barBatPill"), fill = $("barBatFill"), bt = $("barBatBaseTxt"), ext = $("barBatExtTxt");
+    if (!wrap || !fill || !bt || !ext) return;
+    wrap.classList.toggle("charging", Boolean(state.sysCharging));
+    fill.style.width = Math.max(8, Math.min(100, state.sysBattery)) + "%";
+    if (state.barBatMode === "inside") {
+      bt.textContent = state.sysCharging ? ("⚡" + state.sysBattery) : String(state.sysBattery);
+      ext.style.display = "none";
+    } else if (state.barBatMode === "outside") {
+      bt.textContent = state.sysCharging ? "⚡" : "";
+      ext.style.display = "inline";
+      ext.textContent = state.sysBattery + "%";
+    } else {
+      bt.textContent = state.sysCharging ? "⚡" : "";
+      ext.style.display = "none";
+    }
+  }
+
   function initStaticGlyphs() {
     $("barClockGlyph").textContent = NF.clock;
-    $("barBatGlyph").textContent = NF.bat3;
+    syncTopBarBattery();
     $("homeMenuGlyph").textContent = NF.menu;
     $("lockUserGlyph").textContent = NF.user;
     $("lockPwrOff").innerHTML = nf(NF.off, 16);
@@ -5142,11 +5214,11 @@
             </div>
           </div>
 
-          <!-- Module 4: System Status (Battery left, 3 icon-only Power Profile circles center, Lang pill right) -->
+          <!-- Module 4: System Status (Battery left -> Monitor, 3 icon-only Power Profile circles center, Lang pill right) -->
           <div id="ccSysStatusBox" class="cc-box cc-sys-box ${editCls}">
-            <div style="display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;">
-              ${nf(NF.bat3, 14)} <span>84%</span>
-            </div>
+            <button id="ccBatteryTrigger" style="border:0;background:transparent;color:${state.sysCharging?"var(--reboot)":"var(--fg)"};display:flex;align-items:center;gap:5px;font-size:11px;font-weight:700;cursor:pointer;padding:2px 4px;border-radius:6px;font-family:inherit;" title="${tr("batteryMonitor")}">
+              ${nf(NF.bat3, 14)} <span>${state.sysBattery}%</span> ${nf(NF.caretR, 10, "color:var(--accent);opacity:0.75;")}
+            </button>
             <div class="sys-prof-row">
               <button id="ccProf0" class="sys-prof-btn ${state.powerProfile===0?"active-eco":""}" title="Eco">${nf(NF.eco, 15)}</button>
               <button id="ccProf1" class="sys-prof-btn ${state.powerProfile===1?"active-bal":""}" title="Balanced">${nf(NF.bal, 14)}</button>
@@ -5218,6 +5290,7 @@
     });
     $("ccVolMuteToggle").onclick = () => { state.muted = !state.muted; showOsd("volume"); renderPanel(); };
     $("ccAudioCaret").onclick = () => { state.ccSubmenu = "audio"; renderPanel(); };
+    if ($("ccBatteryTrigger")) $("ccBatteryTrigger").onclick = () => { state.ccSubmenu = "battery"; renderPanel(); };
 
     [0, 1, 2].forEach(p => {
       $("ccProf" + p).onclick = () => {
@@ -5255,7 +5328,7 @@
     const subNames = {
       wifi: tr("wifi"), bluetooth: tr("bluetooth"), theme: tr("theme"),
       audio: tr("sound"), display: tr("monitors"), widgets: tr("widgets"), depth: "Depth Clock",
-      capture: tr("capture"), fingerprint: tr("fingerprint")
+      capture: tr("capture"), fingerprint: tr("fingerprint"), battery: tr("batteryMonitor")
     };
     let html = `
       <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;">
@@ -5401,7 +5474,8 @@
       const cat = [
         { id: "sysmon", glyph: NF.cpu, title: tr("sysmon"), desc: "260x168 .. 728x460" },
         { id: "media", glyph: NF.spotify, title: "Spotify Media", desc: "240x104 .. 728x460" },
-        { id: "notes", glyph: NF.edit, title: tr("notes"), desc: "260x180 .. 728x460" }
+        { id: "notes", glyph: NF.edit, title: tr("notes"), desc: "260x180 .. 728x460" },
+        { id: "battery", glyph: NF.bat3, title: tr("batteryWidget"), desc: "180x104 .. 728x460" }
       ];
       html += `
         <div class="cc-box" id="subWidMaster" style="padding:10px 12px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;cursor:pointer;">
@@ -5447,6 +5521,59 @@
           <div style="flex:1;font-size:12px;font-weight:700;">${state.recording ? "Stop Recording" : "Screen Record"}</div>
         </div>
       `;
+    } else if (state.ccSubmenu === "battery") {
+      const sysColor = state.sysCharging ? "var(--reboot)" : "var(--fg)";
+      const simDevices = [
+        { name: state.btDev || "WH-1000XM4", src: "Bluetooth", pct: 60, glyph: NF.bt, charging: false },
+        { name: "Logitech MX Master 3S", src: "USB / HID", pct: 92, glyph: NF.gear, charging: true }
+      ];
+      html += `
+        <div class="cc-box" style="padding:10px;border-radius:12px;margin-bottom:8px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+            <div style="display:flex;align-items:center;gap:8px;">
+              ${nf(NF.bat3, 15, `color:${sysColor}`)}
+              <div>
+                <div style="font-size:11.5px;font-weight:700;">${tr("notebookBattery")}</div>
+                <div style="font-size:9px;color:${state.sysCharging?"var(--reboot)":"var(--muted)"};">${state.sysCharging ? (tr("charging") + " · " + tr("acConnected")) : tr("discharging")}</div>
+              </div>
+            </div>
+            <strong style="font-size:14px;color:${sysColor};">${state.sysBattery}%</strong>
+          </div>
+          <div style="height:5px;border-radius:3px;background:rgba(255,255,255,0.1);overflow:hidden;margin-bottom:6px;">
+            <div style="height:100%;width:${state.sysBattery}%;background:${state.sysCharging?"var(--reboot)":"var(--accent)"};border-radius:3px;"></div>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+            <span style="font-size:9px;color:var(--muted);">BAT0 86% · BAT1 96%</span>
+            <button id="subToggleAcBtn" class="chip" style="font-size:9.5px;padding:2px 8px;">${state.sysCharging ? "Unplug AC" : "Plug AC (Demo)"}</button>
+          </div>
+        </div>
+        <div class="cc-box" style="padding:10px;border-radius:12px;margin-bottom:8px;">
+          <div style="font-size:10px;font-weight:700;color:var(--muted);margin-bottom:6px;">${state.locale==="pt-BR"?"Indicador na Barra":"Bar Battery Style"}</div>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">
+            ${[["inside", state.locale==="pt-BR"?"Na bateria":"Inside"], ["outside", state.locale==="pt-BR"?"Externo":"Outside"], ["icon", state.locale==="pt-BR"?"Só ícone":"Icon only"]].map(([id,lbl]) => `
+              <button class="pill-btn ${state.barBatMode===id?"active":""}" data-bbmode="${id}" style="font-size:10px;padding:4px 0;">${lbl}</button>
+            `).join("")}
+          </div>
+        </div>
+        <div style="font-size:10px;font-weight:700;color:var(--muted);margin:4px 0 6px;">${tr("connectedDevicesBattery")} (${simDevices.length})</div>
+        ${simDevices.map(d => `
+          <div class="card-mini cc-box" style="margin-bottom:6px;flex-direction:column;align-items:stretch;gap:5px;padding:8px 10px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                <div class="squircle-36" style="width:28px;height:28px;color:${d.charging?"var(--reboot)":"var(--accent)"};">${nf(d.glyph, 13)}</div>
+                <div style="min-width:0;">
+                  <div style="font-size:11px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${d.name}</div>
+                  <div style="font-size:9px;color:${d.charging?"var(--reboot)":"var(--muted)"};">${d.src} · ${d.charging ? tr("charging") : tr("discharging")}</div>
+                </div>
+              </div>
+              <strong style="font-size:11.5px;color:${d.charging?"var(--reboot)":"var(--fg)"};">${d.pct}%</strong>
+            </div>
+            <div style="height:4px;border-radius:2px;background:rgba(255,255,255,0.1);overflow:hidden;">
+              <div style="height:100%;width:${d.pct}%;background:${d.charging?"var(--reboot)":"var(--accent)"};border-radius:2px;"></div>
+            </div>
+          </div>
+        `).join("")}
+      `;
     } else {
       html += `
         <div class="card-mini cc-box" style="min-height:48px;">
@@ -5459,6 +5586,30 @@
     body.innerHTML = html;
     wireMarqueeTitles(body);
     $("ccSubBack").onclick = () => { state.ccSubmenu = "main"; renderPanel(); };
+    body.querySelectorAll("[data-bbmode]").forEach(b => {
+      b.onclick = () => {
+        state.barBatMode = b.dataset.bbmode;
+        syncTopBarBattery();
+        renderPanel();
+      };
+    });
+    if ($("barBatPill")) {
+      $("barBatPill").onclick = () => {
+        state.activePanel = "control";
+        state.ccSubmenu = "battery";
+        renderPanel();
+      };
+    }
+    if ($("subToggleAcBtn")) {
+      $("subToggleAcBtn").onclick = () => {
+        state.sysCharging = !state.sysCharging;
+        syncTopBarBattery();
+        if (state.sysCharging) {
+          pushToast(tr("notebookBattery"), tr("batteryChargingNow").replace("%1", String(state.sysBattery)), NF.bat3, false, null, "batteryCaution");
+        }
+        renderPanel();
+      };
+    }
     if ($("subThemeToggle")) $("subThemeToggle").onclick = () => toggleThemeMode();
     body.querySelectorAll("[data-ctheme]").forEach(b => b.onclick = () => selectColorTheme(Number(b.dataset.ctheme)));
     body.querySelectorAll("[data-accentkey]").forEach(b => b.onclick = () => selectAccentKey(b.dataset.accentkey));
@@ -7473,7 +7624,7 @@
 
   function clampWidgetsToViewport() {
     const sb = getStageBounds();
-    ["sysmon", "media", "notes"].forEach(id => {
+    ["sysmon", "media", "notes", "battery"].forEach(id => {
       const w = state.widgets[id];
       if (!w) return;
       if (w.x < 0) w.x = Math.max(sb.minX, sb.maxX - w.w);
@@ -7488,7 +7639,97 @@
     state.widgets.sysmon = { id: "sysmon", enabled: true, x: 20, y: 69, w: 344, h: 218, minW: 260, minH: 168, maxW: 728, maxH: 460, pinned: true, editMode: false };
     state.widgets.media  = { id: "media",  enabled: true, x: 20, y: 299, w: 344, h: 142, minW: 240, minH: 104, maxW: 728, maxH: 460, pinned: false, editMode: false, showLyrics: false };
     state.widgets.notes  = { id: "notes",  enabled: true, x: Math.max(20, sb.maxX - 344), y: 299, w: 344, h: 224, minW: 260, minH: 180, maxW: 728, maxH: 460, pinned: true, editMode: false };
+    state.widgets.battery = { id: "battery", enabled: true, x: Math.max(20, sb.maxX - 344), y: 69, w: 344, h: 104, minW: 180, minH: 104, maxW: 728, maxH: 460, pinned: true, editMode: false };
     renderWidgetsLayer();
+  }
+
+  function renderBatteryWidget() {
+    const el = $("widgetBattery");
+    if (!el) return;
+    const w = state.widgets.battery;
+    if (!w) return;
+    const active = Boolean(state.widgetsEnabled && w.enabled);
+    applyWidgetCardGeometry(el, "battery", w, active);
+    if (!active) return;
+
+    const fgCol = state.isDark ? "#ffffff" : "#18181b";
+    const trackCol = state.isDark ? "rgba(255,255,255,0.16)" : "rgba(24,24,27,0.15)";
+    const batDevices = [
+      {
+        name: state.locale === "pt-BR" ? "Notebook" : "Laptop",
+        pct: state.sysBattery,
+        charging: state.sysCharging,
+        svg: `<polygon points="16,13 51,18 46,40 12,34" fill="${fgCol}" fill-opacity="0.22" stroke="${fgCol}" stroke-width="3.0" stroke-linejoin="round"/><polygon points="19,17 47,21 43.2,36.5 15.8,32" fill="${fgCol}" fill-opacity="0.42"/><polygon points="12,34 46,40 37,51 5,43" fill="${fgCol}" fill-opacity="0.92" stroke="${fgCol}" stroke-width="2.2" stroke-linejoin="round"/>`
+      },
+      {
+        name: "Baseus EP10",
+        pct: 60,
+        charging: false,
+        svg: `<g transform="translate(-1,-1)"><path d="M12.5 23.5c1.8-6.2 7.5-9.8 12.8-8.2 3.4 1 5.2 4.1 4.3 7.3-.9 3-4 4.7-7.4 4.5l-4.6 18.8a2.7 2.7 0 01-5.2-1.3l4.3-17.2c-3-1.2-4.8-3.6-4.2-3.9z" fill="${fgCol}" fill-opacity="0.22" stroke="${fgCol}" stroke-width="2.6" stroke-linejoin="round"/><ellipse cx="22.8" cy="21.2" rx="6.6" ry="5.2" transform="rotate(-18 22.8 21.2)" fill="${fgCol}" fill-opacity="0.94"/><path d="M22.2 26.5l-3.8 16.6" stroke="${fgCol}" stroke-width="4.2" stroke-linecap="round"/></g><g transform="translate(1,1)"><path d="M35.5 20.5c3.5-4.4 9.5-4.8 13.5-1.1 3.6 3.3 4.2 8.8 1.4 12.1-2 2.3-4.9 3-7.7 2.3l6.2 14.5a2.6 2.6 0 01-4.8 2l-6.4-15c-2.6-2-4.2-6.5-3.4-10.2" fill="${fgCol}" fill-opacity="0.20" stroke="${fgCol}" stroke-width="2.6" stroke-linejoin="round"/><ellipse cx="44.2" cy="24.2" rx="6.8" ry="4.9" transform="rotate(28 44.2 24.2)" fill="${fgCol}" fill-opacity="0.94"/><path d="M40.5 31.8l6.8 15.8" stroke="${fgCol}" stroke-width="4.2" stroke-linecap="round"/></g>`
+      },
+      {
+        name: "DualSense",
+        pct: 75,
+        charging: true,
+        svg: `<path d="M22 18l23 4.5c4.8 1 8.2 5.4 8.2 10.6l-.5 9.8c-.2 3.8-3.6 5.8-6.4 3.8-2.2-1.5-3.8-4.2-5.6-6.2l-16.5-3.2c-2 .8-4.2 3-6.6 4.4-3.3 2-6.8-.8-6-5l2-11.2C14.6 20 18.2 17.2 22 18z" fill="${fgCol}" fill-opacity="0.24" stroke="${fgCol}" stroke-width="3.2" stroke-linejoin="round"/><circle cx="22.5" cy="26.5" r="3.4" fill="${fgCol}" fill-opacity="0.94"/><circle cx="33.5" cy="31.5" r="2.6" fill="${fgCol}" fill-opacity="0.72"/><circle cx="43.5" cy="28.5" r="1.9" fill="${fgCol}" fill-opacity="0.95"/>`
+      },
+      {
+        name: "PowerBank",
+        pct: 92,
+        charging: false,
+        svg: `<polygon points="15,15 38,11 49,17 49,49 26,54 15,47" fill="${fgCol}" fill-opacity="0.20" stroke="${fgCol}" stroke-width="2.8" stroke-linejoin="round"/><polygon points="15,15 38,11 49,17 26,21" fill="${fgCol}" fill-opacity="0.52"/><polygon points="15,15 38,19.5 38,52 15,47" fill="${fgCol}" fill-opacity="0.92"/><path d="M28.5 25.5l-6.2 9.2h5l-1.2 7.5 6.2-9.2h-5z" fill="${fgCol}" fill-opacity="0.28"/>`
+      }
+    ];
+    const singleRow = w.h < 185 || (w.w >= 380 && w.h < 230);
+    const cols = singleRow ? 4 : 2;
+    const pad = (w.w < 220 || w.h < 130) ? 7 : 11;
+    const gap = (w.w < 230 || w.h < 130) ? 8 : 12;
+    const maxCellW = Math.floor((w.w - pad * 2 - (cols - 1) * gap) / cols);
+    const maxCellH = Math.floor((w.h - pad * 2 - (singleRow ? 0 : gap)) / (singleRow ? 1 : 2));
+    const ringSz = Math.max(32, Math.min(72, Math.floor(Math.min(maxCellW - 6, maxCellH - 17))));
+    const slotW = Math.min(maxCellW, Math.max(ringSz + 10, 66));
+    const slots = [0, 1, 2, 3].map(i => batDevices[i] || null);
+    const r = 24;
+    const circ = +(2 * Math.PI * r).toFixed(2);
+    el.innerHTML = `
+      <div style="position:absolute;inset:0;padding:${pad}px;display:grid;grid-template-columns:repeat(${cols},${slotW}px);justify-content:center;align-content:center;gap:${gap}px;align-items:center;justify-items:center;">
+        ${slots.map(d => {
+          if (!d) {
+            return `
+              <div class="bat-ring-slot">
+                <div style="position:relative;width:${ringSz}px;height:${ringSz}px;display:flex;align-items:center;justify-content:center;opacity:0.42;">
+                  <svg viewBox="0 0 60 60" style="position:absolute;inset:0;width:100%;height:100%;">
+                    <circle cx="30" cy="30" r="${r}" fill="none" stroke="${trackCol}" stroke-width="5.5"/>
+                  </svg>
+                  <div style="width:${Math.max(10, Math.round(ringSz * 0.28))}px;height:${Math.max(6, Math.round(ringSz * 0.16))}px;border:1.4px solid ${trackCol};border-radius:2px;opacity:0.45;"></div>
+                </div>
+                <div class="bat-ring-label-wrap"></div>
+              </div>
+            `;
+          }
+          const ringCol = d.pct <= 10 ? "#ff453a" : (d.pct <= 20 ? "#ffd60a" : "#30d158");
+          const dash = +(circ * (d.pct / 100)).toFixed(2);
+          return `
+            <div class="bat-ring-slot">
+              <div style="position:relative;width:${ringSz}px;height:${ringSz}px;display:flex;align-items:center;justify-content:center;">
+                <svg viewBox="0 0 60 60" style="position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg);">
+                  <circle cx="30" cy="30" r="${r}" fill="none" stroke="${trackCol}" stroke-width="5.5"/>
+                  <circle cx="30" cy="30" r="${r}" fill="none" stroke="${ringCol}" stroke-width="5.5" stroke-linecap="round" stroke-dasharray="${dash} ${circ}"/>
+                </svg>
+                <svg viewBox="0 0 64 64" style="width:${Math.round(ringSz * 0.46)}px;height:${Math.round(ringSz * 0.46)}px;position:relative;z-index:1;">${d.svg}</svg>
+                ${d.charging ? `<span style="position:absolute;top:-1px;right:-1px;width:13px;height:13px;border-radius:50%;background:#30d158;color:#fff;font-size:8px;display:flex;align-items:center;justify-content:center;font-weight:800;">⚡</span>` : ""}
+              </div>
+              <div class="bat-ring-label-wrap">
+                <span class="bat-ring-name">${d.name}</span>
+                <span class="bat-ring-pct" style="color:${d.charging?"#30d158":"var(--fg)"}">${d.pct}%</span>
+              </div>
+            </div>
+          `;
+        }).join("")}
+      </div>
+      ${widgetChromeHtml("battery", w)}
+    `;
+    wireWidgetInteractions(el, "battery", w);
   }
 
   function renderWidgetsLayer() {
@@ -7501,6 +7742,7 @@
     renderSystemMonitorWidget();
     renderMediaWidget();
     renderStickyAll();
+    renderBatteryWidget();
     renderAlignmentGuides();
   }
 

@@ -1,9 +1,11 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Shapes
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
 import ".."
+import "../components"
 
 Item {
     id: root
@@ -14,6 +16,7 @@ Item {
     signal toggleTimerRequested()
     signal toggleCalendarRequested()
     signal openRecordMenuRequested()
+    signal openBatteryMonitorRequested()
 
     onIsBarExpandedChanged: {
         if (isBarExpanded) {
@@ -133,57 +136,12 @@ Item {
         }
     }
 
-    // Animação de carregamento da bateria estilo FontAwesome (loop do nível atual até 100%)
-    property int animChargeOffset: 0
-
-    onIsChargingChanged: {
-        animChargeOffset = 0;
-    }
-
-    Timer {
-        id: chargingAnimTimer
-        interval: 550
-        running: root.visible && root.isCharging && root.baseBatteryLevel < 4
-        repeat: true
-        onTriggered: {
-            let base = root.baseBatteryLevel;
-            if (base >= 4) {
-                root.animChargeOffset = 0;
-            } else {
-                let maxOffset = 4 - base;
-                root.animChargeOffset = (root.animChargeOffset + 1) % (maxOffset + 1);
-            }
-        }
-    }
-
-    readonly property int baseBatteryLevel: {
-        if (batteryLevel < 15) return 0;
-        if (batteryLevel < 40) return 1;
-        if (batteryLevel < 65) return 2;
-        if (batteryLevel < 90) return 3;
-        return 4;
-    }
-
-    readonly property int displayBatteryLevel: root.isCharging
-        ? (root.baseBatteryLevel + root.animChargeOffset)
-        : root.baseBatteryLevel
-
-    readonly property string batteryIcon: {
-        switch (displayBatteryLevel) {
-            case 0: return "\uf244"; // nf-fa-battery_empty ()
-            case 1: return "\uf243"; // nf-fa-battery_quarter ()
-            case 2: return "\uf242"; // nf-fa-battery_half ()
-            case 3: return "\uf241"; // nf-fa-battery_three_quarters ()
-            case 4: return "\uf240"; // nf-fa-battery_full ()
-            default: return "\uf240";
-        }
-    }
-
+    readonly property color iosGreen: Theme.isDark ? "#30d158" : "#28cd41"
     readonly property color batteryColor: {
-        if (isCharging) return Theme.reboot;          // Verde apenas se estiver carregando
+        if (isCharging) return root.iosGreen;        // Verde estilo iOS durante o carregamento
         if (batteryLevel < 20) return Theme.powerOff; // Vermelho abaixo de 20%
         if (batteryLevel <= 30) return Theme.lock;    // Amarelo até 30%
-        return Theme.fg;                              // Cor padrão da fonte acima de 30%
+        return Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, Theme.isDark ? 0.38 : 0.24);
     }
 
     // Atualização em tempo real de data e hora
@@ -328,9 +286,9 @@ Item {
         }
     }
 
-    // Timer de atualização da bateria (a cada 15s para evitar spawn excessivo)
+    // Timer de atualização rápida da bateria (a cada 5s enquanto visível)
     Timer {
-        interval: 15000
+        interval: 5000
         running: root.visible
         repeat: true
         triggeredOnStart: true
@@ -736,27 +694,217 @@ Item {
             }
         }
 
-        // Bateria
-        Row {
-            id: batteryGroup
-            spacing: 5
+        // Bateria animada de tamanho fixo (Modos: inside | outside | icon — configurável nas opções de bateria)
+        Item {
+            width: batteryGroup.implicitWidth
+            height: Math.max(22, batteryGroup.implicitHeight)
             anchors.verticalCenter: parent.verticalCenter
 
-            Text {
-                text: root.batteryIcon
-                font.family: "JetBrainsMono Nerd Font"
-                font.pixelSize: 14
-                color: root.batteryColor
-                anchors.verticalCenter: parent.verticalCenter
+            readonly property string batDisplayMode: Theme.barBatteryMode
+
+            Rectangle {
+                anchors.fill: parent
+                anchors.leftMargin: -5
+                anchors.rightMargin: -5
+                anchors.topMargin: -2
+                anchors.bottomMargin: -2
+                radius: 6
+                color: (root.isBarExpanded && batteryPillMouse.containsMouse) ? Theme.surfaceHover : "transparent"
+
+                Behavior on color {
+                    ColorAnimation { duration: 150 }
+                }
             }
 
-            Text {
-                text: root.batteryPercent
-                font.family: "JetBrainsMono Nerd Font"
-                font.bold: true
-                font.pixelSize: 13
-                color: Theme.fg
-                anchors.verticalCenter: parent.verticalCenter
+            Row {
+                id: batteryGroup
+                spacing: 5
+                anchors.centerIn: parent
+
+                // Ícone animado de bateria (tamanho sempre idêntico carregando ou descarregando)
+                Row {
+                    spacing: 1.5
+                    anchors.verticalCenter: parent.verticalCenter
+
+                    Item {
+                        id: batteryCapsule
+                        width: 33
+                        height: 14
+                        anchors.verticalCenter: parent.verticalCenter
+
+                        readonly property real fillRatio: Math.max(0.08, Math.min(1.0, root.batteryLevel / 100.0))
+
+                        // Fundo translúcido da bateria
+                        SmoothRect {
+                            anchors.fill: parent
+                            radius: 4
+                            color: Theme.isDark
+                                ? Qt.rgba(1.0, 1.0, 1.0, 0.16)
+                                : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.12)
+                        }
+
+                        // Camada de preenchimento animada (recortada dentro da cápsula)
+                        Item {
+                            id: fillClipBox
+                            anchors.left: parent.left
+                            anchors.top: parent.top
+                            anchors.bottom: parent.bottom
+                            clip: true
+                            width: Math.round(batteryCapsule.width * batteryCapsule.fillRatio)
+
+                            Behavior on width {
+                                NumberAnimation { duration: 420; easing.type: Easing.OutCubic }
+                            }
+
+                            SequentialAnimation on opacity {
+                                running: root.visible && !root.isCharging && root.batteryLevel < 20
+                                loops: Animation.Infinite
+                                onRunningChanged: {
+                                    if (!running) fillClipBox.opacity = 1.0;
+                                }
+                                NumberAnimation { to: 0.55; duration: 750; easing.type: Easing.InOutSine }
+                                NumberAnimation { to: 1.0; duration: 750; easing.type: Easing.InOutSine }
+                            }
+
+                            SmoothRect {
+                                width: batteryCapsule.width
+                                height: batteryCapsule.height
+                                radius: 4
+                                opacity: root.isCharging ? (Theme.isDark ? 0.72 : 0.45) : ((root.batteryLevel <= 30) ? (Theme.isDark ? 0.68 : 0.46) : 1.0)
+                                color: root.batteryColor
+                                Behavior on color { ColorAnimation { duration: 200 } }
+                            }
+
+                            // Onda líquida de carregamento (ativa apenas quando visível e carregando)
+                            Rectangle {
+                                id: chargeShimmer
+                                visible: root.visible && root.isCharging
+                                y: 0
+                                width: 14
+                                height: batteryCapsule.height
+                                rotation: 12
+                                gradient: Gradient {
+                                    orientation: Gradient.Horizontal
+                                    GradientStop { position: 0.0; color: "transparent" }
+                                    GradientStop { position: 0.5; color: Qt.rgba(1.0, 1.0, 1.0, 0.40) }
+                                    GradientStop { position: 1.0; color: "transparent" }
+                                }
+
+                                SequentialAnimation on x {
+                                    running: root.visible && root.isCharging
+                                    loops: Animation.Infinite
+                                    PropertyAction { value: -16 }
+                                    NumberAnimation { to: batteryCapsule.width + 6; duration: 1250; easing.type: Easing.OutCubic }
+                                    PauseAnimation { duration: 550 }
+                                }
+                            }
+                        }
+
+                        // Sombra sutil sob texto no modo "inside"
+                        Row {
+                            visible: Theme.barBatteryMode === "inside"
+                            anchors.centerIn: parent
+                            anchors.verticalCenterOffset: 1
+                            spacing: 1
+                            z: 2
+                            opacity: Theme.isDark ? 0.55 : 0.28
+
+                            Item {
+                                visible: root.isCharging
+                                width: 6.5
+                                height: 10
+                            }
+
+                            Text {
+                                text: String(root.batteryLevel)
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.weight: Font.Black
+                                font.pixelSize: 14
+                                color: Theme.bg
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                        }
+
+                        // Camada interna: números grandes em negrito (modo "inside") OU apenas raio central (modos "outside"/"icon")
+                        Row {
+                            anchors.centerIn: parent
+                            spacing: 1
+                            z: 3
+
+                            Shape {
+                                id: fgBoltShape
+                                visible: root.isCharging
+                                width: (Theme.barBatteryMode === "inside") ? 6.5 : 8
+                                height: (Theme.barBatteryMode === "inside") ? 10.5 : 11
+                                anchors.verticalCenter: parent.verticalCenter
+                                preferredRendererType: Shape.CurveRenderer
+                                antialiasing: true
+
+                                ShapePath {
+                                    strokeColor: "transparent"
+                                    strokeWidth: 0
+                                    fillColor: Theme.fg
+                                    startX: fgBoltShape.width * 0.58
+                                    startY: fgBoltShape.height * 0.04
+
+                                    PathLine { x: fgBoltShape.width * 0.14; y: fgBoltShape.height * 0.56 }
+                                    PathLine { x: fgBoltShape.width * 0.48; y: fgBoltShape.height * 0.56 }
+                                    PathLine { x: fgBoltShape.width * 0.36; y: fgBoltShape.height * 0.96 }
+                                    PathLine { x: fgBoltShape.width * 0.86; y: fgBoltShape.height * 0.44 }
+                                    PathLine { x: fgBoltShape.width * 0.52; y: fgBoltShape.height * 0.44 }
+                                    PathLine { x: fgBoltShape.width * 0.58; y: fgBoltShape.height * 0.04 }
+                                }
+                            }
+
+                            Text {
+                                visible: Theme.barBatteryMode === "inside"
+                                text: String(root.batteryLevel)
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.weight: Font.Black
+                                font.pixelSize: 14
+                                color: Theme.fg
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                        }
+                    }
+
+                    // Pino positivo lateral da bateria
+                    SmoothRect {
+                        width: 2.2
+                        height: 6
+                        radius: 1.1
+                        anchors.verticalCenter: parent.verticalCenter
+                        color: (root.isCharging && root.batteryLevel >= 100)
+                            ? root.iosGreen
+                            : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.45)
+                        Behavior on color { ColorAnimation { duration: 200 } }
+                    }
+                }
+
+                // Percentual externo (visível apenas no modo "outside")
+                Text {
+                    visible: Theme.barBatteryMode === "outside"
+                    text: root.batteryPercent
+                    font.family: "JetBrainsMono Nerd Font"
+                    font.bold: true
+                    font.pixelSize: 13
+                    color: root.isCharging ? root.iosGreen : Theme.fg
+                    anchors.verticalCenter: parent.verticalCenter
+                    Behavior on color { ColorAnimation { duration: 150 } }
+                }
+            }
+
+            MouseArea {
+                id: batteryPillMouse
+                anchors.fill: parent
+                enabled: root.isBarExpanded
+                hoverEnabled: true
+                cursorShape: root.isBarExpanded ? Qt.PointingHandCursor : Qt.ArrowCursor
+                onClicked: {
+                    if (root.isBarExpanded) {
+                        root.openBatteryMonitorRequested();
+                    }
+                }
             }
         }
     }

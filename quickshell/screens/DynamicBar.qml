@@ -1261,6 +1261,7 @@ PanelWindow {
         function openRecord(): void { window.openControlCenterView("record"); }
         function openCapture(): void { window.openControlCenterView("capture"); }
         function openFingerprint(): void { window.openControlCenterView("fingerprint"); }
+        function openBattery(): void { window.openControlCenterView("battery"); }
 
         function close(): void {
             window.isControlCenterActive = false;
@@ -2436,6 +2437,9 @@ PanelWindow {
         }
         function onOpenRecordMenuRequested() {
             window.openControlCenterView("record");
+        }
+        function onOpenBatteryMonitorRequested() {
+            window.openControlCenterView("battery");
         }
     }
 
