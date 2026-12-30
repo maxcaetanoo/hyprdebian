@@ -362,6 +362,96 @@ static void get_target_user(char *user_out, size_t user_sz, char *home_out, size
     }
 }
 
+static void str_tolower_buf(char *s) {
+    if (!s) return;
+    for (size_t i = 0; s[i] != '\0'; i++) {
+        s[i] = (char)tolower((unsigned char)s[i]);
+    }
+}
+
+static int detect_fingerprint_hardware(void) {
+    DIR *d = opendir("/sys/bus/usb/devices");
+    if (d) {
+        struct dirent *ent;
+        while ((ent = readdir(d)) != NULL) {
+            if (ent->d_name[0] == '.') continue;
+            char vp[PATH_MAX], pp[PATH_MAX];
+            char vid[16] = {0}, pid[16] = {0};
+            if (snprintf(vp, sizeof(vp), "/sys/bus/usb/devices/%.120s/idVendor", ent->d_name) >= (int)sizeof(vp)) continue;
+            if (snprintf(pp, sizeof(pp), "/sys/bus/usb/devices/%.120s/idProduct", ent->d_name) >= (int)sizeof(pp)) continue;
+            if (!read_file_line(vp, vid, sizeof(vid)) || !read_file_line(pp, pid, sizeof(pid))) continue;
+            str_tolower_buf(vid);
+            str_tolower_buf(pid);
+            if (strcmp(vid, "1d6b") == 0) continue;
+
+            if ((strcmp(vid, "06cb") == 0 && (strncmp(pid, "009", 3) == 0 || strncmp(pid, "00b", 3) == 0 ||
+                                              strncmp(pid, "00d", 3) == 0 || strncmp(pid, "00f", 3) == 0)) ||
+                strcmp(vid, "138a") == 0 ||
+                (strcmp(vid, "27c6") == 0 && (pid[0] == '5' || pid[0] == '6')) ||
+                strcmp(vid, "10a5") == 0 || strcmp(vid, "08ff") == 0 || strcmp(vid, "147e") == 0 ||
+                (strcmp(vid, "04f3") == 0 && strncmp(pid, "0c", 2) == 0) ||
+                (strcmp(vid, "0bda") == 0 && strncmp(pid, "58", 2) == 0) ||
+                strcmp(vid, "2808") == 0 ||
+                (strcmp(vid, "0483") == 0 && (strcmp(pid, "2015") == 0 || strcmp(pid, "2016") == 0)) ||
+                strcmp(vid, "1c7a") == 0 || strcmp(vid, "1162") == 0) {
+                closedir(d);
+                return 1;
+            }
+        }
+        closedir(d);
+    }
+
+    DIR *ad = opendir("/sys/bus/acpi/devices");
+    if (ad) {
+        struct dirent *ent;
+        while ((ent = readdir(ad)) != NULL) {
+            if (ent->d_name[0] == '.') continue;
+            char mp[PATH_MAX];
+            char mod[128] = {0};
+            if (snprintf(mp, sizeof(mp), "/sys/bus/acpi/devices/%.120s/modalias", ent->d_name) >= (int)sizeof(mp)) continue;
+            if (read_file_line(mp, mod, sizeof(mod))) {
+                if (strstr(mod, "ELAN7001") != NULL || strstr(mod, "ELAN70A1") != NULL) {
+                    closedir(ad);
+                    return 1;
+                }
+            }
+        }
+        closedir(ad);
+    }
+    return 0;
+}
+
+static int has_sddm_pam_fingerprint(void) {
+    FILE *f = fopen("/etc/pam.d/sddm", "r");
+    if (!f) return 0;
+
+    int found = 0;
+    char line[512];
+    while (fgets(line, sizeof(line), f)) {
+        const char *p = line;
+        while (*p == ' ' || *p == '\t') p++;
+        if (*p == '#' || *p == '\0' || *p == '\n') continue;
+        if (strstr(p, "pam_qs_fprint.so") != NULL) {
+            if (access("/usr/lib/x86_64-linux-gnu/security/pam_qs_fprint.so", R_OK) == 0 ||
+                access("/usr/lib64/security/pam_qs_fprint.so", R_OK) == 0 ||
+                access("/usr/lib/security/pam_qs_fprint.so", R_OK) == 0) {
+                found = 1;
+                break;
+            }
+        }
+        if (strstr(p, "pam_fprintd.so") != NULL) {
+            if (access("/usr/lib/x86_64-linux-gnu/security/pam_fprintd.so", R_OK) == 0 ||
+                access("/usr/lib64/security/pam_fprintd.so", R_OK) == 0 ||
+                access("/usr/lib/security/pam_fprintd.so", R_OK) == 0) {
+                found = 1;
+                break;
+            }
+        }
+    }
+    fclose(f);
+    return found;
+}
+
 // Sincronização do tema (Theme.qml, theme.conf, cursor e modo)
 static int sync_theme(const char *home_dir, const char *forced_mode) {
     char mode[32] = "dark";
@@ -543,6 +633,8 @@ static int sync_theme(const char *home_dir, const char *forced_mode) {
     int has_depth_mask = 0;
     sync_depth_mask(home_dir, lock_clock_enabled && depth_effect_enabled, depth_level, &has_depth_mask);
 
+    int has_fingerprint = (detect_fingerprint_hardware() && has_sddm_pam_fingerprint()) ? 1 : 0;
+
     // Lê estado de transparência e economia de energia (~/.cache/quickshell/bar_translucent + power_profile)
     int is_bar_translucent = 1;
     char trans_buf[16] = {0};
@@ -611,6 +703,7 @@ static int sync_theme(const char *home_dir, const char *forced_mode) {
         "    readonly property bool lockClockEnabled: %s\n"
         "    readonly property bool depthEffectEnabled: %s\n"
         "    readonly property bool hasDepthMask: %s\n"
+        "    readonly property bool hasFingerprint: %s\n"
         "    readonly property string clockModel: \"%s\"\n"
         "    readonly property string clockFont: \"%s\"\n"
         "    readonly property real clockScale: %.4f\n"
@@ -640,6 +733,7 @@ static int sync_theme(const char *home_dir, const char *forced_mode) {
         lock_clock_enabled ? "true" : "false",
         depth_effect_enabled ? "true" : "false",
         has_depth_mask ? "true" : "false",
+        has_fingerprint ? "true" : "false",
         clock_model, clock_font, clock_scale, clock_color_key, date_color_key,
         clock_translucent ? "true" : "false", clock_glass_opacity, clock_solid_opacity,
         date_position, date_format, clock_x_ratio, clock_y_ratio);
@@ -931,11 +1025,13 @@ int main(int argc, char *argv[]) {
 
         int installed = (access(TARGET_THEME_DIR, F_OK) == 0);
         int writable = (access(TARGET_THEME_DIR, W_OK) == 0);
+        int has_fp = (detect_fingerprint_hardware() && has_sddm_pam_fingerprint());
 
-        printf("{\"installed\":%s,\"writable\":%s,\"theme\":\"%s\",\"mode\":\"%s\",\"wallpaper\":\"%s\"}\n",
+        printf("{\"installed\":%s,\"writable\":%s,\"theme\":\"%s\",\"mode\":\"%s\",\"wallpaper\":\"%s\",\"hasFingerprint\":%s}\n",
                installed ? "true" : "false",
                writable ? "true" : "false",
-               THEME_NAME, current_mode, current_wall);
+               THEME_NAME, current_mode, current_wall,
+               has_fp ? "true" : "false");
         return 0;
     }
 

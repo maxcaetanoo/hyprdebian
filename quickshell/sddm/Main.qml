@@ -31,6 +31,7 @@ Item {
         : ((typeof userModel !== "undefined" && userModel.lastUser) ? userModel.lastUser : "")
     property int selectedUserIndex: (typeof userModel !== "undefined" && userModel.lastIndex >= 0) ? userModel.lastIndex : 0
 
+    readonly property bool hasFingerprintSensor: Boolean(Theme.hasFingerprint)
     property bool isAuthenticating: false
     property bool isError: false
     property bool isFingerprintListening: false
@@ -219,6 +220,7 @@ Item {
     }
 
     function startFingerprintLogin(isAuto: bool): void {
+        if (!root.hasFingerprintSensor) return;
         if (root.hasSessionLoggedIn) return;
         if (root.isAuthenticating || root.isFingerprintListening) return;
         if (hiddenInput.text.length > 0) return;
@@ -245,7 +247,9 @@ Item {
         if (root.hasSessionLoggedIn) return;
 
         if (hiddenInput.text.length === 0) {
-            root.startFingerprintLogin(false);
+            if (root.hasFingerprintSensor) {
+                root.startFingerprintLogin(false);
+            }
             return;
         }
 
@@ -287,16 +291,18 @@ Item {
 
     Component.onCompleted: {
         root.resetAndFocus();
-        bootFingerprintTimer.start();
+        if (root.hasFingerprintSensor) {
+            bootFingerprintTimer.start();
+        }
     }
 
-    // Inicia escuta biométrica automática ao abrir a tela do SDDM (toque direto sem precisar apertar Enter)
+    // Inicia escuta biométrica automática ao abrir a tela do SDDM (apenas se houver sensor de digital + PAM ativo)
     Timer {
         id: bootFingerprintTimer
         interval: 350
         repeat: false
         onTriggered: {
-            if (!root.hasSessionLoggedIn && root.viewMode === "password" && hiddenInput.text.length === 0) {
+            if (root.hasFingerprintSensor && !root.hasSessionLoggedIn && root.viewMode === "password" && hiddenInput.text.length === 0) {
                 root.startFingerprintLogin(true);
             }
         }
@@ -360,7 +366,8 @@ Item {
         interval: 550
         repeat: false
         onTriggered: {
-            if (!root.hasSessionLoggedIn
+            if (root.hasFingerprintSensor
+                && !root.hasSessionLoggedIn
                 && root.viewMode === "password"
                 && hiddenInput.text.length === 0
                 && root.fingerprintFailCount < root.maxFingerprintFailures) {
@@ -375,7 +382,8 @@ Item {
         interval: 350
         repeat: false
         onTriggered: {
-            if (!root.hasSessionLoggedIn
+            if (root.hasFingerprintSensor
+                && !root.hasSessionLoggedIn
                 && root.viewMode === "password"
                 && hiddenInput.text.length === 0
                 && !root.isFingerprintExhausted) {
@@ -390,7 +398,7 @@ Item {
         ignoreUnknownSignals: true
 
         function onInformationMessage(message) {
-            if (!root.isFingerprintListening || root.pendingPasswordSubmit || !message) return;
+            if (!root.hasFingerprintSensor || !root.isFingerprintListening || root.pendingPasswordSubmit || !message) return;
             let low = String(message).toLowerCase();
             if (low.includes("recognized") || low.includes("reconhecida")) {
                 root.triggerBiometricSuccess();
@@ -411,7 +419,7 @@ Item {
         }
 
         function onLoginFailed() {
-            if (root.isFingerprintListening) {
+            if (root.hasFingerprintSensor && root.isFingerprintListening) {
                 root.isFingerprintListening = false;
                 root.isAutoBootListen = false;
 
@@ -457,7 +465,7 @@ Item {
         }
 
         function onLoginSucceeded() {
-            let usedFingerprint = (root.isFingerprintListening || hiddenInput.text.length === 0) && !root.pendingPasswordSubmit;
+            let usedFingerprint = root.hasFingerprintSensor && (root.isFingerprintListening || hiddenInput.text.length === 0) && !root.pendingPasswordSubmit;
             root.hasSessionLoggedIn = true;
             bootFingerprintTimer.stop();
             fprintRearmTimer.stop();

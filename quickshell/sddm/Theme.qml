@@ -48,6 +48,7 @@ QtObject {
     readonly property bool lockClockEnabled: true
     readonly property bool depthEffectEnabled: true
     readonly property bool hasDepthMask: false
+    readonly property bool hasFingerprint: true
     readonly property string clockModel: "ios"
     readonly property string clockFont: "Quicksand"
     readonly property real clockScale: 0.9069
