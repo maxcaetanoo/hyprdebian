@@ -26,6 +26,9 @@ Item {
 
             anchors.fill: parent
             enabled: false
+            layer.enabled: true
+            layer.samples: 4
+            layer.smooth: true
 
             readonly property real safeRadius: Math.max(0, Math.min(root.radius, width * 0.5, height * 0.5))
             readonly property real rimHalf: Theme.barGlassRimWidth * 0.5
@@ -137,7 +140,7 @@ Item {
                 }
             }
 
-            // 2. Borda fina de 1px + realces curvos superior e inferior sem scissor retangular
+            // 2. Borda fina de recorte suavizado quase invisível em volta de todo objeto + realces curvos opcionais
             Shape {
                 x: glassHost.rimHalf
                 y: glassHost.rimHalf
@@ -146,13 +149,17 @@ Item {
                 preferredRendererType: Shape.CurveRenderer
                 antialiasing: true
                 enabled: false
-                visible: root.showRim && glassHost.insetW > 2 && glassHost.insetH > 2
+                visible: glassHost.insetW > 2 && glassHost.insetH > 2
                 z: 1
 
-                // Contorno completo Liquid Glass de 1px
+                // Borda translúcida quase invisível que suaviza e recorta o serrilhado nas curvas arredondadas
                 ShapePath {
-                    strokeColor: root.showRim ? Theme.barGlassRim : "transparent"
-                    strokeWidth: Theme.barGlassRimWidth
+                    strokeColor: root.showRim
+                        ? Theme.barGlassRim
+                        : (Theme.isDark
+                            ? Qt.rgba(Theme.bg.r * 0.5, Theme.bg.g * 0.5, Theme.bg.b * 0.5, 0.12)
+                            : Qt.rgba(0.0, 0.0, 0.0, 0.08))
+                    strokeWidth: root.showRim ? Theme.barGlassRimWidth : 1.5
                     fillColor: "transparent"
 
                     PathRectangle {
@@ -164,8 +171,8 @@ Item {
 
                 // Realce especular curvo superior acompanhando exatamente os arcos do topo
                 ShapePath {
-                    strokeColor: Theme.barGlassSheenLine
-                    strokeWidth: Theme.barGlassRimWidth
+                    strokeColor: root.showRim ? Theme.barGlassSheenLine : "transparent"
+                    strokeWidth: root.showRim ? Theme.barGlassRimWidth : 0
                     capStyle: ShapePath.RoundCap
                     fillColor: "transparent"
 
@@ -196,8 +203,8 @@ Item {
 
                 // Realce especular sutil inferior (alinhado ao bar_glass_specular_bottom da hyprbar)
                 ShapePath {
-                    strokeColor: Theme.barGlassSpecularBottom
-                    strokeWidth: Theme.barGlassRimWidth
+                    strokeColor: root.showRim ? Theme.barGlassSpecularBottom : "transparent"
+                    strokeWidth: root.showRim ? Theme.barGlassRimWidth : 0
                     capStyle: ShapePath.RoundCap
                     fillColor: "transparent"
 

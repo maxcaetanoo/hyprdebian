@@ -285,106 +285,6 @@ Item {
                 }
             }
         }
-
-        // Degradê local em todas as regiões onde o relógio toca áreas de ocultamento
-        Loader {
-            id: localOcclusionFadeLoader
-            anchors.fill: layoutCaptureBox
-            active: root.isMaskReadyForWallpaper
-                && root.isPlacementReady
-                && root.hasEnteredFrame
-                && layoutFlow.width > 4
-                && layoutFlow.height > 4
-                && (cutoutImgA.status === Image.Ready || cutoutImgB.status === Image.Ready)
-
-            sourceComponent: Item {
-                anchors.fill: parent
-
-                ShaderEffectSource {
-                    id: layoutSrc
-                    anchors.fill: parent
-                    sourceItem: layoutCaptureBox
-                    live: true
-                    hideSource: true
-                    smooth: true
-                }
-
-                Item {
-                    id: paddedBlurHost
-                    x: -24
-                    y: -24
-                    width: layoutCaptureBox.width + 48
-                    height: layoutCaptureBox.height + 48
-                    visible: false
-
-                    ShaderEffectSource {
-                        id: cutoutCropSrc
-                        anchors.fill: parent
-                        visible: false
-                        sourceItem: cutoutLayer
-                        sourceRect: Qt.rect(
-                            clockContainer.x + layoutCaptureBox.x - 24,
-                            clockContainer.y + layoutCaptureBox.y - 24,
-                            layoutCaptureBox.width + 48,
-                            layoutCaptureBox.height + 48
-                        )
-                        textureSize: Qt.size(
-                            Math.max(48, Math.round((layoutCaptureBox.width + 48) * 0.5)),
-                            Math.max(24, Math.round((layoutCaptureBox.height + 48) * 0.5))
-                        )
-                        live: true
-                        hideSource: false
-                        smooth: true
-                    }
-
-                    FastBlur {
-                        anchors.fill: parent
-                        source: cutoutCropSrc
-                        radius: 44
-                        transparentBorder: false
-                    }
-                }
-
-                Item {
-                    id: scaledProxMask
-                    anchors.fill: parent
-                    visible: false
-
-                    ShaderEffectSource {
-                        anchors.fill: parent
-                        sourceItem: paddedBlurHost
-                        sourceRect: Qt.rect(24, 24, layoutCaptureBox.width, layoutCaptureBox.height)
-                        live: true
-                        smooth: true
-                        opacity: 0.76
-                    }
-                }
-
-                Rectangle {
-                    id: whiteFullRect
-                    anchors.fill: parent
-                    visible: false
-                    color: "#ffffff"
-                }
-
-                OpacityMask {
-                    id: inverseOcclusionMask
-                    anchors.fill: parent
-                    visible: false
-                    source: whiteFullRect
-                    maskSource: scaledProxMask
-                    invert: true
-                    smooth: true
-                }
-
-                OpacityMask {
-                    anchors.fill: parent
-                    source: layoutSrc
-                    maskSource: inverseOcclusionMask
-                    smooth: true
-                }
-            }
-        }
     }
 
     // 2. CAMADA SUPERIOR: Recorte RGBA do Primeiro Plano (alinhado 1:1 ao wallpaper, buffer duplo sem piscar)
@@ -1143,13 +1043,13 @@ Item {
                     color: root.dateShadowColor
                 }
 
-                Text {
+                    Text {
                     text: root.activeDateText
                     font.family: root.activeFontFamily
                     font.pixelSize: root.dateFontSize
                     font.weight: (DepthClockService.clockModel === "minimal") ? Font.Medium : Font.DemiBold
                     font.letterSpacing: (DepthClockService.clockModel === "editorial") ? 2.0 : 0.2
-                    renderType: Text.CurveRendering
+                    renderType: Text.QtRendering
                     color: root.dateShadowColor
                 }
             }
@@ -1175,7 +1075,7 @@ Item {
                     font.pixelSize: root.dateFontSize
                     font.weight: (DepthClockService.clockModel === "minimal") ? Font.Medium : Font.DemiBold
                     font.letterSpacing: (DepthClockService.clockModel === "editorial") ? 2.0 : 0.2
-                    renderType: Text.CurveRendering
+                    renderType: Text.QtRendering
                     color: root.dateTextColor
                     Behavior on color { ColorAnimation { duration: 180 } }
                 }

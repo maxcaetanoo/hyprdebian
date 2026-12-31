@@ -720,6 +720,7 @@ Item {
         property bool isGlassMode: true
         property real extraBottomAlpha: 0.0
 
+        readonly property int pad: 6
         readonly property real topInkOffset: (glyphMetrics.tightBoundingRect.height > 0 && solidGlyphLbl.baselineOffset > 0)
             ? (solidGlyphLbl.baselineOffset + glyphMetrics.tightBoundingRect.y)
             : 0
@@ -746,7 +747,7 @@ Item {
             font.pixelSize: glyphRoot.fontSize
             font.weight: glyphRoot.fontWeight
             font.letterSpacing: glyphRoot.letterSpacing
-            renderType: Text.CurveRendering
+            renderType: Text.QtRendering
             color: Qt.rgba(0, 0, 0, glyphRoot.isGlassMode
                 ? (0.14 + 0.16 * glyphRoot.glassOpacity)
                 : (0.28 * glyphRoot.solidEffAlpha))
@@ -760,7 +761,7 @@ Item {
             font.pixelSize: glyphRoot.fontSize
             font.weight: glyphRoot.fontWeight
             font.letterSpacing: glyphRoot.letterSpacing
-            renderType: Text.CurveRendering
+            renderType: Text.QtRendering
             opacity: glyphRoot.isGlassMode ? 0.0 : 1.0
             color: Qt.rgba(
                 glyphRoot.tintColor.r,
@@ -770,9 +771,12 @@ Item {
             )
         }
 
-        // Liquid Glass estilo macOS/iOS 1:1 com GlassTimeGlyph.qml via OpacityMask
+        // Liquid Glass unificado em um único glifo real contínuo 1:1 com GlassTimeGlyph.qml
         Loader {
-            anchors.fill: solidGlyphLbl
+            x: solidGlyphLbl.x - glyphRoot.pad
+            y: solidGlyphLbl.y - glyphRoot.pad
+            width: solidGlyphLbl.width + glyphRoot.pad * 2
+            height: solidGlyphLbl.height + glyphRoot.pad * 2
             active: glyphRoot.isGlassMode && glyphRoot.width > 4 && glyphRoot.height > 4
 
             sourceComponent: Item {
@@ -780,29 +784,26 @@ Item {
                 anchors.fill: parent
 
                 readonly property real alphaBase: Math.max(0.05, Math.min(0.90, glyphRoot.glassOpacity))
-                readonly property color specHighlight: Qt.rgba(
+                readonly property color specTopTint: Qt.rgba(
                     Math.min(1.0, glyphRoot.tintColor.r * 0.45 + 0.55),
                     Math.min(1.0, glyphRoot.tintColor.g * 0.45 + 0.55),
                     Math.min(1.0, glyphRoot.tintColor.b * 0.45 + 0.55),
                     1.0
                 )
-                readonly property color rimHue: Qt.rgba(
-                    Math.min(1.0, glyphRoot.tintColor.r * 0.58 + 0.42),
-                    Math.min(1.0, glyphRoot.tintColor.g * 0.58 + 0.42),
-                    Math.min(1.0, glyphRoot.tintColor.b * 0.58 + 0.42),
-                    1.0
-                )
 
                 Text {
                     id: mainMaskItem
-                    anchors.fill: parent
+                    x: glyphRoot.pad
+                    y: glyphRoot.pad
+                    width: solidGlyphLbl.width
+                    height: solidGlyphLbl.height
                     visible: false
                     text: glyphRoot.text
                     font.family: glyphRoot.fontFamily
                     font.pixelSize: glyphRoot.fontSize
                     font.weight: glyphRoot.fontWeight
                     font.letterSpacing: glyphRoot.letterSpacing
-                    renderType: Text.CurveRendering
+                    renderType: Text.QtRendering
                     color: "#ffffff"
                 }
 
@@ -811,10 +812,10 @@ Item {
                     anchors.fill: parent
                     visible: false
                     gradient: Gradient {
-                        GradientStop { position: 0.00; color: Qt.rgba(glyphRoot.tintColor.r, glyphRoot.tintColor.g, glyphRoot.tintColor.b, Math.min(0.92, glassGlyphHost.alphaBase * 1.12 + 0.04)) }
-                        GradientStop { position: 0.28; color: Qt.rgba(glyphRoot.tintColor.r, glyphRoot.tintColor.g, glyphRoot.tintColor.b, glassGlyphHost.alphaBase * 0.42) }
-                        GradientStop { position: 0.65; color: Qt.rgba(glyphRoot.tintColor.r, glyphRoot.tintColor.g, glyphRoot.tintColor.b, glassGlyphHost.alphaBase * 0.22) }
-                        GradientStop { position: 1.00; color: Qt.rgba(glyphRoot.tintColor.r, glyphRoot.tintColor.g, glyphRoot.tintColor.b, Math.min(0.90, glassGlyphHost.alphaBase * 0.85 + 0.03)) }
+                        GradientStop { position: 0.00; color: Qt.rgba(glassGlyphHost.specTopTint.r, glassGlyphHost.specTopTint.g, glassGlyphHost.specTopTint.b, Math.min(0.94, glassGlyphHost.alphaBase * 1.15 + 0.16)) }
+                        GradientStop { position: 0.28; color: Qt.rgba(glyphRoot.tintColor.r, glyphRoot.tintColor.g, glyphRoot.tintColor.b, Math.min(0.88, glassGlyphHost.alphaBase * 0.72 + 0.05)) }
+                        GradientStop { position: 0.68; color: Qt.rgba(glyphRoot.tintColor.r, glyphRoot.tintColor.g, glyphRoot.tintColor.b, Math.max(0.14, glassGlyphHost.alphaBase * 0.45)) }
+                        GradientStop { position: 1.00; color: Qt.rgba(glassGlyphHost.specTopTint.r, glassGlyphHost.specTopTint.g, glassGlyphHost.specTopTint.b, Math.min(0.90, glassGlyphHost.alphaBase * 0.92 + 0.10)) }
                     }
                 }
 
@@ -822,134 +823,6 @@ Item {
                     anchors.fill: parent
                     source: bodyGradSrc
                     maskSource: mainMaskItem
-                    smooth: true
-                }
-
-                Item {
-                    id: shiftedDownMask
-                    anchors.fill: parent
-                    visible: false
-                    Text {
-                        x: 1.2
-                        y: 2.2
-                        width: parent.width
-                        height: parent.height
-                        text: glyphRoot.text
-                        font.family: glyphRoot.fontFamily
-                        font.pixelSize: glyphRoot.fontSize
-                        font.weight: glyphRoot.fontWeight
-                        font.letterSpacing: glyphRoot.letterSpacing
-                        renderType: Text.CurveRendering
-                        color: "#ffffff"
-                    }
-                }
-
-                Rectangle {
-                    id: topBevelSrc
-                    anchors.fill: parent
-                    visible: false
-                    gradient: Gradient {
-                        GradientStop { position: 0.00; color: Qt.rgba(glassGlyphHost.specHighlight.r, glassGlyphHost.specHighlight.g, glassGlyphHost.specHighlight.b, 0.90) }
-                        GradientStop { position: 0.45; color: Qt.rgba(glassGlyphHost.specHighlight.r, glassGlyphHost.specHighlight.g, glassGlyphHost.specHighlight.b, 0.55) }
-                        GradientStop { position: 1.00; color: Qt.rgba(glassGlyphHost.specHighlight.r, glassGlyphHost.specHighlight.g, glassGlyphHost.specHighlight.b, 0.24) }
-                    }
-                }
-
-                GE.OpacityMask {
-                    id: topBevelCut
-                    anchors.fill: parent
-                    visible: false
-                    source: topBevelSrc
-                    maskSource: shiftedDownMask
-                    invert: true
-                    smooth: true
-                }
-
-                GE.OpacityMask {
-                    anchors.fill: parent
-                    source: topBevelCut
-                    maskSource: mainMaskItem
-                    smooth: true
-                }
-
-                Item {
-                    id: shiftedUpMask
-                    anchors.fill: parent
-                    visible: false
-                    Text {
-                        x: -1.0
-                        y: -1.6
-                        width: parent.width
-                        height: parent.height
-                        text: glyphRoot.text
-                        font.family: glyphRoot.fontFamily
-                        font.pixelSize: glyphRoot.fontSize
-                        font.weight: glyphRoot.fontWeight
-                        font.letterSpacing: glyphRoot.letterSpacing
-                        renderType: Text.CurveRendering
-                        color: "#ffffff"
-                    }
-                }
-
-                Rectangle {
-                    id: bottomBevelSrc
-                    anchors.fill: parent
-                    visible: false
-                    gradient: Gradient {
-                        GradientStop { position: 0.00; color: Qt.rgba(1.0, 1.0, 1.0, 0.10) }
-                        GradientStop { position: 0.60; color: Qt.rgba(1.0, 1.0, 1.0, 0.26) }
-                        GradientStop { position: 1.00; color: Qt.rgba(glyphRoot.tintColor.r, glyphRoot.tintColor.g, glyphRoot.tintColor.b, 0.56) }
-                    }
-                }
-
-                GE.OpacityMask {
-                    id: bottomBevelCut
-                    anchors.fill: parent
-                    visible: false
-                    source: bottomBevelSrc
-                    maskSource: shiftedUpMask
-                    invert: true
-                    smooth: true
-                }
-
-                GE.OpacityMask {
-                    anchors.fill: parent
-                    source: bottomBevelCut
-                    maskSource: mainMaskItem
-                    smooth: true
-                }
-
-                Text {
-                    id: rimOutlineMask
-                    anchors.fill: parent
-                    visible: false
-                    text: glyphRoot.text
-                    font.family: glyphRoot.fontFamily
-                    font.pixelSize: glyphRoot.fontSize
-                    font.weight: glyphRoot.fontWeight
-                    font.letterSpacing: glyphRoot.letterSpacing
-                    renderType: Text.CurveRendering
-                    color: "#00ffffff"
-                    style: Text.Outline
-                    styleColor: "#ffffff"
-                }
-
-                Rectangle {
-                    id: rimGradSrc
-                    anchors.fill: parent
-                    visible: false
-                    gradient: Gradient {
-                        GradientStop { position: 0.00; color: Qt.rgba(glassGlyphHost.rimHue.r, glassGlyphHost.rimHue.g, glassGlyphHost.rimHue.b, 0.80) }
-                        GradientStop { position: 0.42; color: Qt.rgba(glassGlyphHost.rimHue.r, glassGlyphHost.rimHue.g, glassGlyphHost.rimHue.b, 0.34) }
-                        GradientStop { position: 0.80; color: Qt.rgba(glyphRoot.tintColor.r, glyphRoot.tintColor.g, glyphRoot.tintColor.b, 0.28) }
-                        GradientStop { position: 1.00; color: Qt.rgba(glassGlyphHost.rimHue.r, glassGlyphHost.rimHue.g, glassGlyphHost.rimHue.b, 0.54) }
-                    }
-                }
-
-                GE.OpacityMask {
-                    anchors.fill: parent
-                    source: rimGradSrc
-                    maskSource: rimOutlineMask
                     smooth: true
                 }
             }
