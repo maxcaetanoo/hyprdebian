@@ -479,6 +479,65 @@ static int download_model_if_missing(const char *model_path) {
     } \
 } while (0)
 
+static void *try_dlopen_onnxruntime(const char *candidate) {
+    if (!candidate || candidate[0] == '\0') return NULL;
+    void *handle = dlopen(candidate, RTLD_NOW | RTLD_GLOBAL);
+    if (!handle) return NULL;
+    if (!dlsym(handle, "OrtGetApiBase")) {
+        dlclose(handle);
+        return NULL;
+    }
+    return handle;
+}
+
+static void *open_onnxruntime_library(void) {
+    static const char *const direct_names[] = {
+        "libonnxruntime.so",
+        "libonnxruntime.so.1",
+        "libonnxruntime.so.1.32",
+        "libonnxruntime.so.1.23"
+    };
+    for (size_t i = 0; i < sizeof(direct_names) / sizeof(direct_names[0]); i++) {
+        void *handle = try_dlopen_onnxruntime(direct_names[i]);
+        if (handle) return handle;
+    }
+
+    const char *local_lib = qs_hpath(".local/lib");
+    const char *search_dirs[5] = {
+        "/usr/lib/x86_64-linux-gnu",
+        "/usr/lib",
+        "/usr/lib64",
+        "/usr/local/lib",
+        local_lib
+    };
+
+    for (size_t d = 0; d < sizeof(search_dirs) / sizeof(search_dirs[0]); d++) {
+        const char *dir_path = search_dirs[d];
+        if (!dir_path || dir_path[0] == '\0') continue;
+
+        DIR *dir = opendir(dir_path);
+        if (!dir) continue;
+
+        struct dirent *ent = NULL;
+        while ((ent = readdir(dir)) != NULL) {
+            if (strncmp(ent->d_name, "libonnxruntime.so.", 18) != 0) continue;
+            if (strstr(ent->d_name, "providers") != NULL) continue;
+
+            char full_path[PATH_MAX] = {0};
+            int n = snprintf(full_path, sizeof(full_path), "%.511s/%.255s", dir_path, ent->d_name);
+            if (n <= 0 || (size_t)n >= sizeof(full_path)) continue;
+
+            void *handle = try_dlopen_onnxruntime(full_path);
+            if (handle) {
+                closedir(dir);
+                return handle;
+            }
+        }
+        closedir(dir);
+    }
+    return NULL;
+}
+
 static int run_depth_inference(const char *model_path, const uint8_t *in_rgb, int in_w, int in_h,
                                float **out_depth, int *out_w, int *out_h) {
     void *ort_lib = NULL;
@@ -497,8 +556,7 @@ static int run_depth_inference(const char *model_path, const uint8_t *in_rgb, in
     float *depth_copy = NULL;
     int rc = -1;
 
-    ort_lib = dlopen("libonnxruntime.so.1.23", RTLD_NOW | RTLD_GLOBAL);
-    if (!ort_lib) ort_lib = dlopen("libonnxruntime.so", RTLD_NOW | RTLD_GLOBAL);
+    ort_lib = open_onnxruntime_library();
     if (!ort_lib) {
         fprintf(stderr, "[qs-depth] dlopen failed: %s\n", dlerror());
         goto cleanup;
@@ -597,6 +655,7 @@ cleanup:
     if (session && ort) ort->ReleaseSession(session);
     if (opts && ort) ort->ReleaseSessionOptions(opts);
     if (env && ort) ort->ReleaseEnv(env);
+    if (ort_lib) dlclose(ort_lib);
     return rc;
 }
 

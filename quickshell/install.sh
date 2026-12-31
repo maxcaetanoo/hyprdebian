@@ -699,6 +699,11 @@ install_system_packages() {
                 pkgs+=(nvidia-vulkan-icd:i386 nvidia-driver-libs:i386)
             fi
         fi
+        local ort_pkg
+        ort_pkg=$(apt-cache search -n '^libonnxruntime1(\.[0-9]+)?$' 2>/dev/null | awk '{print $1}' | sort -V | tail -n 1 || true)
+        if [[ -n "$ort_pkg" ]]; then
+            pkgs+=("$ort_pkg")
+        fi
         local missing=()
         local pkg
         for pkg in "${pkgs[@]}"; do
