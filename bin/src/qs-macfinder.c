@@ -707,11 +707,8 @@ int _ZN13KXmlGuiWindow5eventEP6QEvent(void *self, void *ev) {
         if (tw) {
             update_sonoma_title(tw);
         }
-    } else if (ev_type == 38 || ev_type == 39 || ev_type == 210) {
-        /* QEvent::ApplicationPaletteChange (38) || QEvent::PaletteChange (39) || QEvent::ThemeChange (210) */
-        reload_sonoma_theme_live();
-    } else if (g_finder_ready && (ev_type == 24 || ev_type == 77 || ev_type == 100 || ev_type == 36)) {
-        /* QEvent::WindowActivate (24) || QEvent::UpdateRequest (77) || QEvent::StyleChange (100) */
+    } else if (g_finder_ready && (ev_type == 38 || ev_type == 39 || ev_type == 210 || ev_type == 24 || ev_type == 77 || ev_type == 100 || ev_type == 36)) {
+        /* Só recarrega Kvantum após Show completo (g_finder_ready) e quando o kvconfig realmente mudar no disco */
         if (has_kvconfig_mtime_changed()) {
             reload_sonoma_theme_live();
         }
