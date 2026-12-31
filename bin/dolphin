@@ -14,7 +14,9 @@ if [[ -x "${HOME}/.config/quickshell/install.sh" ]]; then
     if [[ ! -f "${HOME}/.config/dolphinrc" ]] || \
        [[ ! -f "${HOME}/.local/share/kxmlgui5/dolphin/dolphinui.rc" ]] || \
        [[ ! -f "${HOME}/.local/lib/libmacfinder.so" ]] || \
-       [[ ! -f "${HOME}/.config/Kvantum/KvMacFinderPywal/KvMacFinderPywal.kvconfig" ]]; then
+       [[ ! -f "${HOME}/.config/Kvantum/KvMacFinderPywal/KvMacFinderPywal.kvconfig" ]] || \
+       [[ ! -f "/usr/lib/x86_64-linux-gnu/qt6/plugins/platformthemes/KDEPlasmaPlatformTheme6.so" && \
+          ! -f "${HOME}/.local/lib/qt6/plugins/platformthemes/KDEPlasmaPlatformTheme6.so" ]]; then
         "${HOME}/.config/quickshell/install.sh" --ensure-user-config >/dev/null 2>&1 || true
     fi
 fi

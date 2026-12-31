@@ -126,8 +126,25 @@ has_kvantum_plugin() {
     return 1
 }
 
+has_kde_platform_theme() {
+    local p
+    for p in \
+        "/usr/lib/x86_64-linux-gnu/qt6/plugins/platformthemes/KDEPlasmaPlatformTheme6.so" \
+        "/usr/lib/qt6/plugins/platformthemes/KDEPlasmaPlatformTheme6.so" \
+        "/usr/lib64/qt6/plugins/platformthemes/KDEPlasmaPlatformTheme6.so" \
+        "${LIB_DIR}/qt6/plugins/platformthemes/KDEPlasmaPlatformTheme6.so"; do
+        [[ -f "$p" ]] && return 0
+    done
+    return 1
+}
+
 ensure_kvantum_plugin_rootless() {
-    if has_kvantum_plugin; then
+    local need_kvantum=0
+    local need_kde_pt=0
+    has_kvantum_plugin || need_kvantum=1
+    has_kde_platform_theme || need_kde_pt=1
+
+    if [[ "$need_kvantum" -eq 0 && "$need_kde_pt" -eq 0 ]]; then
         return 0
     fi
 
@@ -135,19 +152,29 @@ ensure_kvantum_plugin_rootless() {
         return 0
     fi
 
+    local dl_pkgs=()
+    [[ "$need_kvantum" -eq 1 ]] && dl_pkgs+=(qt6-style-kvantum libkf6style6)
+    [[ "$need_kde_pt" -eq 1 ]] && dl_pkgs+=(plasma-integration)
+
     local tmp_deb_dir="${QS_CACHE_DIR}/tmp_kvantum_deb"
     mkdir -p "$tmp_deb_dir" "$LIB_DIR"
     (
         cd "$tmp_deb_dir"
-        apt download qt6-style-kvantum libkf6style6 >/dev/null 2>&1 || true
+        apt download "${dl_pkgs[@]}" >/dev/null 2>&1 || true
         for deb in ./*.deb; do
             [[ -f "$deb" ]] || continue
             dpkg-deb -x "$deb" "$tmp_deb_dir/extracted" 2>/dev/null || true
         done
         if [[ -d "$tmp_deb_dir/extracted/usr/lib/x86_64-linux-gnu" ]]; then
-            mkdir -p "${LIB_DIR}/qt6/plugins/styles"
-            cp -af "$tmp_deb_dir/extracted/usr/lib/x86_64-linux-gnu/qt6/plugins/styles/"*.so "${LIB_DIR}/qt6/plugins/styles/" 2>/dev/null || true
-            cp -af "$tmp_deb_dir/extracted/usr/lib/x86_64-linux-gnu/libKF6Style.so"* "${LIB_DIR}/" 2>/dev/null || true
+            if [[ "$need_kvantum" -eq 1 ]]; then
+                mkdir -p "${LIB_DIR}/qt6/plugins/styles"
+                cp -af "$tmp_deb_dir/extracted/usr/lib/x86_64-linux-gnu/qt6/plugins/styles/"*.so "${LIB_DIR}/qt6/plugins/styles/" 2>/dev/null || true
+                cp -af "$tmp_deb_dir/extracted/usr/lib/x86_64-linux-gnu/libKF6Style.so"* "${LIB_DIR}/" 2>/dev/null || true
+            fi
+            if [[ "$need_kde_pt" -eq 1 ]]; then
+                mkdir -p "${LIB_DIR}/qt6/plugins/platformthemes"
+                cp -af "$tmp_deb_dir/extracted/usr/lib/x86_64-linux-gnu/qt6/plugins/platformthemes/"*KDEPlasmaPlatformTheme6*.so "${LIB_DIR}/qt6/plugins/platformthemes/" 2>/dev/null || true
+            fi
         fi
     )
     rm -rf "$tmp_deb_dir"
@@ -695,6 +722,14 @@ install_system_packages() {
                 done
             fi
         fi
+        # plasma-integration fornece KDEPlasmaPlatformTheme6.so (QT_QPA_PLATFORMTHEME=kde / kdeglobals);
+        # --no-install-recommends evita instalar xdg-desktop-portal-kde em conflito com Hyprland.
+        if ! has_kde_platform_theme && apt-cache policy plasma-integration 2>/dev/null | grep -Eq 'Candidate:[[:space:]]+[^ (]'; then
+            echo "📥 Instalando plasma-integration (--no-install-recommends) para suporte ao kdeglobals no Dolphin..."
+            if ! sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends plasma-integration; then
+                record_warning "Falha ao instalar plasma-integration via apt (fallback rootless extrairá KDEPlasmaPlatformTheme6.so)"
+            fi
+        fi
         if [[ "$has_nvidia_gpu" -eq 1 && -f /etc/default/grub ]]; then
             local grub_changed=0
             local kparam
@@ -715,7 +750,7 @@ install_system_packages() {
             base-devel pkgconf wayland-protocols wayland systemd-libs
             libpng zlib pam cairo hyprland pixman libdrm libinput libxkbcommon
             python python-pip curl jq unzip fontconfig
-            kitty dolphin kvantum kde-cli-tools
+            kitty dolphin kvantum plasma-integration kde-cli-tools
             wl-clipboard grim slurp fzf fuzzel
             playerctl brightnessctl ddcutil network-manager-applet
             blueman libpulse ffmpeg wf-recorder ttf-jetbrains-mono-nerd
@@ -741,7 +776,7 @@ install_system_packages() {
             systemd-devel libpng-devel zlib-devel pam-devel cairo-devel hyprland-devel
             pixman-devel libdrm-devel libinput-devel libxkbcommon-devel
             python3 python3-pip curl jq unzip fontconfig
-            kitty dolphin kvantum kde-cli-tools
+            kitty dolphin kvantum plasma-integration kde-cli-tools
             wl-clipboard grim slurp fzf fuzzel
             playerctl brightnessctl ddcutil network-manager-applet
             blueman pulseaudio-utils ffmpeg
@@ -767,7 +802,7 @@ install_system_packages() {
             systemd-devel libpng16-devel zlib-devel pam-devel cairo-devel hyprland-devel
             pixman-devel libdrm-devel libinput-devel libxkbcommon-devel
             python3 python3-pip curl jq unzip fontconfig
-            kitty dolphin kvantum-manager kvantum-qt6 kde-cli-tools6
+            kitty dolphin kvantum-manager kvantum-qt6 plasma6-integration-plugin kde-cli-tools6
             wl-clipboard grim slurp fzf fuzzel psmisc
             libnotify-tools glib2-tools xdg-utils
             playerctl brightnessctl ddcutil NetworkManager wpa_supplicant util-linux

@@ -365,17 +365,20 @@ def lum(h):
 is_light = (mode == 'light')
 
 # Superfícies 60-30-10 inspiradas no macOS Sonoma / Big Sur (Golden Gate) Finder
+raw_fg = fg
+fg = blend(raw_fg, '#ffffff', 0.72) if not is_light else blend(raw_fg, '#111116', 0.68)
+
 base_col = bg
-alt_base_col = blend(bg, fg, 0.03)
-sidebar_col = blend(bg, fg, 0.065 if not is_light else 0.055)
-win_col = blend(bg, fg, 0.045 if not is_light else 0.035)
-inact_win_col = blend(bg, fg, 0.03 if not is_light else 0.02)
-toolbar_col = blend(bg, fg, 0.045 if not is_light else 0.035)
-btn_col = blend(bg, fg, 0.11 if not is_light else 0.075)
-btn_hover_col = blend(bg, fg, 0.16 if not is_light else 0.12)
-border_col = blend(bg, fg, 0.15 if not is_light else 0.14)
-muted_txt = blend(fg, bg, 0.35)
-disabled_txt = blend(fg, bg, 0.55)
+alt_base_col = blend(bg, raw_fg, 0.03)
+sidebar_col = blend(bg, raw_fg, 0.065 if not is_light else 0.055)
+win_col = blend(bg, raw_fg, 0.045 if not is_light else 0.035)
+inact_win_col = blend(bg, raw_fg, 0.03 if not is_light else 0.02)
+toolbar_col = blend(bg, raw_fg, 0.045 if not is_light else 0.035)
+btn_col = blend(bg, raw_fg, 0.11 if not is_light else 0.075)
+btn_hover_col = blend(bg, raw_fg, 0.16 if not is_light else 0.12)
+border_col = blend(bg, raw_fg, 0.15 if not is_light else 0.14)
+muted_txt = blend(fg, bg, 0.28 if not is_light else 0.30)
+disabled_txt = blend(fg, bg, 0.50)
 accent_dark = blend(accent, '#000000', 0.16)
 accent_light = blend(accent, '#ffffff', 0.20)
 sel_accent = blend(accent, '#000000', 0.22) if lum(accent) > 185 else accent
@@ -627,6 +630,7 @@ if os.path.isfile(kdeg_file):
         bg_rgb = to_rgb_str(base_col)
         win_rgb = to_rgb_str(win_col)
         fg_rgb = to_rgb_str(fg)
+        muted_rgb = to_rgb_str(muted_txt)
         kdeg_lines = []
         cur_sec = ''
         for line in kdeg_text.splitlines(True):
@@ -660,6 +664,9 @@ if os.path.isfile(kdeg_file):
                         continue
                     if k == 'ForegroundNormal':
                         kdeg_lines.append(f'{k}={fg_rgb}\n')
+                        continue
+                    if k == 'ForegroundInactive':
+                        kdeg_lines.append(f'{k}={muted_rgb}\n')
                         continue
             kdeg_lines.append(line)
         with open(kdeg_file, 'w') as f:
