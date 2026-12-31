@@ -40,6 +40,10 @@ function M.setup(_ctx)
             direct_scanout = 2,
             cm_enabled     = false,
         },
+
+        xwayland = {
+            force_zero_scaling = true,
+        },
     })
 end
 

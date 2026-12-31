@@ -24,26 +24,30 @@ Item {
         sourceComponent: Item {
             id: glassHost
 
-            anchors.fill: parent
+            readonly property int msaaPad: 2
+            x: -msaaPad
+            y: -msaaPad
+            width: root.width + msaaPad * 2
+            height: root.height + msaaPad * 2
             enabled: false
             layer.enabled: true
             layer.samples: 4
             layer.smooth: true
 
-            readonly property real safeRadius: Math.max(0, Math.min(root.radius, width * 0.5, height * 0.5))
+            readonly property real safeRadius: Math.max(0, Math.min(root.radius, root.width * 0.5, root.height * 0.5))
             readonly property real rimHalf: Theme.barGlassRimWidth * 0.5
-            readonly property real insetW: Math.max(0, width - Theme.barGlassRimWidth)
-            readonly property real insetH: Math.max(0, height - Theme.barGlassRimWidth)
+            readonly property real insetW: Math.max(0, root.width - Theme.barGlassRimWidth)
+            readonly property real insetH: Math.max(0, root.height - Theme.barGlassRimWidth)
             readonly property real rimRadius: Math.max(0, Math.min(root.radius - rimHalf, insetW * 0.5, insetH * 0.5))
             readonly property real arcRadius: Math.max(1, Math.min(root.radius - rimHalf, insetW * 0.495, insetH * 0.495))
-            readonly property real safeH: Math.max(1.0, height)
+            readonly property real safeH: Math.max(1.0, root.height)
             readonly property real stopTopSheen: Math.min(0.11, 3.0 / safeH)
             readonly property real stopUpper: Math.min(0.28, Math.max(stopTopSheen + 0.04, 12.0 / safeH))
-            readonly property real topEdgeAlpha: Theme.isDark ? 0.24 : 0.38
-            readonly property real sheenFadeAlpha: Theme.isDark ? 0.19 : 0.24
-            readonly property real upperBodyAlpha: Theme.isDark ? 0.14 : 0.15
-            readonly property real midBodyAlpha: Theme.isDark ? 0.10 : 0.08
-            readonly property real bottomEdgeAlpha: Theme.isDark ? 0.07 : 0.06
+            readonly property real topEdgeAlpha: Theme.isDark ? 0.28 : 0.40
+            readonly property real sheenFadeAlpha: Theme.isDark ? 0.22 : 0.28
+            readonly property real upperBodyAlpha: Theme.isDark ? 0.18 : 0.18
+            readonly property real midBodyAlpha: Theme.isDark ? 0.16 : 0.14
+            readonly property real bottomEdgeAlpha: Theme.isDark ? 0.14 : 0.12
             readonly property color pureWhite: Qt.rgba(1.0, 1.0, 1.0, 1.0)
 
             function mixWithAlpha(baseCol, tintCol, weight, alphaVal) {
@@ -58,7 +62,10 @@ Item {
 
             // 1. Véu fosco uniforme (somente quando o degradê não está ativo, evitando somar opacidade extra)
             Shape {
-                anchors.fill: parent
+                x: glassHost.msaaPad
+                y: glassHost.msaaPad
+                width: root.width
+                height: root.height
                 preferredRendererType: Shape.CurveRenderer
                 antialiasing: true
                 enabled: false
@@ -70,8 +77,8 @@ Item {
                     fillColor: Theme.barGlassFrost
 
                     PathRectangle {
-                        width: glassHost.width
-                        height: glassHost.height
+                        width: root.width
+                        height: root.height
                         radius: glassHost.safeRadius
                     }
                 }
@@ -79,11 +86,14 @@ Item {
 
             // 1b. Degradê vertical translúcido estilo hyprbar: faixa esbranquiçada especular no topo suavizando para maior transparência na base
             Shape {
-                anchors.fill: parent
+                x: glassHost.msaaPad
+                y: glassHost.msaaPad
+                width: root.width
+                height: root.height
                 preferredRendererType: Shape.CurveRenderer
                 antialiasing: true
                 enabled: false
-                visible: root.showGradient && glassHost.width > 4 && glassHost.height > 4
+                visible: root.showGradient && root.width > 4 && root.height > 4
 
                 ShapePath {
                     strokeColor: "transparent"
@@ -93,7 +103,7 @@ Item {
                         x1: 0
                         y1: 0
                         x2: 0
-                        y2: glassHost.height
+                        y2: root.height
 
                         GradientStop {
                             position: 0.00
@@ -133,8 +143,8 @@ Item {
                     }
 
                     PathRectangle {
-                        width: glassHost.width
-                        height: glassHost.height
+                        width: root.width
+                        height: root.height
                         radius: glassHost.safeRadius
                     }
                 }
@@ -142,8 +152,8 @@ Item {
 
             // 2. Borda fina de recorte suavizado quase invisível em volta de todo objeto + realces curvos opcionais
             Shape {
-                x: glassHost.rimHalf
-                y: glassHost.rimHalf
+                x: glassHost.msaaPad + glassHost.rimHalf
+                y: glassHost.msaaPad + glassHost.rimHalf
                 width: glassHost.insetW
                 height: glassHost.insetH
                 preferredRendererType: Shape.CurveRenderer
@@ -157,8 +167,8 @@ Item {
                     strokeColor: root.showRim
                         ? Theme.barGlassRim
                         : (Theme.isDark
-                            ? Qt.rgba(Theme.bg.r * 0.5, Theme.bg.g * 0.5, Theme.bg.b * 0.5, 0.12)
-                            : Qt.rgba(0.0, 0.0, 0.0, 0.08))
+                            ? Qt.rgba(Theme.bg.r * 0.5, Theme.bg.g * 0.5, Theme.bg.b * 0.5, 0.10)
+                            : Qt.rgba(0.0, 0.0, 0.0, 0.07))
                     strokeWidth: root.showRim ? Theme.barGlassRimWidth : 1.5
                     fillColor: "transparent"
 
