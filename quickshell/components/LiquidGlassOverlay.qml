@@ -36,11 +36,11 @@ Item {
             readonly property real safeH: Math.max(1.0, height)
             readonly property real stopTopSheen: Math.min(0.11, 3.0 / safeH)
             readonly property real stopUpper: Math.min(0.28, Math.max(stopTopSheen + 0.04, 12.0 / safeH))
-            readonly property real topEdgeAlpha: Theme.isDark ? 0.24 : 0.38
-            readonly property real sheenFadeAlpha: Theme.isDark ? 0.19 : 0.24
-            readonly property real upperBodyAlpha: Theme.isDark ? 0.14 : 0.15
-            readonly property real midBodyAlpha: Theme.isDark ? 0.10 : 0.08
-            readonly property real bottomEdgeAlpha: Theme.isDark ? 0.07 : 0.06
+            readonly property real topEdgeAlpha: Theme.isDark ? 0.26 : 0.38
+            readonly property real sheenFadeAlpha: Theme.isDark ? 0.21 : 0.26
+            readonly property real upperBodyAlpha: Theme.isDark ? 0.16 : 0.17
+            readonly property real midBodyAlpha: Theme.isDark ? 0.13 : 0.11
+            readonly property real bottomEdgeAlpha: Theme.isDark ? 0.11 : 0.10
             readonly property color pureWhite: Qt.rgba(1.0, 1.0, 1.0, 1.0)
 
             function mixWithAlpha(baseCol, tintCol, weight, alphaVal) {

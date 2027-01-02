@@ -1324,7 +1324,131 @@ install_fingerprint_support() {
     fi
 }
 
+install_openrgb_udev_support() {
+    if ! command -v openrgb >/dev/null 2>&1; then
+        return 0
+    fi
+    if [[ "$USE_SUDO" -ne 1 ]] || ! command -v sudo >/dev/null 2>&1; then
+        echo "⏭️  --no-sudo ativo ou sudo indisponível: pulei regras udev do OpenRGB."
+        return 0
+    fi
+
+    echo "🌈 OpenRGB detectado — garantindo regras udev e acesso SMBus/I2C..."
+
+    local has_udev_rules=0
+    local r
+    for r in /etc/udev/rules.d/60-openrgb.rules /usr/lib/udev/rules.d/60-openrgb.rules /lib/udev/rules.d/60-openrgb.rules; do
+        if [[ -s "$r" ]]; then
+            has_udev_rules=1
+            break
+        fi
+    done
+
+    if [[ "$has_udev_rules" -eq 0 ]]; then
+        sudo mkdir -p /etc/udev/rules.d
+        if openrgb --print-udev-rules 2>/dev/null | sudo tee /etc/udev/rules.d/60-openrgb.rules >/dev/null && [[ -s /etc/udev/rules.d/60-openrgb.rules ]]; then
+            sudo chmod 0644 /etc/udev/rules.d/60-openrgb.rules
+            echo "   ✓ Regras udev gravadas em /etc/udev/rules.d/60-openrgb.rules"
+        elif sudo openrgb --generate-udev-rules /etc/udev/rules.d/60-openrgb.rules >/dev/null 2>&1 && [[ -s /etc/udev/rules.d/60-openrgb.rules ]]; then
+            sudo chmod 0644 /etc/udev/rules.d/60-openrgb.rules
+            echo "   ✓ Regras udev geradas em /etc/udev/rules.d/60-openrgb.rules"
+        else
+            record_warning "Não foi possível gerar /etc/udev/rules.d/60-openrgb.rules via openrgb"
+        fi
+    fi
+
+    if [[ -d /etc/modules-load.d ]]; then
+        local mod_file="/etc/modules-load.d/i2c.conf"
+        local need_mods=("i2c-dev")
+        if grep -qi "AuthenticAMD" /proc/cpuinfo 2>/dev/null; then
+            need_mods+=("i2c-piix4")
+        elif grep -qi "GenuineIntel" /proc/cpuinfo 2>/dev/null; then
+            need_mods+=("i2c-i801")
+        fi
+        local m
+        for m in "${need_mods[@]}"; do
+            if ! grep -qxF "$m" "$mod_file" 2>/dev/null; then
+                echo "$m" | sudo tee -a "$mod_file" >/dev/null
+            fi
+            sudo modprobe "$m" >/dev/null 2>&1 || true
+        done
+    fi
+
+    local target_user
+    target_user="$(whoami)"
+    if getent group i2c >/dev/null 2>&1 || sudo groupadd -r i2c >/dev/null 2>&1; then
+        if ! id -nG "$target_user" 2>/dev/null | tr ' ' '\n' | grep -qx "i2c"; then
+            sudo usermod -aG i2c "$target_user" >/dev/null 2>&1 || true
+            echo "   ✓ Usuário ${target_user} adicionado ao grupo i2c"
+        fi
+    fi
+
+    if command -v udevadm >/dev/null 2>&1; then
+        sudo udevadm control --reload-rules >/dev/null 2>&1 || true
+        sudo udevadm trigger --subsystem-match=hidraw --subsystem-match=i2c-dev --subsystem-match=usb >/dev/null 2>&1 || true
+    fi
+}
+
+install_deepcool_digital_service() {
+    local dc_bin="${BIN_DIR}/deepcool-digital-linux"
+    if [[ ! -e "$dc_bin" && -f "${HOME}/Downloads/deepcool-digital-linux" ]]; then
+        mkdir -p "${BIN_DIR}"
+        mv -f "${HOME}/Downloads/deepcool-digital-linux" "$dc_bin"
+    fi
+    if [[ ! -e "$dc_bin" ]]; then
+        return 0
+    fi
+    chmod +x "$dc_bin" 2>/dev/null || true
+
+    if [[ "$USE_SUDO" -ne 1 ]] || ! command -v sudo >/dev/null 2>&1; then
+        echo "⏭️  --no-sudo ativo ou sudo indisponível: pulei serviço systemd do deepcool-digital-linux."
+        return 0
+    fi
+
+    echo "❄️  deepcool-digital-linux detectado — configurando serviço systemd e sudo..."
+
+    local target_user
+    target_user="$(whoami)"
+    local unit_tmp
+    unit_tmp="$(mktemp)"
+    cat > "$unit_tmp" <<EOF
+[Unit]
+Description=DeepCool Digital Cooler Display Daemon
+After=systemd-udev-settle.service local-fs.target
+Wants=systemd-udev-settle.service
+
+[Service]
+Type=simple
+ExecStart=${dc_bin}
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    sudo install -m 0644 "$unit_tmp" /etc/systemd/system/deepcool-digital.service
+    rm -f "$unit_tmp"
+
+    local sudoers_tmp
+    sudoers_tmp="$(mktemp)"
+    printf '%s ALL=(root) NOPASSWD: %s\n' "$target_user" "$dc_bin" > "$sudoers_tmp"
+    if sudo PATH="$PATH:/usr/sbin:/sbin" visudo -cf "$sudoers_tmp" >/dev/null 2>&1; then
+        sudo install -m 0440 "$sudoers_tmp" /etc/sudoers.d/deepcool-digital
+    else
+        record_warning "Validação visudo falhou para /etc/sudoers.d/deepcool-digital"
+    fi
+    rm -f "$sudoers_tmp"
+
+    if command -v systemctl >/dev/null 2>&1; then
+        sudo systemctl daemon-reload >/dev/null 2>&1 || true
+        sudo systemctl enable --now deepcool-digital.service >/dev/null 2>&1 || \
+            record_warning "Não foi possível iniciar deepcool-digital.service automaticamente"
+    fi
+}
+
 install_fingerprint_support
+install_openrgb_udev_support
+install_deepcool_digital_service
 
 # 8. Verificação final de binários essenciais (Hyprland e Quickshell)
 echo ""

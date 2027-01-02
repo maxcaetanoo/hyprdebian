@@ -216,6 +216,7 @@ function M.setup(ctx)
                 passes            = 3,
                 new_optimizations = true,
                 xray              = false,
+                proportional      = true,
                 noise             = 0.0,
                 contrast          = 1.04,
                 brightness        = isLightMode and 1.04 or 0.94,
