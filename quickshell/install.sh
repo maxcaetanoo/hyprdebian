@@ -1575,7 +1575,7 @@ install_hidraw_battery_udev_rules() {
     rule_tmp="$(mktemp)"
     cat > "$rule_tmp" <<'EOF'
 # Permitir leitura de telemetria de bateria em periféricos Compx 3-Mode / 2.4G sem root
-SUBSYSTEM=="hidraw", ATTRS{idVendor}=="3554", TAG+="uaccess"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="3554", MODE="0660", GROUP="plugdev", TAG+="uaccess"
 EOF
     sudo mkdir -p /etc/udev/rules.d
     sudo install -m 0644 "$rule_tmp" /etc/udev/rules.d/70-qs-battery-hidraw.rules
