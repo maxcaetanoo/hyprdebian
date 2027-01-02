@@ -9,21 +9,21 @@ QtObject {
     readonly property string cursorTheme: "Bibata-Modern-Ice"
     readonly property bool isBarTranslucent: true
 
-    readonly property color bg: "#12070d"
-    readonly property color rawFg: "#c3c1c2"
+    readonly property color bg: "#0b0710"
+    readonly property color rawFg: "#c2c1c3"
     readonly property bool isDark: (bg.r * 0.299 + bg.g * 0.587 + bg.b * 0.114) < 0.5
     readonly property color fg: isBarTranslucent
         ? (isDark ? mixOpaque(rawFg, Qt.rgba(1.0, 1.0, 1.0, 1.0), 0.80) : mixOpaque(rawFg, Qt.rgba(0.043, 0.043, 0.063, 1.0), 0.65))
         : rawFg
-    readonly property color accent: "#ec7e88"
+    readonly property color accent: "#d05c2b"
 
-    readonly property color color1: "#a4262a"
-    readonly property color color2: "#46b9c9"
-    readonly property color color3: "#ec7e88"
-    readonly property color color4: "#9db3a5"
-    readonly property color color5: "#c8cb15"
-    readonly property color color6: "#f1d49c"
-    readonly property color color7: "#c3c1c2"
+    readonly property color color1: "#611e27"
+    readonly property color color2: "#47341c"
+    readonly property color color3: "#722c5c"
+    readonly property color color4: "#972f22"
+    readonly property color color5: "#d05c2b"
+    readonly property color color6: "#a37e45"
+    readonly property color color7: "#c2c1c3"
 
     readonly property color barGlassBg: Qt.rgba(bg.r, bg.g, bg.b, isDark ? 0.34 : 0.26)
     readonly property color barGlassFrost: isDark ? Qt.rgba(fg.r, fg.g, fg.b, 0.035) : Qt.rgba(1.0, 1.0, 1.0, 0.10)
@@ -47,20 +47,20 @@ QtObject {
 
     readonly property bool lockClockEnabled: true
     readonly property bool depthEffectEnabled: true
-    readonly property bool hasDepthMask: false
+    readonly property bool hasDepthMask: true
     readonly property bool hasFingerprint: true
     readonly property string clockModel: "ios"
     readonly property string clockFont: "Quicksand"
-    readonly property real clockScale: 0.9069
+    readonly property real clockScale: 1.0972
     readonly property string clockColorKey: "white"
     readonly property string dateColorKey: "same"
-    readonly property bool clockTranslucent: false
-    readonly property real clockGlassOpacity: 0.77
-    readonly property real clockSolidOpacity: 1.00
+    readonly property bool clockTranslucent: true
+    readonly property real clockGlassOpacity: 0.78
+    readonly property real clockSolidOpacity: 0.89
     readonly property string datePosition: "above"
     readonly property string dateFormat: "full"
     readonly property real clockXRatio: 0.5000
-    readonly property real clockYRatio: 0.5000
+    readonly property real clockYRatio: 0.5686
 
     function mixOpaque(c1, c2, ratio) {
         let t = Math.max(0.0, Math.min(1.0, ratio));
