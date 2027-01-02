@@ -88,8 +88,8 @@ Item {
         if (!allHistory || allHistory.length === 0 || selectedIndex < 0) return;
         let item = notifRepeater.itemAt(selectedIndex);
         if (!item) return;
-        let topY = item.y;
-        let bottomY = item.y + item.height;
+        let topY = notifItemsCol.y + item.y - 4;
+        let bottomY = notifItemsCol.y + item.y + item.height + 12;
         let viewTop = notifFlickable.contentY;
         let viewBottom = viewTop + notifFlickable.height;
 
@@ -580,9 +580,9 @@ Item {
             id: notifFlickable
             visible: root.allHistory.length > 0
             width: parent.width
-            height: Math.min(root.maxViewportHeight, notifItemsCol.implicitHeight)
+            height: Math.min(root.maxViewportHeight, notifItemsCol.implicitHeight + 18)
             contentWidth: width
-            contentHeight: notifItemsCol.implicitHeight
+            contentHeight: notifItemsCol.implicitHeight + 18
             boundsBehavior: Flickable.StopAtBounds
             clip: true
 
@@ -596,7 +596,9 @@ Item {
 
             Column {
                 id: notifItemsCol
-                width: notifFlickable.width
+                x: 6
+                y: 5
+                width: notifFlickable.width - 12
                 spacing: 10
 
                 Repeater {
@@ -618,6 +620,12 @@ Item {
                         }
                         readonly property bool isSelected: root.selectedIndex === itemIdx
                         readonly property bool isExpanded: root.expandedNotifId === entryId
+                        readonly property bool isHighlighted: isSelected || isExpanded
+                        property real floatLiftY: isHighlighted ? -3 : 0
+
+                        Behavior on floatLiftY { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+
+                        z: isHighlighted ? 10 : 0
                         readonly property bool isCritical: NotificationHistory.isCriticalNotification(notifData)
                         readonly property bool isFinalTimerNotif: NotificationHistory.isFinalTimerNotification(notifData)
                         readonly property bool isAlarmNotif: NotificationHistory.isAlarmNotification(notifData)
@@ -670,7 +678,50 @@ Item {
                             font.pixelSize: 9
                             font.weight: Font.DemiBold
                             color: Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.72)
+                            opacity: itemDelegate.isHighlighted ? 1.0 : 0.60
                             elide: Text.ElideRight
+
+                            Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                        }
+
+                        // Sombra difusa abaixo do cartão flutuante selecionado
+                        Item {
+                            id: selectionShadow
+                            anchors.fill: cardBg
+                            z: -1
+                            opacity: itemDelegate.isHighlighted ? 1.0 : 0.0
+                            scale: cardBg.scale
+                            transform: Translate { y: itemDelegate.floatLiftY }
+
+                            Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                            Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+
+                            SmoothRect {
+                                x: 10
+                                y: parent.height - 10
+                                width: Math.max(0, parent.width - 20)
+                                height: 18
+                                radius: 14
+                                color: Qt.rgba(0, 0, 0, Theme.isDark ? 0.28 : 0.14)
+                            }
+
+                            SmoothRect {
+                                x: 5
+                                y: parent.height - 8
+                                width: Math.max(0, parent.width - 10)
+                                height: 14
+                                radius: 15
+                                color: Qt.rgba(0, 0, 0, Theme.isDark ? 0.36 : 0.18)
+                            }
+
+                            SmoothRect {
+                                x: 2
+                                y: parent.height - 5
+                                width: Math.max(0, parent.width - 4)
+                                height: 9
+                                radius: 16
+                                color: Qt.rgba(0, 0, 0, Theme.isDark ? 0.24 : 0.12)
+                            }
                         }
 
                         Item {
@@ -680,24 +731,26 @@ Item {
                             anchors.left: parent.left
                             anchors.right: parent.right
                             anchors.bottom: parent.bottom
+                            opacity: itemDelegate.isHighlighted ? 1.0 : 0.64
+                            scale: itemDelegate.isHighlighted ? 1.015 : 1.0
+                            transform: Translate { y: itemDelegate.floatLiftY }
+
+                            Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                            Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
 
                             SmoothRect {
                                 anchors.fill: parent
                                 radius: 18
-                                color: (isExpanded || isSelected)
+                                color: itemDelegate.isHighlighted
                                     ? (Theme.isBarTranslucent
-                                        ? Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, Theme.isDark ? 0.58 : 0.68)
-                                        : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.10))
-                                    : (delegateHover.hovered
-                                        ? (Theme.isBarTranslucent
-                                            ? Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, Theme.isDark ? 0.54 : 0.64)
-                                            : Theme.surfaceHover)
-                                        : (Theme.isBarTranslucent ? Theme.notifGlassCard : Theme.surface))
+                                        ? Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, Theme.isDark ? 0.62 : 0.72)
+                                        : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.11))
+                                    : (Theme.isBarTranslucent ? Theme.notifGlassCard : Theme.surface)
                                 borderWidth: isCritical ? 1.5 : 1
                                 borderColor: isCritical
                                     ? Theme.powerOff
                                     : (isSelected && !isExpanded
-                                        ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.50)
+                                        ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.52)
                                         : (Theme.isDark ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(1, 1, 1, 0.45)))
 
                                 Behavior on color { ColorAnimation { duration: 140 } }
