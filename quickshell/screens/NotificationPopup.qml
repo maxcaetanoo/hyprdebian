@@ -1350,15 +1350,16 @@ Scope {
 
                 function dismissWithAnimation(wasClicked) {
                     if (cardItem.isSwipeDeleting) return;
+                    let targetNotif = modelData;
+                    notifWindow.beginExitingPopup(targetNotif);
                     if (wasClicked === true) {
                         cardItem.wasClickedByUser = true;
-                        NotificationHistory.markCriticalInteracted(modelData);
+                        NotificationHistory.markCriticalInteracted(targetNotif);
                     }
                     preloadImageFailsafeTimer.stop();
                     preloadSwapFailsafeTimer.stop();
                     snapBackAnim.stop();
                     swipeExitAnim.stop();
-                    notifWindow.beginExitingPopup(modelData);
                     if (!exitAnim.running) {
                         restoreCountdownDelayTimer.stop();
                         expireTimer.stop();
@@ -1497,19 +1498,22 @@ Scope {
                             return;
                         }
 
-                        // Marca interação imediatamente, invoca ação "default" ou abre/foca o app e fecha popup em definitivo
-                        NotificationHistory.markCriticalInteracted(cardItem.notifObj);
+                        // Invoca ação "default" ou abre/foca o app ANTES de encerrar o popup, mantendo saída animada intacta
+                        let targetNotif = cardItem.notifObj;
+                        notifWindow.beginExitingPopup(targetNotif);
                         let hasDefaultAct = false;
-                        if (modelData && modelData.actions) {
-                            for (let i = 0; i < modelData.actions.length; i++) {
-                                if (modelData.actions[i] && modelData.actions[i].identifier === "default") {
+                        if (targetNotif && targetNotif.actions) {
+                            for (let i = 0; i < targetNotif.actions.length; i++) {
+                                if (targetNotif.actions[i] && targetNotif.actions[i].identifier === "default") {
                                     hasDefaultAct = true;
                                     break;
                                 }
                             }
                         }
                         if (hasDefaultAct || cardItem.hasRealApp) {
-                            NotificationHistory.invokeNotificationAction(cardItem.notifObj, "default", I18n.t("openAction"));
+                            NotificationHistory.invokeNotificationAction(targetNotif, "default", I18n.t("openAction"));
+                        } else {
+                            NotificationHistory.markCriticalInteracted(targetNotif);
                         }
                         cardItem.dismissWithAnimation(true);
                     }
@@ -1679,8 +1683,10 @@ Scope {
                                     variant: "neutral"
                                     text: labelText
                                     onClicked: {
-                                        NotificationHistory.markCriticalInteracted(cardItem.notifObj);
-                                        NotificationHistory.invokeNotificationAction(cardItem.notifObj, modelData ? (modelData.identifier || "") : "", labelText);
+                                        let targetNotif = cardItem.notifObj;
+                                        let actId = (modelData && modelData.identifier) ? String(modelData.identifier) : "";
+                                        notifWindow.beginExitingPopup(targetNotif);
+                                        NotificationHistory.invokeNotificationAction(targetNotif, actId, labelText);
                                         cardItem.dismissWithAnimation(true);
                                     }
                                 }

@@ -1119,9 +1119,6 @@ QtObject {
             liveNotif = (entryId.length > 0 && root.liveNotifs) ? root.liveNotifs[entryId] : null;
         }
 
-        // Marca interação ANTES de invocar D-Bus para impedir reexibição mesmo se closed() disparar na hora
-        root.markCriticalInteracted(entryId.length > 0 ? entryId : notifOrEntry);
-
         let invokedLive = false;
         if (liveNotif && liveNotif.actions) {
             for (let i = 0; i < liveNotif.actions.length; i++) {
@@ -1139,6 +1136,9 @@ QtObject {
                 }
             }
         }
+
+        // Marca interação após capturar/executar a ação viva para não destruir delegates de popup antes do invoke()
+        root.markCriticalInteracted(entryId.length > 0 ? entryId : notifOrEntry);
 
         let localFile = root.extractLocalFile(entry || notifOrEntry);
         if (localFile.length > 0) {
