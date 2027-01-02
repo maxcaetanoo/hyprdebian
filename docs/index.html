@@ -1216,6 +1216,12 @@
     line-height: 1.25; overflow-wrap: anywhere;
     display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;
   }
+  .notif-menu-time {
+    font-size: 9px; font-weight: 600; line-height: 12px;
+    color: rgba(var(--fg-rgb), 0.72);
+    padding: 0 8px 3px 8px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
   .notif-menu-card .notif-body-full { -webkit-line-clamp: 8; }
   .notif-exp-head { display: flex; align-items: flex-start; gap: 6px; }
   .notif-del-circle {
@@ -3971,13 +3977,28 @@
     return nf((n && n.glyph) ? n.glyph : NF.bell, glyphSize || 18);
   }
 
+  function formatNotifMenuElapsed(rawTime) {
+    if (!rawTime || rawTime === "now") {
+      return state.lang === "pt" ? "agora mesmo" : "just now";
+    }
+    const mins = parseInt(String(rawTime), 10);
+    if (!isNaN(mins) && mins > 0) {
+      return state.lang === "pt" ? `${mins} min atrás` : `${mins} min ago`;
+    }
+    return String(rawTime);
+  }
+
   function renderNotifCardHtml(n, attrName, lockVariant) {
     const title = (n && n.summary && n.summary.trim()) ? n.summary.trim() : ((n && n.app) || tr("notifications"));
     const delAttr = lockVariant ? "data-lndel" : "data-ndel";
     const actAttr = lockVariant ? "data-lnact" : "data-nact";
     const cardCls = `notif-menu-card${lockVariant ? " lock-card" : ""}${n.critical ? " critical" : ""}${n.expanded ? " is-expanded" : ""}`;
     const btnCls = `notif-pill-btn${lockVariant ? " compact" : " full"}`;
+    const timeHeader = (!lockVariant && n && n.time)
+      ? `<div class="notif-menu-time">${formatNotifMenuElapsed(n.time)}</div>`
+      : "";
     return `
+      <div>${timeHeader}
       <div class="${cardCls}" ${attrName}="${n.id}">
         <div class="notif-collapsed-row">
           <div class="notif-art-tile mini">${renderNotifArtwork(n, 18)}</div>
@@ -4000,6 +4021,7 @@
             ${n.action ? `<div class="notif-actions-flow"><button class="${btnCls}" ${actAttr}="${n.id}">${n.action}</button></div>` : ""}
           </div>
         </div>
+      </div>
       </div>
     `;
   }
@@ -5666,7 +5688,7 @@
         </div>
       `;
     } else {
-      html += `<div style="display:flex;flex-direction:column;gap:8px;">`;
+      html += `<div style="display:flex;flex-direction:column;gap:10px;">`;
       state.notifications.forEach(n => {
         html += renderNotifCardHtml(n, "data-nid", false);
       });

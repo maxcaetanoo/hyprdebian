@@ -1454,9 +1454,9 @@ QtObject {
         }
     }
 
-    function formatRelativeTime(timestamp) {
+    function formatRelativeTime(timestamp, nowOverride) {
         if (!timestamp) return "";
-        let now = Date.now();
+        let now = (nowOverride !== undefined && nowOverride > 0) ? Number(nowOverride) : Date.now();
         let diff = Math.max(0, now - Number(timestamp));
 
         if (diff < 45000) {
@@ -1465,16 +1465,16 @@ QtObject {
         let minutes = Math.floor(diff / 60000);
         if (minutes < 60) {
             let label = (minutes === 1) ? t("minuteAgo") : t("minutesAgo");
-            return (locale === "pt-BR" ? "há " : "") + minutes + " " + label;
+            return minutes + " " + label;
         }
         let hours = Math.floor(diff / 3600000);
         if (hours < 24) {
             let label = (hours === 1) ? t("hourAgo") : t("hoursAgo");
-            return (locale === "pt-BR" ? "há " : "") + hours + " " + label;
+            return hours + " " + label;
         }
         let days = Math.floor(diff / 86400000);
         let label = (days === 1) ? t("dayAgo") : t("daysAgo");
-        return (locale === "pt-BR" ? "há " : "") + days + " " + label;
+        return days + " " + label;
     }
 
     function t(key) {

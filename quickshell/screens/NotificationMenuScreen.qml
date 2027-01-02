@@ -12,6 +12,7 @@ Item {
     property int selectedIndex: 0
     property string expandedNotifId: ""
     property int loadedCount: initialBatchSize
+    property double nowMs: Date.now()
 
     readonly property int initialBatchSize: 8
     readonly property int batchStep: 6
@@ -70,6 +71,7 @@ Item {
 
     function resetAndFocus() {
         NotificationHistory.openMenu();
+        nowMs = Date.now();
         selectedIndex = (allHistory && allHistory.length > 0) ? 0 : -1;
         expandedNotifId = "";
         loadedCount = Math.min(allHistory.length, initialBatchSize);
@@ -199,6 +201,20 @@ Item {
     Keys.onDeletePressed: event => {
         event.accepted = true;
         root.removeSelected();
+    }
+
+    onVisibleChanged: {
+        if (visible) {
+            root.nowMs = Date.now();
+        }
+    }
+
+    Timer {
+        id: relativeTimeRefreshTimer
+        interval: 15000
+        repeat: true
+        running: root.visible
+        onTriggered: root.nowMs = Date.now()
     }
 
     Timer {
@@ -581,7 +597,7 @@ Item {
             Column {
                 id: notifItemsCol
                 width: notifFlickable.width
-                spacing: 8
+                spacing: 10
 
                 Repeater {
                     id: notifRepeater
@@ -616,6 +632,13 @@ Item {
                             notifData ? notifData.summary : ""
                         )
                         readonly property var liveActionsList: NotificationHistory.getLiveActions(notifData, NotificationHistory.liveRevision)
+                        readonly property string timeAgoText: (notifData && notifData.timestamp)
+                            ? I18n.formatRelativeTime(notifData.timestamp, root.nowMs)
+                            : ""
+                        readonly property int timeHeaderHeight: timeAgoText.length > 0 ? 15 : 0
+                        readonly property int cardHeight: isExpanded
+                            ? Math.ceil(Math.max(102, expandedLoader.item ? expandedLoader.item.implicitHeight : 102))
+                            : 64
                         readonly property bool hasActionButtons: {
                             if (isFinalTimerNotif || isAlarmNotif) return true;
                             if (!liveActionsList || liveActionsList.length === 0) return false;
@@ -629,15 +652,34 @@ Item {
                             return false;
                         }
 
-                        height: isExpanded
-                            ? Math.ceil(Math.max(102, expandedLoader.item ? expandedLoader.item.implicitHeight : 102))
-                            : 64
+                        height: cardHeight + timeHeaderHeight
 
                         Behavior on height { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
 
+                        Text {
+                            visible: itemDelegate.timeAgoText.length > 0
+                            anchors.top: parent.top
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.leftMargin: 8
+                            anchors.rightMargin: 8
+                            height: 12
+                            verticalAlignment: Text.AlignVCenter
+                            text: itemDelegate.timeAgoText
+                            font.family: "JetBrainsMono Nerd Font"
+                            font.pixelSize: 9
+                            font.weight: Font.DemiBold
+                            color: Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.72)
+                            elide: Text.ElideRight
+                        }
+
                         Item {
                             id: cardBg
-                            anchors.fill: parent
+                            anchors.top: parent.top
+                            anchors.topMargin: itemDelegate.timeHeaderHeight
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.bottom: parent.bottom
 
                             SmoothRect {
                                 anchors.fill: parent
