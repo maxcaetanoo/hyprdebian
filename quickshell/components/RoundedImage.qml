@@ -81,8 +81,14 @@ Item {
         }
 
         function traceRoundedRect(ctx, rx, ry, rw, rh, rr) {
-            let rad = Math.max(0, Math.min(rr, rw * 0.5, rh * 0.5));
+            let maxRad = Math.min(rw * 0.5, rh * 0.5);
+            let rad = Math.max(0, Math.min(rr, maxRad));
             ctx.beginPath();
+            if (Math.abs(rw - rh) < 0.5 && rad >= maxRad - 0.01) {
+                ctx.arc(rx + rw * 0.5, ry + rh * 0.5, rad, 0, Math.PI * 2);
+                ctx.closePath();
+                return;
+            }
             ctx.moveTo(rx + rad, ry);
             ctx.lineTo(rx + rw - rad, ry);
             ctx.arcTo(rx + rw, ry, rx + rw, ry + rad, rad);

@@ -1514,7 +1514,7 @@ Scope {
                         }
 
                         // ==========================================================
-                        // MODO 3: MUDANÇA DE FAIXA MUSICAL SPOTIFY (Squircle + Waveform estilo Dynamic Island)
+                        // MODO 3: MUDANÇA DE FAIXA MUSICAL SPOTIFY (Capa circular + Waveform estilo Dynamic Island)
                         // ==========================================================
                         Row {
                             visible: root.osdType === "media"
@@ -1531,7 +1531,7 @@ Scope {
                                 artSource: (root.osdType === "media" && root.osdArtUrl.length > 0) ? root.osdArtUrl : ""
                                 iconSource: (root.osdType === "media") ? root.resolveOsdIconUrl("media") : ""
                                 fallbackGlyph: "󰎈"
-                                artRadius: 9
+                                artRadius: root.osdCircleSize / 2
                             }
 
                             Column {
