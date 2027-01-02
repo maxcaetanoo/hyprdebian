@@ -14,6 +14,7 @@ Item {
 
     signal backRequested()
     signal closeRequested()
+    signal openTelemetryRequested()
 
     implicitWidth: 360
     implicitHeight: Math.min(540, Math.max(250, contentCol.implicitHeight + 24))
@@ -37,7 +38,7 @@ Item {
         if (isCharging || isFull) return Theme.reboot;
         if (pct < 20) return Theme.powerOff;
         if (pct <= 30) return Theme.lock;
-        return Theme.accent;
+        return Theme.reboot;
     }
 
     function batteryLevelGlyph(pct: int, isCharging: bool, isFull: bool): string {
@@ -82,6 +83,7 @@ Item {
     function sourceLabel(dev): string {
         if (!dev) return "";
         let src = (dev.source || "").toLowerCase();
+        if (src === "typec") return "USB-C";
         if (src === "bluetooth") return I18n.t("batSourceBt");
         if (src === "ups") return I18n.t("batSourceUps");
         return I18n.t("batSourceUsb");
@@ -237,7 +239,7 @@ Item {
             }
         }
 
-        // 2. Card da Bateria do Sistema (Notebook + Células BAT0/BAT1)
+        // 2. Card da Bateria do Sistema (Notebook + Células BAT0/BAT1 — clique abre Telemetria ao Vivo)
         Item {
             id: systemCard
             visible: Boolean(root.systemData && root.systemData.hasBattery === true)
@@ -249,13 +251,26 @@ Item {
             readonly property bool sysFull: Boolean(root.systemData && root.systemData.full)
             readonly property bool sysAc: Boolean(root.systemData && root.systemData.ac)
             readonly property var sysCells: (root.systemData && Array.isArray(root.systemData.cells)) ? root.systemData.cells : []
+            readonly property bool isCardHovered: sysCardMouse.containsMouse
 
             SmoothRect {
                 anchors.fill: parent
                 radius: 14
-                color: Theme.isBarTranslucent ? Theme.barGlassCard : Theme.surface
+                color: systemCard.isCardHovered
+                    ? Theme.surfaceHover
+                    : (Theme.isBarTranslucent ? Theme.barGlassCard : Theme.surface)
                 borderWidth: Theme.isBarTranslucent ? 1 : 0
                 borderColor: Theme.isBarTranslucent ? Theme.barGlassRim : "transparent"
+
+                Behavior on color { ColorAnimation { duration: 150 } }
+            }
+
+            MouseArea {
+                id: sysCardMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.openTelemetryRequested()
             }
 
             Column {
@@ -298,7 +313,7 @@ Item {
                     }
 
                     Column {
-                        width: parent.width - 34 - 10 - sysPctCol.implicitWidth - 10
+                        width: parent.width - 34 - 10 - sysPctCol.implicitWidth - 10 - 16 - 6
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 2
 
@@ -347,6 +362,18 @@ Item {
                             font.pixelSize: 15
                             color: root.colorForBattery(systemCard.sysPct, systemCard.sysCharging, systemCard.sysFull)
                         }
+                    }
+
+                    Text {
+                        text: "\uf0da"
+                        font.family: "JetBrainsMono Nerd Font"
+                        font.pixelSize: 14
+                        anchors.verticalCenter: parent.verticalCenter
+                        color: systemCard.isCardHovered ? Theme.accent : Theme.muted
+                        opacity: systemCard.isCardHovered ? 1.0 : 0.65
+
+                        Behavior on color { ColorAnimation { duration: 150 } }
+                        Behavior on opacity { NumberAnimation { duration: 150 } }
                     }
                 }
 
@@ -577,7 +604,12 @@ Item {
                         width: devicesCol.width
                         height: devInnerCol.implicitHeight + 18
 
-                        readonly property int devPct: parseInt(modelData.percent, 10) || 0
+                        readonly property bool devHasPct: (modelData.hasPercent !== false) && Number(modelData.percent) >= 0
+                        readonly property int devPct: devHasPct ? Math.max(0, Math.min(100, parseInt(modelData.percent, 10) || 0)) : 0
+                        readonly property real devWatts: Number(modelData.watts || 0)
+                        readonly property string devMetricLabel: devHasPct
+                            ? (devPct + "%")
+                            : (devWatts > 0 ? (devWatts.toFixed(1).replace(/\.0$/, "") + "W") : "")
                         readonly property bool devCharging: Boolean(modelData.charging)
                         readonly property bool devFull: Boolean(modelData.full)
 
@@ -656,7 +688,7 @@ Item {
                                         }
 
                                         Text {
-                                            text: root.sourceLabel(devCard.modelData) + " \u00b7 " + root.statusLabel(devCard.devPct, devCard.devCharging, devCard.devFull)
+                                            text: root.sourceLabel(devCard.modelData) + " \u00b7 " + root.statusLabel(devCard.devHasPct ? devCard.devPct : 100, devCard.devCharging, devCard.devFull)
                                             font.family: "JetBrainsMono Nerd Font"
                                             font.pixelSize: 9
                                             color: (devCard.devCharging || devCard.devFull) ? Theme.reboot : Theme.muted
@@ -672,19 +704,20 @@ Item {
                                     anchors.verticalCenter: parent.verticalCenter
 
                                     Text {
-                                        text: root.batteryLevelGlyph(devCard.devPct, devCard.devCharging, devCard.devFull)
+                                        text: root.batteryLevelGlyph(devCard.devHasPct ? devCard.devPct : 100, devCard.devCharging, devCard.devFull)
                                         font.family: "JetBrainsMono Nerd Font"
                                         font.pixelSize: 12
-                                        color: root.colorForBattery(devCard.devPct, devCard.devCharging, devCard.devFull)
+                                        color: root.colorForBattery(devCard.devHasPct ? devCard.devPct : 100, devCard.devCharging, devCard.devFull)
                                         anchors.verticalCenter: parent.verticalCenter
                                     }
 
                                     Text {
-                                        text: devCard.devPct + "%"
+                                        visible: devCard.devMetricLabel.length > 0
+                                        text: devCard.devMetricLabel
                                         font.family: "JetBrainsMono Nerd Font"
                                         font.bold: true
                                         font.pixelSize: 12
-                                        color: root.colorForBattery(devCard.devPct, devCard.devCharging, devCard.devFull)
+                                        color: root.colorForBattery(devCard.devHasPct ? devCard.devPct : 100, devCard.devCharging, devCard.devFull)
                                         anchors.verticalCenter: parent.verticalCenter
                                     }
                                 }
@@ -701,10 +734,12 @@ Item {
                                 }
 
                                 SmoothRect {
-                                    width: Math.max(4, Math.round(parent.width * (Math.max(0, Math.min(100, devCard.devPct)) / 100.0)))
+                                    width: devCard.devHasPct
+                                        ? Math.max(4, Math.round(parent.width * (devCard.devPct / 100.0)))
+                                        : parent.width
                                     height: parent.height
                                     radius: 2
-                                    color: root.barFillForBattery(devCard.devPct, devCard.devCharging, devCard.devFull)
+                                    color: root.barFillForBattery(devCard.devHasPct ? devCard.devPct : 100, devCard.devCharging, devCard.devFull)
                                     Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
                                     Behavior on color { ColorAnimation { duration: 150 } }
                                 }

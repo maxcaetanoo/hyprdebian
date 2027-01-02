@@ -139,10 +139,9 @@ Item {
 
     readonly property color iosGreen: Theme.isDark ? "#30d158" : "#28cd41"
     readonly property color batteryColor: {
-        if (isCharging) return root.iosGreen;        // Verde estilo iOS durante o carregamento
         if (batteryLevel < 20) return Theme.powerOff; // Vermelho abaixo de 20%
         if (batteryLevel <= 30) return Theme.lock;    // Amarelo até 30%
-        return Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, Theme.isDark ? 0.38 : 0.24);
+        return root.iosGreen;                         // Verde padrão acima de 30% (carregando ou em uso)
     }
 
     // Atualização em tempo real de data e hora
@@ -778,7 +777,7 @@ Item {
                                 width: batteryCapsule.width
                                 height: batteryCapsule.height
                                 radius: 4
-                                opacity: root.isCharging ? (Theme.isDark ? 0.72 : 0.45) : ((root.batteryLevel <= 30) ? (Theme.isDark ? 0.68 : 0.46) : 1.0)
+                                opacity: Theme.isDark ? 0.72 : 0.50
                                 color: root.batteryColor
                                 Behavior on color { ColorAnimation { duration: 200 } }
                             }
@@ -882,8 +881,8 @@ Item {
                         height: 6
                         radius: 1.1
                         anchors.verticalCenter: parent.verticalCenter
-                        color: (root.isCharging && root.batteryLevel >= 100)
-                            ? root.iosGreen
+                        color: (root.batteryLevel >= 100)
+                            ? root.batteryColor
                             : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.45)
                         Behavior on color { ColorAnimation { duration: 200 } }
                     }
@@ -896,7 +895,7 @@ Item {
                     font.family: "JetBrainsMono Nerd Font"
                     font.bold: true
                     font.pixelSize: 13
-                    color: root.isCharging ? root.iosGreen : Theme.fg
+                    color: Theme.fg
                     anchors.verticalCenter: parent.verticalCenter
                     Behavior on color { ColorAnimation { duration: 150 } }
                 }

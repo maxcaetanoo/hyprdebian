@@ -173,6 +173,9 @@ Item {
         } else if (activeView === "battery") {
             let h = subViewHeight(batteryLoader);
             if (h > 0) return h;
+        } else if (activeView === "batteryTelemetry") {
+            let h = subViewHeight(batteryTelemetryLoader);
+            if (h > 0) return h;
         }
         return headerItem.height + layoutInfo.totalH + (showNotice ? 34 : 0) + 34;
     }
@@ -208,6 +211,8 @@ Item {
             root.activeView = "main";
         } else if (root.activeView === "battery") {
             root.activeView = "main";
+        } else if (root.activeView === "batteryTelemetry") {
+            root.activeView = "battery";
         } else {
             root.closeRequested();
         }
@@ -238,6 +243,8 @@ Item {
             fingerprintLoader.item.forceActiveFocus();
         } else if (activeView === "battery" && batteryLoader.item) {
             batteryLoader.item.forceActiveFocus();
+        } else if (activeView === "batteryTelemetry" && batteryTelemetryLoader.item) {
+            batteryTelemetryLoader.item.forceActiveFocus();
         } else if (activeView === "main") {
             root.forceActiveFocus();
         }
@@ -4984,6 +4991,39 @@ Item {
         target: batteryLoader.item
         ignoreUnknownSignals: true
         function onBackRequested() { root.activeView = "main"; }
+        function onCloseRequested() { root.closeRequested(); }
+        function onOpenTelemetryRequested() { root.activeView = "batteryTelemetry"; }
+    }
+
+    // ----------------------------------------------------------
+    // 15. SUBMENU DE TELEMETRIA AO VIVO DA BATERIA DO LAPTOP (Regras 1 e 4)
+    // ----------------------------------------------------------
+    ErrorBoundary {
+        id: batteryTelemetryLoader
+        anchors.fill: parent
+        active: root.activeView === "batteryTelemetry" || opacity > 0.01
+        visible: opacity > 0.01
+        opacity: root.activeView === "batteryTelemetry" ? 1.0 : 0.0
+        sourceFile: Qt.resolvedUrl("BatteryTelemetryScreen.qml")
+        showBackButton: true
+        onBackRequested: root.activeView = "battery"
+        onErrorCloseRequested: root.closeRequested()
+
+        Behavior on opacity {
+            NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+        }
+
+        onItemChanged: {
+            if (item && root.activeView !== "main") {
+                Qt.callLater(() => root.focusActiveSubmenu());
+            }
+        }
+    }
+
+    Connections {
+        target: batteryTelemetryLoader.item
+        ignoreUnknownSignals: true
+        function onBackRequested() { root.activeView = "battery"; }
         function onCloseRequested() { root.closeRequested(); }
     }
 }

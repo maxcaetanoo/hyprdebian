@@ -791,13 +791,11 @@
   .bar-bat-icon-grp { display: inline-flex; align-items: center; gap: 1.5px; }
   .bar-bat-cap { position: relative; width: 33px; height: 14px; border-radius: 4px; background: rgba(var(--fg-rgb), 0.16); display: flex; align-items: center; justify-content: center; }
   .bar-bat-fill { position: absolute; inset: 0; border-radius: 4px; overflow: hidden; }
-  .bar-bat-fill-inner { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(var(--fg-rgb), 0.36); transition: width 0.35s ease, background 0.2s ease; }
-  .bar-bat-wrap.charging .bar-bat-fill-inner { background: rgba(48, 209, 88, 0.72); }
+  .bar-bat-fill-inner { position: absolute; left: 0; top: 0; bottom: 0; background: #30d158; opacity: 0.72; transition: width 0.35s ease, background 0.2s ease; }
   .bar-bat-wrap.charging .bar-bat-fill-inner::after { content: ""; position: absolute; top: 0; bottom: 0; left: -16px; width: 14px; background: linear-gradient(90deg, transparent, rgba(255,255,255,0.40), transparent); transform: rotate(12deg); animation: barBatShimmer 1.8s ease-out infinite; }
   @keyframes barBatShimmer { 0% { left: -16px; } 70%, 100% { left: 42px; } }
   .bar-bat-txt { position: relative; font-size: 13.5px; font-weight: 900; line-height: 1; display: inline-flex; align-items: center; gap: 1px; z-index: 2; color: var(--fg); text-shadow: 0 1px 2px rgba(var(--bg-rgb), 0.55); pointer-events: none; }
   .bar-bat-ext { font-size: 12px; font-weight: 800; color: var(--fg); }
-  .bar-bat-wrap.charging .bar-bat-ext { color: #30d158; }
   .bar-bat-nub { width: 2.2px; height: 6px; border-radius: 1.1px; background: rgba(var(--fg-rgb), 0.45); }
   .sysmon-inner { position: absolute; inset: 0; padding: 12px; display: grid; gap: 8px; }
   .sysmon-inner.compact-pad { padding: 10px 8px 8px; gap: 6px; }
@@ -3028,7 +3026,7 @@
         {
           target: "#ccSysStatusBox",
           title: { "en-US": "Battery Monitor, Power Modes & Language", "pt-BR": "Monitor de Bateria, Perfis & Idioma" },
-          text: { "en-US": "Click the battery percentage to open the Connected Devices Battery Monitor (with charging & low-battery alerts), switch Eco/Balanced/Performance profiles, or toggle en-US/pt-BR.", "pt-BR": "Clique na porcentagem da bateria para abrir o Monitor de Bateria de todos os dispositivos conectados (com alertas ao carregar e descarregar), alternar perfis ou mudar o idioma." },
+          text: { "en-US": "Click the battery percentage to open the Connected Devices Battery Monitor (click Laptop Battery for real-time voltage/power telemetry), switch Eco/Balanced/Performance profiles (with automatic 3-stage low-battery deep suspend protection), or toggle en-US/pt-BR.", "pt-BR": "Clique na porcentagem da bateria para abrir o Monitor de Bateria (clique na Bateria do Notebook para ver telemetria em tempo real de tensão/potência), alternar perfis (com proteção automática em 3 estágios de suspensão segura antes de acabar a bateria) ou mudar o idioma." },
           prepare: () => { state.activePanel = "control"; state.ccSubmenu = "main"; state.ccQuickExpanded = false; renderBarState(); renderPanel(); }
         }
       ]
@@ -3500,6 +3498,7 @@
     if (!wrap || !fill || !bt || !ext) return;
     wrap.classList.toggle("charging", Boolean(state.sysCharging));
     fill.style.width = Math.max(8, Math.min(100, state.sysBattery)) + "%";
+    fill.style.background = (state.sysBattery < 20) ? "var(--power-off)" : (state.sysBattery <= 30 ? "var(--lock)" : (state.isDark ? "#30d158" : "#28cd41"));
     if (state.barBatMode === "inside") {
       bt.textContent = state.sysCharging ? ("⚡" + state.sysBattery) : String(state.sysBattery);
       ext.style.display = "none";
@@ -5452,7 +5451,8 @@
     const subNames = {
       wifi: tr("wifi"), bluetooth: tr("bluetooth"), theme: tr("theme"),
       audio: tr("sound"), display: tr("monitors"), widgets: tr("widgets"), depth: "Depth Clock",
-      capture: tr("capture"), fingerprint: tr("fingerprint"), battery: tr("batteryMonitor")
+      capture: tr("capture"), fingerprint: tr("fingerprint"), battery: tr("batteryMonitor"),
+      batteryTelemetry: state.locale==="pt-BR" ? "Telemetria em Tempo Real" : "Real-Time Telemetry"
     };
     let html = `
       <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;">
@@ -5646,13 +5646,19 @@
         </div>
       `;
     } else if (state.ccSubmenu === "battery") {
+      const batBarCol = (pct, chg, full) => {
+        if (chg || full) return "var(--reboot)";
+        if (pct < 20) return "var(--power-off)";
+        if (pct <= 30) return "var(--lock)";
+        return "var(--reboot)";
+      };
       const sysColor = state.sysCharging ? "var(--reboot)" : "var(--fg)";
       const simDevices = [
         { name: state.btDev || "WH-1000XM4", src: "Bluetooth", pct: 60, glyph: NF.bt, charging: false },
         { name: "Logitech MX Master 3S", src: "USB / HID", pct: 92, glyph: NF.gear, charging: true }
       ];
       html += `
-        <div class="cc-box" style="padding:10px;border-radius:12px;margin-bottom:8px;">
+        <div id="subOpenBatTelemetry" class="cc-box" style="padding:10px;border-radius:12px;margin-bottom:8px;cursor:pointer;">
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
             <div style="display:flex;align-items:center;gap:8px;">
               ${nf(NF.bat3, 15, `color:${sysColor}`)}
@@ -5661,13 +5667,16 @@
                 <div style="font-size:9px;color:${state.sysCharging?"var(--reboot)":"var(--muted)"};">${state.sysCharging ? (tr("charging") + " · " + tr("acConnected")) : tr("discharging")}</div>
               </div>
             </div>
-            <strong style="font-size:14px;color:${sysColor};">${state.sysBattery}%</strong>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <strong style="font-size:14px;color:${sysColor};">${state.sysBattery}%</strong>
+              ${nf(NF.caretR, 12, "color:var(--muted)")}
+            </div>
           </div>
           <div style="height:5px;border-radius:3px;background:rgba(255,255,255,0.1);overflow:hidden;margin-bottom:6px;">
-            <div style="height:100%;width:${state.sysBattery}%;background:${state.sysCharging?"var(--reboot)":"var(--accent)"};border-radius:3px;"></div>
+            <div style="height:100%;width:${state.sysBattery}%;background:${batBarCol(state.sysBattery, state.sysCharging, state.sysBattery>=100)};border-radius:3px;"></div>
           </div>
           <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-            <span style="font-size:9px;color:var(--muted);">BAT0 86% · BAT1 96%</span>
+            <span style="font-size:9px;color:var(--muted);">BAT0 100% · BAT1 100%</span>
             <button id="subToggleAcBtn" class="chip" style="font-size:9.5px;padding:2px 8px;">${state.sysCharging ? "Unplug AC" : "Plug AC (Demo)"}</button>
           </div>
         </div>
@@ -5693,7 +5702,43 @@
               <strong style="font-size:11.5px;color:${d.charging?"var(--reboot)":"var(--fg)"};">${d.pct}%</strong>
             </div>
             <div style="height:4px;border-radius:2px;background:rgba(255,255,255,0.1);overflow:hidden;">
-              <div style="height:100%;width:${d.pct}%;background:${d.charging?"var(--reboot)":"var(--accent)"};border-radius:2px;"></div>
+              <div style="height:100%;width:${d.pct}%;background:${batBarCol(d.pct, d.charging, d.pct>=100)};border-radius:2px;"></div>
+            </div>
+          </div>
+        `).join("")}
+      `;
+    } else if (state.ccSubmenu === "batteryTelemetry") {
+      const isPt = state.locale === "pt-BR";
+      html += `
+        <div class="cc-box" style="padding:9px;border-radius:12px;margin-bottom:7px;">
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:4px;">
+            <div><div style="font-size:8.5px;color:var(--muted);">${tr("battery")}</div><div style="font-size:14px;font-weight:700;color:${state.sysCharging?"var(--reboot)":"var(--fg)"};">${state.sysBattery}%</div><div style="font-size:8px;color:var(--muted);">19.26 Wh</div></div>
+            <div><div style="font-size:8.5px;color:var(--muted);">${isPt?"Potência":"Power"}</div><div style="font-size:14px;font-weight:700;color:var(--accent);">${state.sysCharging?"14.1 W":"8.4 W"}</div><div style="font-size:8px;color:${state.sysCharging?"var(--reboot)":"var(--warn)"};">${state.sysCharging?tr("acConnected"):tr("discharging")}</div></div>
+            <div><div style="font-size:8.5px;color:var(--muted);">${isPt?"Saúde":"Health"}</div><div style="font-size:14px;font-weight:700;color:var(--warn);">40.2%</div><div style="font-size:8px;color:var(--muted);">48.0 Wh orig.</div></div>
+          </div>
+        </div>
+        <div class="cc-box" style="padding:9px;border-radius:12px;margin-bottom:7px;">
+          <div style="font-size:9px;font-weight:700;color:var(--muted);margin-bottom:5px;">${isPt?"Tensão em Tempo Real (V) — BAT0 / BAT1":"Real-Time Voltage (V) — BAT0 / BAT1"}</div>
+          <svg viewBox="0 0 280 70" style="width:100%;height:68px;display:block;">
+            <line x1="0" y1="54" x2="280" y2="54" stroke="#ff5f56" stroke-dasharray="4 4" stroke-opacity="0.6" stroke-width="1"/>
+            <polyline fill="none" stroke="var(--accent)" stroke-width="2" points="0,34 45,32 90,29 140,26 190,24 240,21 280,19"/>
+            <polyline fill="none" stroke="#f5c249" stroke-width="2" points="0,42 45,40 90,37 140,35 190,32 240,29 280,27"/>
+          </svg>
+        </div>
+        ${[
+          { id: "BAT0", mfr: "SANYO 01AV419", v: "12.74V", vmin: "11.55V", en: "10.74/10.74Wh", cyc: 936, hl: "44.7%" },
+          { id: "BAT1", mfr: "LGC 01AV490", v: "12.65V", vmin: "11.40V", en: "8.52/8.52Wh", cyc: 527, hl: "35.6%" }
+        ].map(c => `
+          <div class="cc-box" style="padding:8px 9px;border-radius:12px;margin-bottom:6px;font-size:9px;">
+            <div style="display:flex;justify-content:space-between;font-weight:700;margin-bottom:4px;">
+              <span>${c.id} · ${c.mfr}</span>
+              <span style="color:var(--reboot);">100%</span>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:2px 8px;color:var(--muted);">
+              <span>${isPt?"Tensão":"Volt"}: <strong style="color:var(--fg);">${c.v}</strong></span>
+              <span>${isPt?"Mín":"Min"}: ${c.vmin}</span>
+              <span>${isPt?"Energia":"Energy"}: ${c.en}</span>
+              <span>${isPt?"Saúde":"Health"}: ${c.hl} · ${c.cyc}c</span>
             </div>
           </div>
         `).join("")}
@@ -5709,7 +5754,16 @@
 
     body.innerHTML = html;
     wireMarqueeTitles(body);
-    $("ccSubBack").onclick = () => { state.ccSubmenu = "main"; renderPanel(); };
+    $("ccSubBack").onclick = () => {
+      state.ccSubmenu = (state.ccSubmenu === "batteryTelemetry") ? "battery" : "main";
+      renderPanel();
+    };
+    if ($("subOpenBatTelemetry")) {
+      $("subOpenBatTelemetry").onclick = () => {
+        state.ccSubmenu = "batteryTelemetry";
+        renderPanel();
+      };
+    }
     body.querySelectorAll("[data-bbmode]").forEach(b => {
       b.onclick = () => {
         state.barBatMode = b.dataset.bbmode;
@@ -5725,7 +5779,8 @@
       };
     }
     if ($("subToggleAcBtn")) {
-      $("subToggleAcBtn").onclick = () => {
+      $("subToggleAcBtn").onclick = e => {
+        e.stopPropagation();
         state.sysCharging = !state.sysCharging;
         syncTopBarBattery();
         if (state.sysCharging) {
@@ -5788,6 +5843,42 @@
           <span style="color:var(--muted)">${nf(NF.bell, 20)}</span>
           <span style="font-size:11px;color:var(--muted)">${state.locale === "pt-BR" ? "Nenhuma notificação" : "No notifications"}</span>
         </div>
+      `;
+    } else if (state.ccSubmenu === "batteryTelemetry") {
+      const isPt = state.locale === "pt-BR";
+      html += `
+        <div class="cc-box" style="padding:9px;border-radius:12px;margin-bottom:7px;">
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:4px;">
+            <div><div style="font-size:8.5px;color:var(--muted);">${tr("battery")}</div><div style="font-size:14px;font-weight:700;color:${state.sysCharging?"var(--reboot)":"var(--fg)"};">${state.sysBattery}%</div><div style="font-size:8px;color:var(--muted);">19.26 Wh</div></div>
+            <div><div style="font-size:8.5px;color:var(--muted);">${isPt?"Potência":"Power"}</div><div style="font-size:14px;font-weight:700;color:var(--accent);">${state.sysCharging?"14.1 W":"8.4 W"}</div><div style="font-size:8px;color:${state.sysCharging?"var(--reboot)":"var(--warn)"};">${state.sysCharging?tr("acConnected"):tr("discharging")}</div></div>
+            <div><div style="font-size:8.5px;color:var(--muted);">${isPt?"Saúde":"Health"}</div><div style="font-size:14px;font-weight:700;color:var(--warn);">40.2%</div><div style="font-size:8px;color:var(--muted);">48.0 Wh orig.</div></div>
+          </div>
+        </div>
+        <div class="cc-box" style="padding:9px;border-radius:12px;margin-bottom:7px;">
+          <div style="font-size:9px;font-weight:700;color:var(--muted);margin-bottom:5px;">${isPt?"Tensão em Tempo Real (V) — BAT0 / BAT1":"Real-Time Voltage (V) — BAT0 / BAT1"}</div>
+          <svg viewBox="0 0 280 70" style="width:100%;height:68px;display:block;">
+            <line x1="0" y1="54" x2="280" y2="54" stroke="#ff5f56" stroke-dasharray="4 4" stroke-opacity="0.6" stroke-width="1"/>
+            <polyline fill="none" stroke="var(--accent)" stroke-width="2" points="0,34 45,32 90,29 140,26 190,24 240,21 280,19"/>
+            <polyline fill="none" stroke="#f5c249" stroke-width="2" points="0,42 45,40 90,37 140,35 190,32 240,29 280,27"/>
+          </svg>
+        </div>
+        ${[
+          { id: "BAT0", mfr: "SANYO 01AV419", v: "12.74V", vmin: "11.55V", en: "10.74/10.74Wh", cyc: 936, hl: "44.7%" },
+          { id: "BAT1", mfr: "LGC 01AV490", v: "12.65V", vmin: "11.40V", en: "8.52/8.52Wh", cyc: 527, hl: "35.6%" }
+        ].map(c => `
+          <div class="cc-box" style="padding:8px 9px;border-radius:12px;margin-bottom:6px;font-size:9px;">
+            <div style="display:flex;justify-content:space-between;font-weight:700;margin-bottom:4px;">
+              <span>${c.id} · ${c.mfr}</span>
+              <span style="color:var(--reboot);">100%</span>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:2px 8px;color:var(--muted);">
+              <span>${isPt?"Tensão":"Volt"}: <strong style="color:var(--fg);">${c.v}</strong></span>
+              <span>${isPt?"Mín":"Min"}: ${c.vmin}</span>
+              <span>${isPt?"Energia":"Energy"}: ${c.en}</span>
+              <span>${isPt?"Saúde":"Health"}: ${c.hl} · ${c.cyc}c</span>
+            </div>
+          </div>
+        `).join("")}
       `;
     } else {
       html += `<div style="display:flex;flex-direction:column;gap:10px;padding:5px 6px 14px 6px;">`;

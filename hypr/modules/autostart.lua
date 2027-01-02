@@ -72,6 +72,7 @@ local function runDeferredAutostart(ctx)
     hl.exec_cmd("systemctl --user start qs-tray.service && qs-tray start-hidden")
     hl.exec_cmd(ctx.userBinDir .. "/qs-display apply-layout")
     hl.exec_cmd(ctx.userBinDir .. "/qs-brightness daemon")
+    hl.exec_cmd(ctx.userBinDir .. "/qs-battery daemon")
     hl.exec_cmd(ctx.userBinDir .. "/qs-calendar daemon")
 
     -- Aplicativos pessoais em segundo plano (portáveis: só executam se presentes)
