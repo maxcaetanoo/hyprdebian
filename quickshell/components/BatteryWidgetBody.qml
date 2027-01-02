@@ -47,6 +47,8 @@ Item {
                 name: I18n.t("notebookShort"),
                 fullName: I18n.t("notebookBattery"),
                 percent: Math.max(0, Math.min(100, parseInt(bodyRoot.systemData.percent, 10) || 0)),
+                hasPercent: true,
+                watts: 0,
                 charging: Boolean(bodyRoot.systemData.charging),
                 full: Boolean(bodyRoot.systemData.full),
                 ac: Boolean(bodyRoot.systemData.ac),
@@ -57,6 +59,8 @@ Item {
         for (let i = 0; i < ext.length; i++) {
             let d = ext[i];
             if (!d || d.connected === false) continue;
+            let rawPct = (d.percent !== undefined ? Number(d.percent) : Number(d.battery));
+            let hasPct = (d.hasPercent !== false) && !isNaN(rawPct) && rawPct >= 0;
             items.push({
                 id: d.id || ("dev_" + i),
                 kind: d.kind || "peripheral",
@@ -64,7 +68,9 @@ Item {
                 source: d.source || "bluetooth",
                 name: d.name || d.id || I18n.t("battery"),
                 fullName: d.name || d.id || I18n.t("battery"),
-                percent: Math.max(0, Math.min(100, parseInt(d.percent !== undefined ? d.percent : d.battery, 10) || 0)),
+                percent: hasPct ? Math.max(0, Math.min(100, Math.round(rawPct))) : 0,
+                hasPercent: hasPct,
+                watts: Number(d.watts || 0),
                 charging: Boolean(d.charging),
                 full: Boolean(d.full),
                 ac: false,
@@ -141,6 +147,10 @@ Item {
         if (!dev) return "";
         if (dev.isSystem) return dev.ac ? I18n.t("acConnected") : I18n.t("discharging");
         let src = (dev.source || "").toLowerCase();
+        if (src === "typec") {
+            let wTxt = (dev.watts > 0) ? (" \u00b7 " + dev.watts.toFixed(1).replace(/\.0$/, "") + "W") : "";
+            return "USB-C \u00b7 " + I18n.t("charging") + wTxt;
+        }
         let base = (src === "bluetooth")
             ? I18n.t("batSourceBt")
             : (src === "ups" ? I18n.t("batSourceUps") : I18n.t("batSourceUsb"));
@@ -149,16 +159,24 @@ Item {
         return base;
     }
 
+    function formatHoverMetric(dev): string {
+        if (!dev) return "";
+        if (dev.hasPercent !== false) return dev.percent + "%";
+        if (dev.watts > 0) return dev.watts.toFixed(1).replace(/\.0$/, "") + "W";
+        return I18n.t("charging");
+    }
+
     component BatteryRingTile: Item {
         id: tileRoot
         required property var modelData
         readonly property bool hasDevice: modelData !== null
+        readonly property bool hasPct: hasDevice && (modelData.hasPercent !== false)
         readonly property int pct: hasDevice ? modelData.percent : 0
         readonly property bool isCharging: hasDevice && modelData.charging
         readonly property bool isFull: hasDevice && modelData.full
         readonly property bool isHovered: tileHover.hovered
         readonly property color activeRingColor: hasDevice
-            ? bodyRoot.ringColorFor(pct, isCharging, isFull)
+            ? bodyRoot.ringColorFor(hasPct ? pct : 100, isCharging, isFull)
             : "transparent"
         readonly property real ringStroke: Math.max(3.8, Math.min(7.0, Math.round(bodyRoot.ringDiameter * 0.11)))
 
@@ -213,7 +231,8 @@ Item {
                     anchors.fill: parent
                     preferredRendererType: Shape.CurveRenderer
                     antialiasing: true
-                    visible: tileRoot.hasDevice && tileRoot.pct > 0
+                    visible: tileRoot.hasDevice && ((tileRoot.hasPct && tileRoot.pct > 0) || tileRoot.isCharging)
+                    opacity: tileRoot.hasPct ? 1.0 : 0.72
 
                     ShapePath {
                         fillColor: "transparent"
@@ -227,7 +246,7 @@ Item {
                             radiusX: ringCanvasBox.arcRadius
                             radiusY: ringCanvasBox.arcRadius
                             startAngle: -90
-                            sweepAngle: Math.max(6, Math.min(360, tileRoot.pct * 3.6))
+                            sweepAngle: tileRoot.hasPct ? Math.max(6, Math.min(360, tileRoot.pct * 3.6)) : 360
 
                             Behavior on sweepAngle {
                                 NumberAnimation { duration: 280; easing.type: Easing.OutCubic }
@@ -332,7 +351,7 @@ Item {
 
                 Text {
                     anchors.centerIn: parent
-                    text: tileRoot.hasDevice ? (tileRoot.pct + "%") : ""
+                    text: tileRoot.hasDevice ? bodyRoot.formatHoverMetric(tileRoot.modelData) : ""
                     font.family: "JetBrainsMono Nerd Font"
                     font.bold: true
                     font.pixelSize: 9
@@ -485,7 +504,11 @@ Item {
                         width: listCol.width
                         height: 40
 
-                        readonly property color rowColor: bodyRoot.ringColorFor(modelData.percent, modelData.charging, modelData.full)
+                        readonly property color rowColor: bodyRoot.ringColorFor(
+                            (modelData.hasPercent !== false) ? modelData.percent : 100,
+                            modelData.charging,
+                            modelData.full
+                        )
 
                         HoverHandler {
                             id: listRowHover
@@ -557,7 +580,7 @@ Item {
 
                                 Text {
                                     visible: listRowHover.hovered
-                                    text: listRow.modelData.percent + "%"
+                                    text: bodyRoot.formatHoverMetric(listRow.modelData)
                                     font.family: "JetBrainsMono Nerd Font"
                                     font.bold: true
                                     font.pixelSize: 10
@@ -581,7 +604,9 @@ Item {
                                         anchors.top: parent.top
                                         anchors.bottom: parent.bottom
                                         anchors.margins: 2
-                                        width: Math.max(4, Math.round((parent.width - 4) * (listRow.modelData.percent / 100.0)))
+                                        width: (listRow.modelData.hasPercent !== false)
+                                            ? Math.max(4, Math.round((parent.width - 4) * (listRow.modelData.percent / 100.0)))
+                                            : (parent.width - 4)
                                         radius: 2.5
                                         color: listRow.rowColor
                                         Behavior on width { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }

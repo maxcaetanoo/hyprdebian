@@ -38,6 +38,8 @@ typedef struct {
     char icon[64];
     char status[32];
     int percent;
+    int has_percent;
+    double watts;
     int charging;
     int full;
     int connected;
@@ -430,6 +432,7 @@ static int collect_bluez_devices(ExtBatteryDevice *out_devs, int max_devs) {
             infer_kind_and_icon(d->name, norm_mac, icon_hint,
                                 d->kind, sizeof(d->kind), d->icon, sizeof(d->icon));
             d->percent = dev_battery;
+            d->has_percent = 1;
             d->charging = 0;
             d->full = 0;
             snprintf(d->status, sizeof(d->status), "Discharging");
@@ -620,9 +623,96 @@ static int collect_hidraw_compx_devices(ExtBatteryDevice *out_devs, int start_co
         }
         infer_kind_and_icon(d->name, hid_id, "input-mouse", d->kind, sizeof(d->kind), d->icon, sizeof(d->icon));
         d->percent = pct;
+        d->has_percent = 1;
         d->charging = chg;
         d->full = is_full;
         snprintf(d->status, sizeof(d->status), "%s", is_full ? "Full" : (chg ? "Charging" : "Discharging"));
+        d->connected = 1;
+    }
+
+    closedir(dir);
+    return count;
+}
+
+// Detecta acessórios alimentados via porta USB-C no modo [source] (ex.: MagSafe / Power Bank via UCSI)
+static double find_typec_source_watts(int port_idx) {
+    DIR *ps_dir = opendir("/sys/class/power_supply");
+    if (!ps_dir) return 0.0;
+
+    char suffix[16] = {0};
+    snprintf(suffix, sizeof(suffix), ":%03d", port_idx + 1);
+
+    double watts = 0.0;
+    struct dirent *ent = NULL;
+    while ((ent = readdir(ps_dir)) != NULL) {
+        if (strncmp(ent->d_name, "ucsi-source-psy-", 16) != 0) continue;
+        size_t nlen = strlen(ent->d_name);
+        size_t slen = strlen(suffix);
+        if (nlen < slen || strcmp(ent->d_name + (nlen - slen), suffix) != 0) continue;
+
+        char path[384] = {0};
+        char st[32] = {0};
+        snprintf(path, sizeof(path), "/sys/class/power_supply/%.128s/status", ent->d_name);
+        read_str_file(path, st, sizeof(st));
+
+        snprintf(path, sizeof(path), "/sys/class/power_supply/%.128s/online", ent->d_name);
+        int online = read_int_file(path);
+        if (online == 1 && strcmp(st, "Discharging") != 0) {
+            break;
+        }
+
+        snprintf(path, sizeof(path), "/sys/class/power_supply/%.128s/voltage_now", ent->d_name);
+        int uv = read_int_file(path);
+        snprintf(path, sizeof(path), "/sys/class/power_supply/%.128s/current_now", ent->d_name);
+        int ua = read_int_file(path);
+        if (uv > 0 && ua > 0) {
+            watts = ((double)uv / 1000000.0) * ((double)ua / 1000000.0);
+        }
+        break;
+    }
+
+    closedir(ps_dir);
+    return watts;
+}
+
+static int collect_typec_source_devices(ExtBatteryDevice *out_devs, int start_count, int max_devs) {
+    int count = start_count;
+    DIR *dir = opendir("/sys/class/typec");
+    if (!dir) return count;
+
+    struct dirent *entry = NULL;
+    while ((entry = readdir(dir)) != NULL && count < max_devs) {
+        int port_idx = -1;
+        if (sscanf(entry->d_name, "port%d", &port_idx) != 1 || port_idx < 0) continue;
+        char expected_name[32] = {0};
+        snprintf(expected_name, sizeof(expected_name), "port%d", port_idx);
+        if (strcmp(entry->d_name, expected_name) != 0) continue;
+
+        char partner_path[320] = {0};
+        snprintf(partner_path, sizeof(partner_path), "/sys/class/typec/%s/%s-partner", expected_name, expected_name);
+        if (access(partner_path, F_OK) != 0) continue;
+
+        char role_path[320] = {0};
+        char role_buf[64] = {0};
+        snprintf(role_path, sizeof(role_path), "/sys/class/typec/%s/power_role", expected_name);
+        read_str_file(role_path, role_buf, sizeof(role_buf));
+        if (strstr(role_buf, "[source]") == NULL) continue;
+
+        double watts = find_typec_source_watts(port_idx);
+
+        ExtBatteryDevice *d = &out_devs[count++];
+        memset(d, 0, sizeof(*d));
+        snprintf(d->id, sizeof(d->id), "typec:%s", expected_name);
+        snprintf(d->source, sizeof(d->source), "typec");
+        snprintf(d->kind, sizeof(d->kind), "powerbank");
+        snprintf(d->icon, sizeof(d->icon), "battery");
+        snprintf(d->name, sizeof(d->name), "USB-C %d", port_idx + 1);
+        d->percent = -1;
+        d->has_percent = 0;
+        d->watts = watts;
+        d->charging = 1;
+        d->full = 0;
+        snprintf(d->status, sizeof(d->status), "Charging");
         d->connected = 1;
     }
 
@@ -658,6 +748,7 @@ static int cmd_devices(void) {
 
     ext_count = collect_bluez_devices(ext_devs, MAX_EXT_DEVICES);
     ext_count = collect_hidraw_compx_devices(ext_devs, ext_count, MAX_EXT_DEVICES);
+    ext_count = collect_typec_source_devices(ext_devs, ext_count, MAX_EXT_DEVICES);
 
     DIR *dir = opendir("/sys/class/power_supply");
     if (dir) {
@@ -834,6 +925,7 @@ static int cmd_devices(void) {
                                         (strcmp(type_buf, "UPS") == 0) ? "battery" : "",
                                         d->kind, sizeof(d->kind), d->icon, sizeof(d->icon));
                     d->percent = dev_pct;
+                    d->has_percent = 1;
                     d->charging = dev_charging;
                     d->full = dev_full;
                     snprintf(d->status, sizeof(d->status), "%.31s", status_buf);
@@ -930,8 +1022,10 @@ static int cmd_devices(void) {
         print_json_escaped(d->name);
         printf("\",\"icon\":\"");
         print_json_escaped(d->icon);
-        printf("\",\"percent\":%d,\"charging\":%s,\"full\":%s,\"status\":\"",
+        printf("\",\"percent\":%d,\"hasPercent\":%s,\"watts\":%.1f,\"charging\":%s,\"full\":%s,\"status\":\"",
                d->percent,
+               d->has_percent ? "true" : "false",
+               d->watts,
                d->charging ? "true" : "false",
                d->full ? "true" : "false");
         print_json_escaped(d->status);
