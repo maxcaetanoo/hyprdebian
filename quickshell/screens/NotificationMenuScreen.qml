@@ -88,8 +88,8 @@ Item {
         if (!allHistory || allHistory.length === 0 || selectedIndex < 0) return;
         let item = notifRepeater.itemAt(selectedIndex);
         if (!item) return;
-        let topY = notifItemsCol.y + item.y - 4;
-        let bottomY = notifItemsCol.y + item.y + item.height + 12;
+        let topY = notifItemsCol.y + item.y - 6;
+        let bottomY = notifItemsCol.y + item.y + item.height + 18;
         let viewTop = notifFlickable.contentY;
         let viewBottom = viewTop + notifFlickable.height;
 
@@ -579,10 +579,11 @@ Item {
         Flickable {
             id: notifFlickable
             visible: root.allHistory.length > 0
-            width: parent.width
-            height: Math.min(root.maxViewportHeight, notifItemsCol.implicitHeight + 18)
+            x: -12
+            width: root.width
+            height: Math.min(root.maxViewportHeight, notifItemsCol.implicitHeight + 28)
             contentWidth: width
-            contentHeight: notifItemsCol.implicitHeight + 18
+            contentHeight: notifItemsCol.implicitHeight + 28
             boundsBehavior: Flickable.StopAtBounds
             clip: true
 
@@ -596,9 +597,9 @@ Item {
 
             Column {
                 id: notifItemsCol
-                x: 6
-                y: 5
-                width: notifFlickable.width - 12
+                x: 16
+                y: 8
+                width: notifFlickable.width - 32
                 spacing: 10
 
                 Repeater {
@@ -684,43 +685,108 @@ Item {
                             Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
                         }
 
-                        // Sombra difusa abaixo do cartão flutuante selecionado
+                        // Sombra de tamanho integral exatamente atrás do cartão flutuante selecionado (sem vazar dentro do vidro)
                         Item {
                             id: selectionShadow
                             anchors.fill: cardBg
                             z: -1
                             opacity: itemDelegate.isHighlighted ? 1.0 : 0.0
+                            visible: opacity > 0.01
                             scale: cardBg.scale
                             transform: Translate { y: itemDelegate.floatLiftY }
+
+                            readonly property int padX: 14
+                            readonly property int padTop: 8
+                            readonly property int padBot: 18
 
                             Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
                             Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
 
-                            SmoothRect {
-                                x: 10
-                                y: parent.height - 10
-                                width: Math.max(0, parent.width - 20)
-                                height: 18
-                                radius: 14
-                                color: Qt.rgba(0, 0, 0, Theme.isDark ? 0.28 : 0.14)
-                            }
+                            Canvas {
+                                id: shadowCanvas
+                                x: -selectionShadow.padX
+                                y: -selectionShadow.padTop
+                                width: selectionShadow.width + (selectionShadow.padX * 2)
+                                height: selectionShadow.height + selectionShadow.padTop + selectionShadow.padBot
+                                renderTarget: Canvas.Image
+                                antialiasing: true
+                                enabled: false
 
-                            SmoothRect {
-                                x: 5
-                                y: parent.height - 8
-                                width: Math.max(0, parent.width - 10)
-                                height: 14
-                                radius: 15
-                                color: Qt.rgba(0, 0, 0, Theme.isDark ? 0.36 : 0.18)
-                            }
+                                readonly property int cardW: Math.round(selectionShadow.width)
+                                readonly property int cardH: Math.round(selectionShadow.height)
+                                readonly property bool darkTheme: Theme.isDark
 
-                            SmoothRect {
-                                x: 2
-                                y: parent.height - 5
-                                width: Math.max(0, parent.width - 4)
-                                height: 9
-                                radius: 16
-                                color: Qt.rgba(0, 0, 0, Theme.isDark ? 0.24 : 0.12)
+                                Component.onCompleted: requestPaint()
+                                onCardWChanged: requestPaint()
+                                onCardHChanged: requestPaint()
+                                onDarkThemeChanged: requestPaint()
+
+                                function drawRoundedRect(ctx, rx, ry, rw, rh, rr) {
+                                    let rad = Math.max(0, Math.min(rr, rw * 0.5, rh * 0.5));
+                                    ctx.beginPath();
+                                    ctx.moveTo(rx + rad, ry);
+                                    ctx.lineTo(rx + rw - rad, ry);
+                                    ctx.arcTo(rx + rw, ry, rx + rw, ry + rad, rad);
+                                    ctx.lineTo(rx + rw, ry + rh - rad);
+                                    ctx.arcTo(rx + rw, ry + rh, rx + rw - rad, ry + rh, rad);
+                                    ctx.lineTo(rx + rad, ry + rh);
+                                    ctx.arcTo(rx, ry + rh, rx, ry + rh - rad, rad);
+                                    ctx.lineTo(rx, ry + rad);
+                                    ctx.arcTo(rx, ry, rx + rad, ry, rad);
+                                    ctx.closePath();
+                                }
+
+                                onPaint: {
+                                    let ctx = getContext("2d");
+                                    if (!ctx) return;
+
+                                    let cw = width;
+                                    let ch = height;
+                                    let w = shadowCanvas.cardW;
+                                    let h = shadowCanvas.cardH;
+                                    if (cw <= 0 || ch <= 0 || w <= 4 || h <= 4) return;
+
+                                    ctx.clearRect(0, 0, cw, ch);
+
+                                    let peak = shadowCanvas.darkTheme ? 0.54 : 0.28;
+                                    let steps = 10;
+                                    let totalWeight = 0;
+                                    let weights = [];
+                                    for (let i = 0; i < steps; i++) {
+                                        let t = i / (steps - 1);
+                                        let wgt = Math.pow(1.0 - t, 1.8);
+                                        weights.push(wgt);
+                                        totalWeight += wgt;
+                                    }
+
+                                    ctx.globalCompositeOperation = "source-over";
+                                    for (let i = steps - 1; i >= 0; i--) {
+                                        let t = i / (steps - 1);
+                                        let exp = 0.5 + t * 11.5;
+                                        let dropY = 2.0 + t * 6.0;
+                                        let alpha = Math.min(0.22, (peak * 1.1) * (weights[i] / totalWeight));
+                                        if (alpha <= 0.001) continue;
+
+                                        ctx.fillStyle = "rgba(0, 0, 0, " + alpha.toFixed(4) + ")";
+                                        drawRoundedRect(
+                                            ctx,
+                                            selectionShadow.padX - exp,
+                                            selectionShadow.padTop - exp * 0.35 + dropY,
+                                            w + exp * 2.0,
+                                            h + exp * 1.15,
+                                            18 + exp
+                                        );
+                                        ctx.fill();
+                                    }
+
+                                    // Recorta exatamente a área interna do cartão para manter a sombra apenas ao redor/por trás sem escurecer o vidro
+                                    ctx.globalCompositeOperation = "destination-out";
+                                    ctx.fillStyle = "#000000";
+                                    drawRoundedRect(ctx, selectionShadow.padX, selectionShadow.padTop, w, h, 18);
+                                    ctx.fill();
+
+                                    ctx.globalCompositeOperation = "source-over";
+                                }
                             }
                         }
 
