@@ -195,7 +195,8 @@ static void get_wifi_interface(char *out_iface, size_t max_len) {
     closedir(d);
 }
 
-static int exec_wpa_cli(char *const argv[], char *output, size_t out_len) {
+static int exec_cmd_capture(const char *const search_paths[], char *const argv[], char *output, size_t out_len) {
+    if (output && out_len > 0) output[0] = '\0';
     int pipefd[2];
     if (pipe(pipefd) == -1) return -1;
 
@@ -211,10 +212,12 @@ static int exec_wpa_cli(char *const argv[], char *output, size_t out_len) {
         dup2(pipefd[1], STDOUT_FILENO);
         dup2(pipefd[1], STDERR_FILENO);
         close(pipefd[1]);
-        execv("/sbin/wpa_cli", argv);
-        execv("/usr/sbin/wpa_cli", argv);
-        execv("/usr/bin/wpa_cli", argv);
-        execvp("wpa_cli", argv);
+        if (search_paths) {
+            for (size_t i = 0; search_paths[i] != NULL; i++) {
+                execv(search_paths[i], argv);
+            }
+        }
+        execvp(argv[0], argv);
         _exit(127);
     }
 
@@ -223,7 +226,7 @@ static int exec_wpa_cli(char *const argv[], char *output, size_t out_len) {
         size_t total = 0;
         ssize_t bytes;
         while (total + 1 < out_len && (bytes = read(pipefd[0], output + total, out_len - total - 1)) > 0) {
-            total += bytes;
+            total += (size_t)bytes;
         }
         output[total] = '\0';
     }
@@ -232,6 +235,163 @@ static int exec_wpa_cli(char *const argv[], char *output, size_t out_len) {
     int status = 0;
     waitpid(pid, &status, 0);
     return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+}
+
+static int exec_wpa_cli(char *const argv[], char *output, size_t out_len) {
+    static const char *const wpa_paths[] = {"/sbin/wpa_cli", "/usr/sbin/wpa_cli", "/usr/bin/wpa_cli", NULL};
+    return exec_cmd_capture(wpa_paths, argv, output, out_len);
+}
+
+static int exec_nmcli(char *const argv[], char *output, size_t out_len) {
+    static const char *const nm_paths[] = {"/usr/bin/nmcli", "/bin/nmcli", NULL};
+    return exec_cmd_capture(nm_paths, argv, output, out_len);
+}
+
+// Detecta se a interface Wi-Fi está sob gerenciamento do NetworkManager
+static int is_nm_wifi_managed(const char *iface) {
+    if (!iface || iface[0] == '\0') return 0;
+    if (access("/usr/bin/nmcli", X_OK) != 0 && access("/bin/nmcli", X_OK) != 0) {
+        return 0;
+    }
+
+    char out[2048] = {0};
+    char *argv[] = {"nmcli", "-t", "-f", "DEVICE,STATE", "device", "status", NULL};
+    if (exec_nmcli(argv, out, sizeof(out)) != 0 || out[0] == '\0') {
+        return 0;
+    }
+
+    size_t iface_len = strlen(iface);
+    char *saveptr = NULL;
+    char *line = strtok_r(out, "\n", &saveptr);
+    while (line) {
+        if (strncmp(line, iface, iface_len) == 0 && line[iface_len] == ':') {
+            const char *state = line + iface_len + 1;
+            if (strncmp(state, "unmanaged", 9) != 0) {
+                return 1;
+            }
+            return 0;
+        }
+        line = strtok_r(NULL, "\n", &saveptr);
+    }
+    return 0;
+}
+
+// Divide linha delimitada por ':' respeitando escapes '\:' do nmcli -t
+static int split_nm_terse_fields(const char *line, char fields[][128], int max_fields) {
+    int count = 0;
+    size_t pos = 0;
+    size_t fpos = 0;
+    memset(fields, 0, (size_t)max_fields * 128);
+
+    while (line[pos] != '\0' && line[pos] != '\n' && count < max_fields) {
+        if (line[pos] == '\\' && line[pos + 1] != '\0') {
+            if (fpos + 1 < 128) fields[count][fpos++] = line[pos + 1];
+            pos += 2;
+        } else if (line[pos] == ':') {
+            fields[count][fpos] = '\0';
+            count++;
+            fpos = 0;
+            pos++;
+        } else {
+            if (fpos + 1 < 128) fields[count][fpos++] = line[pos];
+            pos++;
+        }
+    }
+    if (count < max_fields) {
+        fields[count][fpos] = '\0';
+        count++;
+    }
+    return count;
+}
+
+static int nm_list_networks(const char *active_ssid, ConfiguredNetwork *nets, int max_nets) {
+    char out[8192] = {0};
+    char *argv[] = {"nmcli", "-t", "-f", "NAME,TYPE,ACTIVE", "connection", "show", NULL};
+    if (exec_nmcli(argv, out, sizeof(out)) != 0 || out[0] == '\0') {
+        return 0;
+    }
+
+    int count = 0;
+    char *saveptr = NULL;
+    char *line = strtok_r(out, "\n", &saveptr);
+    while (line && count < max_nets) {
+        char fields[4][128];
+        int nf = split_nm_terse_fields(line, fields, 4);
+        if (nf >= 3 && strcmp(fields[1], "802-11-wireless") == 0 && fields[0][0] != '\0') {
+            nets[count].id = count;
+            safe_copy(nets[count].ssid, sizeof(nets[count].ssid), fields[0]);
+            nets[count].current = (strcmp(fields[2], "yes") == 0 ||
+                (active_ssid && active_ssid[0] != '\0' && strcmp(fields[0], active_ssid) == 0)) ? 1 : 0;
+            count++;
+        }
+        line = strtok_r(NULL, "\n", &saveptr);
+    }
+    return count;
+}
+
+static int nm_has_saved_ssid(const char *ssid) {
+    ConfiguredNetwork nets[MAX_NETWORKS];
+    int n = nm_list_networks(NULL, nets, MAX_NETWORKS);
+    for (int i = 0; i < n; i++) {
+        if (strcmp(nets[i].ssid, ssid) == 0) return 1;
+    }
+    return 0;
+}
+
+static int nm_connect_wifi(const char *iface, const char *ssid, const char *password) {
+    if (!ssid || ssid[0] == '\0') return -1;
+
+    set_rfkill_wifi(0);
+    char *argv_radio[] = {"nmcli", "radio", "wifi", "on", NULL};
+    exec_nmcli(argv_radio, NULL, 0);
+
+    char out[2048] = {0};
+    if ((!password || password[0] == '\0') && nm_has_saved_ssid(ssid)) {
+        char *argv_up[] = {"nmcli", "-w", "15", "connection", "up", "id", (char *)ssid, "ifname", (char *)iface, NULL};
+        if (exec_nmcli(argv_up, out, sizeof(out)) == 0) {
+            return 0;
+        }
+    }
+
+    if (password && password[0] != '\0' && nm_has_saved_ssid(ssid)) {
+        char *argv_del[] = {"nmcli", "connection", "delete", "id", (char *)ssid, NULL};
+        exec_nmcli(argv_del, NULL, 0);
+    }
+
+    int rc = -1;
+    if (password && password[0] != '\0') {
+        char *argv_conn[] = {"nmcli", "-w", "15", "device", "wifi", "connect", (char *)ssid,
+                             "password", (char *)password, "ifname", (char *)iface, NULL};
+        rc = exec_nmcli(argv_conn, out, sizeof(out));
+        if (rc != 0 && strstr(out, "No network with SSID") != NULL) {
+            char *argv_scan[] = {"nmcli", "device", "wifi", "rescan", "ifname", (char *)iface, NULL};
+            exec_nmcli(argv_scan, NULL, 0);
+            sleep(2);
+            rc = exec_nmcli(argv_conn, out, sizeof(out));
+        }
+    } else {
+        char *argv_conn[] = {"nmcli", "-w", "15", "device", "wifi", "connect", (char *)ssid,
+                             "ifname", (char *)iface, NULL};
+        rc = exec_nmcli(argv_conn, out, sizeof(out));
+        if (rc != 0 && strstr(out, "No network with SSID") != NULL) {
+            char *argv_scan[] = {"nmcli", "device", "wifi", "rescan", "ifname", (char *)iface, NULL};
+            exec_nmcli(argv_scan, NULL, 0);
+            sleep(2);
+            rc = exec_nmcli(argv_conn, out, sizeof(out));
+        }
+    }
+
+    return (rc == 0) ? 0 : -1;
+}
+
+static int nm_disconnect_wifi(const char *iface) {
+    char *argv_disc[] = {"nmcli", "device", "disconnect", (char *)iface, NULL};
+    return (exec_nmcli(argv_disc, NULL, 0) == 0) ? 0 : -1;
+}
+
+static int nm_forget_wifi(const char *ssid) {
+    char *argv_del[] = {"nmcli", "connection", "delete", "id", (char *)ssid, NULL};
+    return (exec_nmcli(argv_del, NULL, 0) == 0) ? 0 : -1;
 }
 
 static int wpa_list_networks(const char *iface, ConfiguredNetwork *nets, int max_nets) {
@@ -579,6 +739,114 @@ static int parse_scan_dump(const char *iface, const char *connected_bssid, WifiN
     return count;
 }
 
+// Fallback independente de 'iw' usando wpa_cli status + /proc/net/wireless
+static int parse_proc_wireless_dbm(const char *iface) {
+    FILE *f = fopen("/proc/net/wireless", "r");
+    if (!f) return -100;
+
+    char line[256] = {0};
+    int dbm = -100;
+    size_t iface_len = strlen(iface);
+    while (fgets(line, sizeof(line), f)) {
+        char *p = line;
+        while (*p && isspace((unsigned char)*p)) p++;
+        if (strncmp(p, iface, iface_len) == 0 && p[iface_len] == ':') {
+            int status = 0;
+            double link_q = 0.0, level_q = -100.0;
+            if (sscanf(p + iface_len + 1, "%d %lf %lf", &status, &link_q, &level_q) >= 3) {
+                if (level_q < 0.0) {
+                    dbm = (int)level_q;
+                } else if (level_q > 0.0 && level_q <= 100.0) {
+                    dbm = (int)(level_q / 2.0 - 100.0);
+                }
+            }
+            break;
+        }
+    }
+    fclose(f);
+    return dbm;
+}
+
+static int parse_wpa_cli_status(const char *iface, char *out_ssid, char *out_bssid, int *out_dbm, int *out_freq) {
+    char *argv[] = {"wpa_cli", "-i", (char *)iface, "status", NULL};
+    char output[4096] = {0};
+    if (exec_wpa_cli(argv, output, sizeof(output)) != 0 || output[0] == '\0') {
+        return 0;
+    }
+
+    int completed = 0;
+    char *saveptr = NULL;
+    char *line = strtok_r(output, "\n", &saveptr);
+    while (line) {
+        if (strncmp(line, "wpa_state=", 10) == 0) {
+            if (strncmp(line + 10, "COMPLETED", 9) == 0) completed = 1;
+        } else if (strncmp(line, "ssid=", 5) == 0) {
+            safe_copy(out_ssid, 64, line + 5);
+        } else if (strncmp(line, "bssid=", 6) == 0) {
+            safe_copy(out_bssid, 32, line + 6);
+        } else if (strncmp(line, "freq=", 5) == 0) {
+            *out_freq = atoi(line + 5);
+        }
+        line = strtok_r(NULL, "\n", &saveptr);
+    }
+
+    if (!completed || out_ssid[0] == '\0') {
+        out_ssid[0] = '\0';
+        out_bssid[0] = '\0';
+        *out_freq = 0;
+        return 0;
+    }
+
+    *out_dbm = parse_proc_wireless_dbm(iface);
+    return 1;
+}
+
+static int parse_nm_wifi_scan(const char *iface, const char *connected_bssid, WifiNetwork *nets, int max_nets) {
+    char out[16384] = {0};
+    char *argv[] = {"nmcli", "-t", "-f", "IN-USE,SSID,BSSID,SIGNAL,CHAN,SECURITY", "device", "wifi", "list", "ifname", (char *)iface, NULL};
+    if (exec_nmcli(argv, out, sizeof(out)) != 0 || out[0] == '\0') {
+        return 0;
+    }
+
+    int count = 0;
+    char *saveptr = NULL;
+    char *line = strtok_r(out, "\n", &saveptr);
+    while (line && count < max_nets) {
+        char fields[8][128];
+        int nf = split_nm_terse_fields(line, fields, 8);
+        if (nf >= 6 && fields[1][0] != '\0') {
+            WifiNetwork cur;
+            memset(&cur, 0, sizeof(cur));
+            safe_copy(cur.ssid, sizeof(cur.ssid), fields[1]);
+            safe_copy(cur.bssid, sizeof(cur.bssid), fields[2]);
+            int pct = atoi(fields[3]);
+            if (pct < 0) pct = 0;
+            if (pct > 100) pct = 100;
+            cur.signal_pct = pct;
+            cur.signal_dbm = (pct / 2) - 100;
+            int chan = atoi(fields[4]);
+            if (chan > 14) {
+                cur.freq = 5000 + chan * 5;
+                safe_copy(cur.band, sizeof(cur.band), "5 GHz");
+            } else {
+                cur.freq = (chan == 14) ? 2484 : (2407 + chan * 5);
+                safe_copy(cur.band, sizeof(cur.band), "2.4 GHz");
+            }
+            if (strstr(fields[5], "WPA3")) safe_copy(cur.security, sizeof(cur.security), "WPA3");
+            else if (strstr(fields[5], "WPA2")) safe_copy(cur.security, sizeof(cur.security), "WPA2");
+            else if (strstr(fields[5], "WPA")) safe_copy(cur.security, sizeof(cur.security), "WPA");
+            else safe_copy(cur.security, sizeof(cur.security), "Open");
+
+            if (fields[0][0] == '*' || (connected_bssid[0] && strcasecmp(cur.bssid, connected_bssid) == 0)) {
+                cur.connected = 1;
+            }
+            nets[count++] = cur;
+        }
+        line = strtok_r(NULL, "\n", &saveptr);
+    }
+    return count;
+}
+
 static int compare_networks(const void *a, const void *b) {
     const WifiNetwork *na = (const WifiNetwork *)a;
     const WifiNetwork *nb = (const WifiNetwork *)b;
@@ -615,10 +883,15 @@ static void print_status_json(void) {
 
     if (wifi_enabled) {
         wifi_connected = parse_iw_link(wifi_iface, cur_ssid, cur_bssid, &cur_dbm, &cur_freq, cur_rate);
+        if (!wifi_connected) {
+            wifi_connected = parse_wpa_cli_status(wifi_iface, cur_ssid, cur_bssid, &cur_dbm, &cur_freq);
+        }
         if (wifi_connected) {
             get_ipv4_for_iface(wifi_iface, wifi_ip, sizeof(wifi_ip));
         }
     }
+
+    int use_nm = is_nm_wifi_managed(wifi_iface);
 
     int cur_pct = 2 * (cur_dbm + 100);
     if (cur_pct < 0) cur_pct = 0;
@@ -630,9 +903,12 @@ static void print_status_json(void) {
     if (wifi_enabled) {
         // Tenta primeiro wpa_cli scan_results (se o socket permitir acesso ao grupo netdev)
         raw_count = parse_wpa_cli_scan(wifi_iface, cur_bssid, raw_nets, MAX_NETWORKS);
-        // Se wpa_cli retornou 0, usa iw scan dump
+        // Se wpa_cli retornou 0, usa iw scan dump ou nmcli
         if (raw_count <= 0) {
             raw_count = parse_scan_dump(wifi_iface, cur_bssid, raw_nets, MAX_NETWORKS);
+        }
+        if (raw_count <= 0 && use_nm) {
+            raw_count = parse_nm_wifi_scan(wifi_iface, cur_bssid, raw_nets, MAX_NETWORKS);
         }
     }
 
@@ -676,7 +952,9 @@ static void print_status_json(void) {
 
     // Marcar redes salvas e garantir que todas as redes já configuradas apareçam na lista
     ConfiguredNetwork conf_nets[MAX_NETWORKS];
-    int conf_count = wpa_list_networks(wifi_iface, conf_nets, MAX_NETWORKS);
+    int conf_count = use_nm
+        ? nm_list_networks(cur_ssid, conf_nets, MAX_NETWORKS)
+        : wpa_list_networks(wifi_iface, conf_nets, MAX_NETWORKS);
     for (int i = 0; i < dedup_count; i++) {
         dedup_nets[i].saved = 0;
         for (int k = 0; k < conf_count; k++) {
@@ -759,6 +1037,10 @@ int main(int argc, char *argv[]) {
     }
 
     if (strcmp(argv[1], "scan") == 0) {
+        if (is_nm_wifi_managed(wifi_iface)) {
+            char *argv_scan[] = {"nmcli", "device", "wifi", "rescan", "ifname", wifi_iface, NULL};
+            if (exec_nmcli(argv_scan, NULL, 0) == 0) return 0;
+        }
         char scan_cmd[128];
         snprintf(scan_cmd, sizeof(scan_cmd), "/sbin/wpa_cli -i %s scan >/dev/null 2>&1 &", wifi_iface);
         int r = system(scan_cmd);
@@ -768,17 +1050,30 @@ int main(int argc, char *argv[]) {
 
     if (strcmp(argv[1], "toggle") == 0) {
         int st = get_rfkill_wifi_state();
-        set_rfkill_wifi(st ? 1 : 0);
+        int block = st ? 1 : 0;
+        set_rfkill_wifi(block);
+        if (is_nm_wifi_managed(wifi_iface)) {
+            char *argv_radio[] = {"nmcli", "radio", "wifi", block ? "off" : "on", NULL};
+            exec_nmcli(argv_radio, NULL, 0);
+        }
         return 0;
     }
 
     if (strcmp(argv[1], "on") == 0) {
         set_rfkill_wifi(0);
+        if (is_nm_wifi_managed(wifi_iface)) {
+            char *argv_radio[] = {"nmcli", "radio", "wifi", "on", NULL};
+            exec_nmcli(argv_radio, NULL, 0);
+        }
         return 0;
     }
 
     if (strcmp(argv[1], "off") == 0) {
         set_rfkill_wifi(1);
+        if (is_nm_wifi_managed(wifi_iface)) {
+            char *argv_radio[] = {"nmcli", "radio", "wifi", "off", NULL};
+            exec_nmcli(argv_radio, NULL, 0);
+        }
         return 0;
     }
 
@@ -789,13 +1084,19 @@ int main(int argc, char *argv[]) {
         }
         const char *ssid = argv[2];
         const char *password = (argc >= 4) ? argv[3] : NULL;
-        int r = connect_wifi(wifi_iface, ssid, password);
+        int r = is_nm_wifi_managed(wifi_iface)
+            ? nm_connect_wifi(wifi_iface, ssid, password)
+            : connect_wifi(wifi_iface, ssid, password);
         printf("{\"success\":%s,\"ssid\":\"%s\"}\n", r == 0 ? "true" : "false", ssid);
         return r == 0 ? 0 : 1;
     }
 
     if (strcmp(argv[1], "disconnect") == 0) {
-        disconnect_wifi(wifi_iface);
+        if (is_nm_wifi_managed(wifi_iface)) {
+            nm_disconnect_wifi(wifi_iface);
+        } else {
+            disconnect_wifi(wifi_iface);
+        }
         printf("{\"success\":true}\n");
         return 0;
     }
@@ -805,7 +1106,9 @@ int main(int argc, char *argv[]) {
             printf("{\"success\":false,\"error\":\"missing ssid\"}\n");
             return 1;
         }
-        int r = forget_wifi(wifi_iface, argv[2]);
+        int r = is_nm_wifi_managed(wifi_iface)
+            ? nm_forget_wifi(argv[2])
+            : forget_wifi(wifi_iface, argv[2]);
         printf("{\"success\":%s}\n", r == 0 ? "true" : "false");
         return r == 0 ? 0 : 1;
     }

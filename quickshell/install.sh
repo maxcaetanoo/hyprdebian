@@ -648,7 +648,7 @@ install_system_packages() {
             kitty dolphin dolphin-plugins kio-fuse kde-cli-tools
             wl-clipboard grim slurp fzf fuzzel psmisc
             libnotify-bin libglib2.0-bin xdg-utils
-            playerctl brightnessctl ddcutil network-manager-applet wpasupplicant rfkill
+            playerctl brightnessctl ddcutil network-manager-applet wpasupplicant rfkill iw
             blueman bluez pipewire pipewire-audio pipewire-pulse wireplumber pulseaudio-utils pipewire-bin
             sound-theme-freedesktop ffmpeg wf-recorder udiskie udisks2 ntfs-3g exfatprogs mesa-vulkan-drivers
         )
@@ -1446,9 +1446,40 @@ EOF
     fi
 }
 
+install_broadcom_nm_fix() {
+    if [[ ! -d /etc/NetworkManager/conf.d ]]; then
+        return 0
+    fi
+    if ! lsmod 2>/dev/null | grep -qw "wl" && ! lspci -nn 2>/dev/null | grep -qiE '14e4:43'; then
+        return 0
+    fi
+    if [[ "$USE_SUDO" -ne 1 ]] || ! command -v sudo >/dev/null 2>&1; then
+        echo "⏭️  --no-sudo ativo ou sudo indisponível: pulei ajuste Broadcom wl no NetworkManager."
+        return 0
+    fi
+
+    echo "📶 Placa Wi-Fi Broadcom (wl) + NetworkManager detectados — desativando randomização de MAC..."
+    local nm_conf_tmp
+    nm_conf_tmp="$(mktemp)"
+    cat > "$nm_conf_tmp" <<'EOF'
+[device]
+wifi.scan-rand-mac-address=no
+
+[connection]
+wifi.powersave=2
+EOF
+    sudo install -m 0644 "$nm_conf_tmp" /etc/NetworkManager/conf.d/broadcom-wl.conf
+    rm -f "$nm_conf_tmp"
+
+    if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet NetworkManager 2>/dev/null; then
+        sudo systemctl reload NetworkManager >/dev/null 2>&1 || sudo systemctl restart NetworkManager >/dev/null 2>&1 || true
+    fi
+}
+
 install_fingerprint_support
 install_openrgb_udev_support
 install_deepcool_digital_service
+install_broadcom_nm_fix
 
 # 8. Verificação final de binários essenciais (Hyprland e Quickshell)
 echo ""
