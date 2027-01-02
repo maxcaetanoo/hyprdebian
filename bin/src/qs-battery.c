@@ -2,13 +2,16 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <signal.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 #include <sys/wait.h>
 #include <systemd/sd-bus.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "qs-paths.h"
@@ -449,6 +452,184 @@ cleanup:
     return count;
 }
 
+static int descriptor_contains_bytes(const uint8_t *buf, size_t len, const uint8_t *needle, size_t nlen) {
+    if (!buf || !needle || nlen == 0 || len < nlen) return 0;
+    for (size_t i = 0; i <= len - nlen; i++) {
+        if (memcmp(buf + i, needle, nlen) == 0) return 1;
+    }
+    return 0;
+}
+
+static int hidraw_supports_compx_08(const char *hid_sys_dir) {
+    char desc_path[512] = {0};
+    snprintf(desc_path, sizeof(desc_path), "%.460s/device/report_descriptor", hid_sys_dir);
+    int fd = open(desc_path, O_RDONLY);
+    if (fd < 0) return 0;
+
+    uint8_t desc[2048] = {0};
+    ssize_t n = read(fd, desc, sizeof(desc));
+    close(fd);
+    if (n <= 0) return 0;
+
+    static const uint8_t usage_ff02[] = {0x06, 0x02, 0xFF};
+    static const uint8_t rep_id_08[] = {0x85, 0x08};
+    static const uint8_t rep_cnt_16[] = {0x95, 0x10};
+    return descriptor_contains_bytes(desc, (size_t)n, usage_ff02, sizeof(usage_ff02)) &&
+           descriptor_contains_bytes(desc, (size_t)n, rep_id_08, sizeof(rep_id_08)) &&
+           descriptor_contains_bytes(desc, (size_t)n, rep_cnt_16, sizeof(rep_cnt_16));
+}
+
+static long long monotonic_ms(void) {
+    struct timespec ts = {0};
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (long long)ts.tv_sec * 1000LL + (long long)(ts.tv_nsec / 1000000LL);
+}
+
+static int query_compx_08_battery(const char *dev_path, int is_wired_capable,
+                                  int *out_pct, int *out_charging, int *out_full) {
+    int fd = open(dev_path, O_RDWR | O_NONBLOCK);
+    if (fd < 0) return 0;
+
+    // Drena quaisquer relatórios antigos pendentes antes da consulta
+    uint8_t drain[64] = {0};
+    while (read(fd, drain, sizeof(drain)) > 0) {}
+
+    // Protocolo Compx 17 bytes: Report ID 0x08, Cmd 0x04, Checksum (0x55 - sum(0..15)) & 0xFF
+    uint8_t req[17] = {0};
+    req[0] = 0x08;
+    req[1] = 0x04;
+    uint8_t sum = 0;
+    for (int i = 0; i < 16; i++) sum = (uint8_t)(sum + req[i]);
+    req[16] = (uint8_t)(0x55 - sum);
+
+    if (write(fd, req, sizeof(req)) != (ssize_t)sizeof(req)) {
+        close(fd);
+        return 0;
+    }
+
+    long long deadline = monotonic_ms() + 180;
+    int found = 0;
+    while (monotonic_ms() < deadline) {
+        long long rem = deadline - monotonic_ms();
+        if (rem <= 0) break;
+
+        struct pollfd pfd = { .fd = fd, .events = POLLIN, .revents = 0 };
+        int pr = poll(&pfd, 1, (int)rem);
+        if (pr <= 0 || !(pfd.revents & POLLIN)) break;
+
+        uint8_t resp[64] = {0};
+        ssize_t rn = read(fd, resp, sizeof(resp));
+        if (rn < 17) continue;
+        if (resp[0] != 0x08 || resp[1] != 0x04) continue;
+
+        uint8_t rsum = 0;
+        for (int i = 0; i < 17; i++) rsum = (uint8_t)(rsum + resp[i]);
+        if (rsum != 0x55) continue;
+
+        int status = (int)resp[5];
+        int pct = (int)resp[6];
+        int chg = (resp[7] == 1) ? 1 : 0;
+        int mv = ((int)resp[8] << 8) | (int)resp[9];
+
+        if (pct < 1 || pct > 100) continue;
+        if (status != 0x02 && !is_wired_capable && !chg && mv < 2000) continue;
+
+        *out_pct = pct;
+        *out_charging = chg;
+        *out_full = (pct >= 100 && !chg && is_wired_capable) ? 1 : 0;
+        found = 1;
+        break;
+    }
+
+    close(fd);
+    return found;
+}
+
+static int collect_hidraw_compx_devices(ExtBatteryDevice *out_devs, int start_count, int max_devs) {
+    int count = start_count;
+    DIR *dir = opendir("/sys/class/hidraw");
+    if (!dir) return count;
+
+    struct dirent *entry = NULL;
+    while ((entry = readdir(dir)) != NULL && count < max_devs) {
+        if (entry->d_name[0] == '.') continue;
+
+        char sys_dir[320] = {0};
+        snprintf(sys_dir, sizeof(sys_dir), "/sys/class/hidraw/%.64s", entry->d_name);
+
+        char uevent_path[384] = {0};
+        snprintf(uevent_path, sizeof(uevent_path), "%.300s/device/uevent", sys_dir);
+        FILE *uf = fopen(uevent_path, "r");
+        if (!uf) continue;
+
+        char hid_id[64] = {0};
+        char hid_name[128] = {0};
+        char hid_phys[128] = {0};
+        char line[256] = {0};
+        while (fgets(line, sizeof(line), uf)) {
+            size_t len = strlen(line);
+            while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r')) line[--len] = '\0';
+            if (strncmp(line, "HID_ID=", 7) == 0) {
+                snprintf(hid_id, sizeof(hid_id), "%.63s", line + 7);
+            } else if (strncmp(line, "HID_NAME=", 9) == 0) {
+                snprintf(hid_name, sizeof(hid_name), "%.127s", line + 9);
+            } else if (strncmp(line, "HID_PHYS=", 9) == 0) {
+                snprintf(hid_phys, sizeof(hid_phys), "%.127s", line + 9);
+            }
+        }
+        fclose(uf);
+
+        // Vendor Compx (0x3554) com endpoint Report ID 0x08 (Usage Page 0xFF02)
+        if (!str_contains_icase(hid_id, ":00003554:")) continue;
+        if (!hidraw_supports_compx_08(sys_dir)) continue;
+
+        int is_wired = str_contains_icase(hid_name, "3-Mode") ||
+                       !str_contains_icase(hid_name, "Receiver");
+
+        char dev_path[128] = {0};
+        snprintf(dev_path, sizeof(dev_path), "/dev/%.64s", entry->d_name);
+
+        int pct = -1, chg = 0, is_full = 0;
+        if (!query_compx_08_battery(dev_path, is_wired, &pct, &chg, &is_full)) {
+            continue;
+        }
+
+        // Evita duplicidade para o mesmo endpoint físico
+        char dev_id[96] = {0};
+        snprintf(dev_id, sizeof(dev_id), "hidraw:%.48s:%.32s",
+                 hid_id[0] ? hid_id : "3554",
+                 hid_phys[0] ? hid_phys : entry->d_name);
+
+        int dup = 0;
+        for (int i = 0; i < count; i++) {
+            if (strcmp(out_devs[i].id, dev_id) == 0) {
+                dup = 1;
+                break;
+            }
+        }
+        if (dup) continue;
+
+        ExtBatteryDevice *d = &out_devs[count++];
+        memset(d, 0, sizeof(*d));
+        snprintf(d->id, sizeof(d->id), "%.95s", dev_id);
+        snprintf(d->source, sizeof(d->source), "hid");
+        if (hid_name[0] != '\0') {
+            snprintf(d->name, sizeof(d->name), "%.127s", hid_name);
+        } else {
+            snprintf(d->name, sizeof(d->name), "Compx Mouse");
+        }
+        infer_kind_and_icon(d->name, hid_id, "input-mouse", d->kind, sizeof(d->kind), d->icon, sizeof(d->icon));
+        d->percent = pct;
+        d->charging = chg;
+        d->full = is_full;
+        snprintf(d->status, sizeof(d->status), "%s", is_full ? "Full" : (chg ? "Charging" : "Discharging"));
+        d->connected = 1;
+    }
+
+    closedir(dir);
+    return count;
+}
+
 static int find_device_by_mac(const ExtBatteryDevice *devs, int count, const char *mac) {
     if (!devs || !mac || mac[0] == '\0') return -1;
     for (int i = 0; i < count; i++) {
@@ -476,6 +657,7 @@ static int cmd_devices(void) {
     int any_bat_charging = 0;
 
     ext_count = collect_bluez_devices(ext_devs, MAX_EXT_DEVICES);
+    ext_count = collect_hidraw_compx_devices(ext_devs, ext_count, MAX_EXT_DEVICES);
 
     DIR *dir = opendir("/sys/class/power_supply");
     if (dir) {

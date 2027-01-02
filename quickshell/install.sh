@@ -1476,10 +1476,36 @@ EOF
     fi
 }
 
+install_hidraw_battery_udev_rules() {
+    if [[ "$USE_SUDO" -ne 1 ]] || ! command -v sudo >/dev/null 2>&1; then
+        return 0
+    fi
+    if ! lsusb 2>/dev/null | grep -qiE '3554:'; then
+        return 0
+    fi
+
+    echo "🔋 Periférico HID Compx (0x3554) detectado — garantindo permissão udev em /dev/hidraw*..."
+    local rule_tmp
+    rule_tmp="$(mktemp)"
+    cat > "$rule_tmp" <<'EOF'
+# Permitir leitura de telemetria de bateria em periféricos Compx 3-Mode / 2.4G sem root
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="3554", TAG+="uaccess"
+EOF
+    sudo mkdir -p /etc/udev/rules.d
+    sudo install -m 0644 "$rule_tmp" /etc/udev/rules.d/70-qs-battery-hidraw.rules
+    rm -f "$rule_tmp"
+
+    if command -v udevadm >/dev/null 2>&1; then
+        sudo udevadm control --reload-rules >/dev/null 2>&1 || true
+        sudo udevadm trigger --subsystem-match=hidraw >/dev/null 2>&1 || true
+    fi
+}
+
 install_fingerprint_support
 install_openrgb_udev_support
 install_deepcool_digital_service
 install_broadcom_nm_fix
+install_hidraw_battery_udev_rules
 
 # 8. Verificação final de binários essenciais (Hyprland e Quickshell)
 echo ""
