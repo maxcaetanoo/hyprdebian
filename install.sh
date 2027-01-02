@@ -416,10 +416,10 @@ detect_hardware_summary() {
     local usb_dev
     for usb_dev in /sys/bus/usb/devices/*; do
         [[ -f "${usb_dev}/idVendor" && -f "${usb_dev}/idProduct" ]] || continue
-        local vid pid prod
+        local vid pid prod=""
         vid="$(tr '[:upper:]' '[:lower:]' < "${usb_dev}/idVendor" 2>/dev/null | tr -d ' \r\n')"
         pid="$(tr '[:upper:]' '[:lower:]' < "${usb_dev}/idProduct" 2>/dev/null | tr -d ' \r\n')"
-        prod="$(tr '[:upper:]' '[:lower:]' < "${usb_dev}/product" 2>/dev/null || true)"
+        [[ -f "${usb_dev}/product" ]] && prod="$(tr '[:upper:]' '[:lower:]' < "${usb_dev}/product" 2>/dev/null || true)"
         case "${vid}:${pid}" in
             06cb:009*|06cb:00b*|06cb:00d*|06cb:00f*|138a:*|27c6:5*|27c6:6*|10a5:*|04f3:0c*|1c7a:*)
                 fp_status="Detectado (${vid}:${pid})"

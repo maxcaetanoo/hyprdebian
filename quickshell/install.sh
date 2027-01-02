@@ -623,10 +623,10 @@ detect_rgb_controller() {
     local usb_dev
     for usb_dev in /sys/bus/usb/devices/*; do
         [[ -f "${usb_dev}/idVendor" && -f "${usb_dev}/idProduct" ]] || continue
-        local vid pid prod
+        local vid pid prod=""
         vid="$(tr '[:upper:]' '[:lower:]' < "${usb_dev}/idVendor" 2>/dev/null | tr -d ' \r\n')"
         pid="$(tr '[:upper:]' '[:lower:]' < "${usb_dev}/idProduct" 2>/dev/null | tr -d ' \r\n')"
-        prod="$(tr '[:upper:]' '[:lower:]' < "${usb_dev}/product" 2>/dev/null || true)"
+        [[ -f "${usb_dev}/product" ]] && prod="$(tr '[:upper:]' '[:lower:]' < "${usb_dev}/product" 2>/dev/null || true)"
         case "${vid}:${pid}" in
             1462:7b*|1462:7c*|1462:156*|1462:1720|1462:3fa4|\
             0b05:18*|0b05:19*|\
