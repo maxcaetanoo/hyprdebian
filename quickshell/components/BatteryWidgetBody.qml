@@ -355,7 +355,7 @@ Item {
                     font.family: "JetBrainsMono Nerd Font"
                     font.bold: true
                     font.pixelSize: 9
-                    color: tileRoot.isCharging ? bodyRoot.iosGreen : bodyRoot.inkPrimary
+                    color: bodyRoot.inkPrimary
                     opacity: (tileRoot.hasDevice && tileRoot.isHovered) ? 1.0 : 0.0
                     Behavior on opacity { NumberAnimation { duration: 140 } }
                 }
@@ -559,7 +559,7 @@ Item {
                                     text: bodyRoot.sourceBadgeText(listRow.modelData)
                                     font.family: "JetBrainsMono Nerd Font"
                                     font.pixelSize: 8
-                                    color: listRow.modelData.charging ? bodyRoot.iosGreen : bodyRoot.inkSecondary
+                                    color: bodyRoot.inkSecondary
                                     elide: Text.ElideRight
                                 }
                             }
@@ -584,7 +584,7 @@ Item {
                                     font.family: "JetBrainsMono Nerd Font"
                                     font.bold: true
                                     font.pixelSize: 10
-                                    color: listRow.modelData.charging ? bodyRoot.iosGreen : bodyRoot.inkPrimary
+                                    color: bodyRoot.inkPrimary
                                     anchors.verticalCenter: parent.verticalCenter
                                 }
 
