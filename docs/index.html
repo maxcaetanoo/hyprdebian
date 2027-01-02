@@ -1080,9 +1080,27 @@
     top: 16px; right: 16px; width: 360px;
     z-index: 48; display: flex; flex-direction: column; gap: 14px; pointer-events: none;
   }
+  .notif-popup-wrap {
+    position: relative; width: 100%; pointer-events: none;
+  }
+  .notif-popup-trash {
+    position: absolute; top: 50%; transform: translateY(-50%) scale(0.72);
+    width: 38px; height: 38px; border-radius: 19px;
+    display: grid; place-items: center;
+    background: rgba(255, 95, 86, 0.24); border: 1px solid rgba(255, 95, 86, 0.55);
+    color: var(--danger); opacity: 0; pointer-events: none;
+    transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease, transform 0.13s ease, opacity 0.12s ease;
+  }
+  .notif-popup-trash.left { left: 10px; }
+  .notif-popup-trash.right { right: 10px; }
+  .notif-popup-trash.ready {
+    background: var(--danger); border-color: transparent;
+    color: var(--danger-ink); transform: translateY(-50%) scale(1.08);
+  }
   .notif-popup-card {
     pointer-events: auto; border-radius: 18px; padding: 12px;
     position: relative; overflow: hidden; cursor: pointer;
+    user-select: none; touch-action: pan-y;
     display: flex; align-items: center; gap: 12px;
     text-align: left;
     background: var(--glass-gradient), rgba(var(--bg-rgb), 0.44);
@@ -3133,12 +3151,12 @@
         "en-US": [
           "Click any notification card to expand its full message and action buttons, or use the trash icon to remove it.",
           "Important authentication prompts stay pinned in alert highlight until you interact with them.",
-          "Popups in the top-right corner pause their countdown automatically while you hover over them."
+          "Popups in the top-right corner pause their countdown while hovered and can be swiped horizontally left or right to delete permanently."
         ],
         "pt-BR": [
           "Clique em qualquer notificação para expandir o texto completo e os botões de ação, ou clique na lixeira para descartar.",
           "Alertas importantes de autenticação permanecem destacados como urgentes até você interagir com eles.",
-          "Popups no canto superior direito pausam a contagem automaticamente enquanto o cursor estiver sobre eles."
+          "Popups no canto superior direito pausam a contagem no hover e podem ser arrastados horizontalmente para a esquerda ou direita para excluir por completo."
         ]
       },
       keys: "Super+N (Open Notifications) • Arrow Keys / Enter / Delete",
@@ -3186,8 +3204,8 @@
         },
         {
           target: "#notifPopupsStack .notif-popup-card",
-          title: { "en-US": "Floating Popups (Hover to Pause)", "pt-BR": "Popups Flutuantes (Pausa no Hover)" },
-          text: { "en-US": "Popups feature a 78×78 artwork tile on the left, marquee title at top, accent progress drain bar below the title, and Liquid Glass buttons.", "pt-BR": "Os popups exibem arte 78×78 à esquerda, título no topo com rolagem no hover, barra de progresso em cor de destaque logo abaixo do título e botões Liquid Glass." },
+          title: { "en-US": "Floating Popups (Hover to Pause & Swipe to Delete)", "pt-BR": "Popups Flutuantes (Pausa e Arraste para Excluir)" },
+          text: { "en-US": "Popups feature a 78×78 artwork tile on the left, marquee title at top, accent progress drain bar below the title, and Liquid Glass buttons. Drag a popup left or right to delete it permanently.", "pt-BR": "Os popups exibem arte 78×78 à esquerda, título no topo com rolagem no hover, barra de progresso logo abaixo do título e botões Liquid Glass. Arraste o popup para a esquerda ou direita para excluir por completo." },
           prepare: () => {
             state.activePanel = null;
             renderBarState();
@@ -4044,6 +4062,11 @@
 
   function renderPopupToast(n) {
     const stack = $("notifPopupsStack");
+    const wrap = document.createElement("div");
+    wrap.className = "notif-popup-wrap";
+    const cue = document.createElement("div");
+    cue.className = "notif-popup-trash right";
+    cue.innerHTML = nf(NF.trash, 16);
     const el = document.createElement("div");
     const isInteractiveAct = Boolean(n.action && n.action !== "Open" && n.action !== "Abrir");
     const willAutoClose = !n.critical && !isInteractiveAct;
@@ -4064,11 +4087,68 @@
       </div>
     `;
     let paused = false, pct = 100;
+    let dragging = false, justDragged = false, startX = 0, curDx = 0, swipeDeleting = false;
+    const swipeThreshold = 112;
     const drain = el.querySelector(".notif-drain");
     el.addEventListener("mouseenter", () => { paused = true; });
-    el.addEventListener("mouseleave", () => { paused = false; });
+    el.addEventListener("mouseleave", () => { if (!dragging) paused = false; });
+    el.addEventListener("mousedown", e => {
+      if (e.button !== 0 || swipeDeleting || e.target.closest("button")) return;
+      startX = e.clientX;
+      curDx = 0;
+      dragging = false;
+      justDragged = false;
+      el.style.transition = "none";
+      const onMove = mv => {
+        const dx = mv.clientX - startX;
+        if (!dragging) {
+          if (Math.abs(dx) < 10) return;
+          dragging = true;
+          justDragged = true;
+          paused = true;
+          el.style.cursor = "grabbing";
+        }
+        const maxSlide = el.offsetWidth * 0.72;
+        curDx = Math.max(-maxSlide, Math.min(maxSlide, dx));
+        const op = Math.max(0.28, 1.0 - Math.abs(curDx) / (el.offsetWidth * 0.95));
+        el.style.transform = `translateX(${curDx}px)`;
+        el.style.opacity = String(op);
+        cue.classList.toggle("left", curDx >= 0);
+        cue.classList.toggle("right", curDx < 0);
+        cue.classList.toggle("ready", Math.abs(curDx) >= swipeThreshold);
+        cue.style.opacity = String(Math.max(0, Math.min(1, (Math.abs(curDx) - 16) / 48)));
+      };
+      const onUp = () => {
+        window.removeEventListener("mousemove", onMove);
+        window.removeEventListener("mouseup", onUp);
+        if (!dragging) return;
+        dragging = false;
+        el.style.cursor = "pointer";
+        setTimeout(() => { justDragged = false; }, 0);
+        if (Math.abs(curDx) >= swipeThreshold) {
+          swipeDeleting = true;
+          const outX = curDx >= 0 ? 240 : -230;
+          el.style.transition = "transform 0.21s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.19s ease";
+          el.style.transform = `translateX(${outX}px) scale(0.94)`;
+          el.style.opacity = "0";
+          cue.style.opacity = "0";
+          state.notifications = state.notifications.filter(x => x.id !== n.id);
+          if (state.activePanel === "notifications") renderPanel();
+          renderBarState();
+          setTimeout(() => wrap.remove(), 220);
+        } else {
+          el.style.transition = "transform 0.24s cubic-bezier(0.34, 1.32, 0.64, 1), opacity 0.18s ease";
+          el.style.transform = "translateX(0px)";
+          el.style.opacity = "1";
+          cue.style.opacity = "0";
+          paused = false;
+        }
+      };
+      window.addEventListener("mousemove", onMove);
+      window.addEventListener("mouseup", onUp);
+    });
     el.querySelectorAll("[data-pop-close]").forEach(btn => {
-      btn.addEventListener("click", e => { e.stopPropagation(); el.remove(); });
+      btn.addEventListener("click", e => { e.stopPropagation(); wrap.remove(); });
     });
     el.querySelectorAll("[data-pop-act]").forEach(btn => {
       btn.addEventListener("click", e => {
@@ -4077,22 +4157,28 @@
           const item = state.notifications.find(x => x.id === n.id);
           if (item) item.critical = false;
         }
-        el.remove();
+        wrap.remove();
         openPanel("notifications");
       });
     });
-    el.addEventListener("click", () => { el.remove(); openPanel("notifications"); });
-    stack.prepend(el);
+    el.addEventListener("click", () => {
+      if (justDragged || swipeDeleting) { justDragged = false; return; }
+      wrap.remove();
+      openPanel("notifications");
+    });
+    wrap.appendChild(cue);
+    wrap.appendChild(el);
+    stack.prepend(wrap);
     wireMarqueeTitles(el);
 
     if (willAutoClose && drain) {
       const iv = setInterval(() => {
-        if (!document.body.contains(el)) { clearInterval(iv); return; }
+        if (!document.body.contains(wrap)) { clearInterval(iv); return; }
         const onPopupTour = state.tourActive && TUTORIAL_STEPS[state.tutorialStep]?.tour?.[state.tourIdx]?.target === "#notifPopupsStack .notif-popup-card";
-        if (paused || onPopupTour) return;
+        if (paused || dragging || swipeDeleting || onPopupTour) return;
         pct -= 1.0;
         drain.style.width = Math.max(0, pct) + "%";
-        if (pct <= 0) { clearInterval(iv); el.remove(); }
+        if (pct <= 0) { clearInterval(iv); wrap.remove(); }
       }, 100);
     }
   }

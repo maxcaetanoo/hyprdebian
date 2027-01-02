@@ -1471,6 +1471,60 @@ QtObject {
         root.saveHistory();
     }
 
+    // Remove permanentemente uma notificação por ID, registro restaurado ou notificação D-Bus viva
+    function removeNotificationTarget(target): void {
+        if (!target) return;
+        let targetId = "";
+        if (typeof target === "string") {
+            targetId = target.trim();
+        } else {
+            if (typeof target.id === "string" && target.id.startsWith("notif_")) {
+                targetId = target.id.trim();
+            }
+            if (targetId.length === 0) {
+                targetId = root.entryIdForLiveNotif(target);
+            }
+        }
+        if (targetId.length > 0) {
+            root.removeNotification(targetId);
+            if (typeof target === "object" && typeof target.dismiss === "function") {
+                try {
+                    target.dismiss();
+                } catch (e) {}
+            }
+            return;
+        }
+        let tApp = (typeof target === "object" && target.appName) ? String(target.appName).trim() : "";
+        let tSum = (typeof target === "object" && target.summary) ? String(target.summary).trim() : "";
+        let tBody = (typeof target === "object" && target.body) ? String(target.body).trim() : "";
+        let filtered = [];
+        let changed = false;
+        for (let i = 0; i < root.history.length; i++) {
+            let h = root.history[i];
+            if (!h) continue;
+            let sameLive = Boolean(root.liveNotifs && root.liveNotifs[h.id] === target);
+            let sameContent = (tApp.length > 0 || tSum.length > 0 || tBody.length > 0)
+                && (h.appName || "") === tApp
+                && (h.summary || "") === tSum
+                && (h.body || "") === tBody;
+            if (!changed && (sameLive || sameContent)) {
+                root.dismissLiveNotif(h.id);
+                changed = true;
+                continue;
+            }
+            filtered.push(h);
+        }
+        if (changed) {
+            root.history = filtered;
+            root.saveHistory();
+        }
+        if (typeof target === "object" && typeof target.dismiss === "function") {
+            try {
+                target.dismiss();
+            } catch (e) {}
+        }
+    }
+
     // Limpa todas as notificações do histórico
     function clearAll(): void {
         for (let i = 0; i < root.history.length; i++) {

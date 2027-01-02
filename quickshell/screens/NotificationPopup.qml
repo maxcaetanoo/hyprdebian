@@ -366,6 +366,26 @@ Scope {
         }
     }
 
+    function permanentlyDeleteNotif(notif): void {
+        if (!notif) return;
+        let key = notifWindow.notifKey(notif);
+        let isLiveNotif = (typeof notif.dismiss === "function");
+        notifWindow.hidePopup(notif);
+        if (key && notifWindow.exitingPopupKeys && notifWindow.exitingPopupKeys[key]) {
+            let nextEx = Object.assign({}, notifWindow.exitingPopupKeys);
+            delete nextEx[key];
+            notifWindow.exitingPopupKeys = nextEx;
+        }
+        NotificationHistory.removeNotificationTarget(notif);
+        if (isLiveNotif) {
+            try {
+                notif.dismiss();
+            } catch (e) {}
+        } else {
+            notifWindow.cleanupNotifTracking(notif);
+        }
+    }
+
     ScriptModel {
         id: activePopupsModel
         objectProp: "id"
@@ -717,7 +737,7 @@ Scope {
             WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
             color: "transparent"
 
-            implicitWidth: 416
+            implicitWidth: 620
             implicitHeight: notifContainer.implicitHeight + 52
             visible: screenNotifWin.isTargetScreen && notifRepeater.count > 0
 
@@ -764,13 +784,56 @@ Scope {
 
                 width: notifContainer.width
                 implicitHeight: cardItem.implicitHeight
-                opacity: cardItem.isScreenTransfer
-                    ? 1.0
-                    : (cardItem.hasFinishedPreload ? cardItem.revealOpacity : cardItem.loadingPulse)
+                opacity: (cardItem.isScreenTransfer || cardItem.hasFinishedPreload)
+                    ? cardItem.revealOpacity
+                    : cardItem.loadingPulse
 
                 function dismissWithAnimation(wasClicked) {
                     if (cardItem && typeof cardItem.dismissWithAnimation === "function") {
                         cardItem.dismissWithAnimation(wasClicked);
+                    }
+                }
+
+                // Indicador circular canônico de exclusão revelado atrás do cartão ao arrastar horizontalmente
+                Item {
+                    id: dragDeleteCue
+                    visible: Math.abs(cardItem.x) > 4 || snapBackAnim.running || swipeExitAnim.running
+                    readonly property bool isDraggingRight: cardItem.x >= 0
+                    anchors.verticalCenter: cardItem.verticalCenter
+                    anchors.left: isDraggingRight ? cardWrapper.left : undefined
+                    anchors.right: isDraggingRight ? undefined : cardWrapper.right
+                    anchors.leftMargin: isDraggingRight ? Math.max(8, Math.min(26, (Math.abs(cardItem.x) - 32) * 0.45)) : 0
+                    anchors.rightMargin: isDraggingRight ? 0 : Math.max(8, Math.min(26, (Math.abs(cardItem.x) - 32) * 0.45))
+                    width: 38
+                    height: 38
+                    opacity: Math.max(0.0, Math.min(1.0, (Math.abs(cardItem.x) - 16) / 48.0))
+                    scale: cardItem.isSwipeReady ? 1.08 : (0.72 + 0.28 * cardItem.swipeProgress)
+                    z: -2
+
+                    Behavior on scale {
+                        NumberAnimation { duration: 130; easing.type: Easing.OutCubic }
+                    }
+
+                    SmoothRect {
+                        anchors.fill: parent
+                        radius: 19
+                        color: cardItem.isSwipeReady
+                            ? Theme.dangerRed
+                            : Qt.rgba(Theme.dangerRed.r, Theme.dangerRed.g, Theme.dangerRed.b, 0.24)
+                        borderWidth: cardItem.isSwipeReady ? 0 : 1
+                        borderColor: Qt.rgba(Theme.dangerRed.r, Theme.dangerRed.g, Theme.dangerRed.b, 0.55)
+
+                        Behavior on color { ColorAnimation { duration: 120 } }
+                    }
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: "󰆴"
+                        font.family: "JetBrainsMono Nerd Font"
+                        font.pixelSize: 16
+                        color: cardItem.isSwipeReady ? Theme.dangerRedInk : Theme.dangerRed
+
+                        Behavior on color { ColorAnimation { duration: 120 } }
                     }
                 }
 
@@ -789,12 +852,27 @@ Scope {
                     id: cardItem
                     width: parent.width
                     implicitHeight: Math.ceil((cardContent.implicitHeight + 24) / 2.0) * 2.0
-                    opacity: 1.0
+                    opacity: cardItem.dragOpacity
+                    x: 0
                     y: 0
                     scale: 1.0
                     transformOrigin: Item.Top
                     readonly property real radius: 18
                     readonly property real slideTravelY: (index === 0) ? -(cardItem.implicitHeight + 24) : -48
+                    readonly property real swipeDeleteThreshold: 112
+                    property bool isDraggingX: false
+                    property bool isSwipeDeleting: false
+                    property bool justDragged: false
+                    property real dragStartParentX: 0
+                    property real dragLastParentX: 0
+                    property real dragLastTimeMs: 0
+                    property real swipeVelocityX: 0
+                    readonly property real dragOpacity: cardItem.isSwipeDeleting
+                        ? 1.0
+                        : Math.max(0.28, 1.0 - Math.abs(cardItem.x) / (cardItem.width * 0.95))
+                    readonly property real swipeProgress: Math.min(1.0, Math.abs(cardItem.x) / cardItem.swipeDeleteThreshold)
+                    readonly property bool isSwipeReady: Math.abs(cardItem.x) >= cardItem.swipeDeleteThreshold
+                        || (Math.abs(cardItem.x) >= 48 && Math.abs(cardItem.swipeVelocityX) >= 0.45 && (cardItem.x * cardItem.swipeVelocityX) > 0)
 
                 readonly property var notifObj: modelData
                 readonly property string cardTimerId: (modelData && modelData.hints && modelData.hints["timer-id"])
@@ -1108,6 +1186,54 @@ Scope {
                     liquidDrainAnim.stop();
                     enterAnim.stop();
                     exitAnim.stop();
+                    snapBackAnim.stop();
+                    swipeExitAnim.stop();
+                }
+
+                NumberAnimation {
+                    id: snapBackAnim
+                    target: cardItem
+                    property: "x"
+                    to: 0
+                    duration: 240
+                    easing.type: Easing.OutBack
+                    easing.overshoot: 0.9
+                    onFinished: {
+                        cardItem.isDraggingX = false;
+                        cardItem.resumeAutoCloseIfNeeded();
+                    }
+                }
+
+                ParallelAnimation {
+                    id: swipeExitAnim
+                    property real targetX: 240
+
+                    NumberAnimation {
+                        target: cardItem
+                        property: "x"
+                        to: swipeExitAnim.targetX
+                        duration: 210
+                        easing.type: Easing.OutCubic
+                    }
+                    NumberAnimation {
+                        target: cardItem
+                        property: "revealOpacity"
+                        to: 0.0
+                        duration: 190
+                        easing.type: Easing.OutCubic
+                    }
+                    NumberAnimation {
+                        target: cardItem
+                        property: "scale"
+                        to: 0.94
+                        duration: 210
+                        easing.type: Easing.OutCubic
+                    }
+                    onFinished: {
+                        if (modelData) {
+                            notifWindow.permanentlyDeleteNotif(modelData);
+                        }
+                    }
                 }
 
                 ParallelAnimation {
@@ -1174,13 +1300,64 @@ Scope {
                 property bool wasClickedByUser: false
                 property bool wasSentToHistory: true
 
+                function pauseAutoCloseForDrag(): void {
+                    restoreCountdownDelayTimer.stop();
+                    if (!cardItem.willAutoClose || !cardItem.hasStartedCountdown) return;
+                    expireTimer.stop();
+                    if (liquidDrainAnim.running && !liquidDrainAnim.paused) {
+                        liquidDrainAnim.pause();
+                    }
+                    cardItem.activeRemainingMs = Math.max(120, Math.round(cardItem.effectiveTimeout * cardItem.fillRatio));
+                }
+
+                function resumeAutoCloseIfNeeded(): void {
+                    if (!cardItem.willAutoClose || exitAnim.running || cardItem.isSwipeDeleting || cardItem.isDraggingX || cardHover.hovered) {
+                        return;
+                    }
+                    if (!cardItem.hasStartedCountdown) {
+                        cardItem.tryPresentAndScheduleCountdown();
+                        return;
+                    }
+                    let rem = Math.max(120, Math.round(cardItem.effectiveTimeout * cardItem.fillRatio));
+                    cardItem.activeRemainingMs = rem;
+                    expireTimer.interval = rem;
+                    expireTimer.restart();
+                    if (liquidDrainAnim.paused) {
+                        liquidDrainAnim.resume();
+                    } else if (!liquidDrainAnim.running && cardItem.fillRatio > 0.001) {
+                        liquidDrainAnim.from = cardItem.fillRatio;
+                        liquidDrainAnim.duration = rem;
+                        liquidDrainAnim.start();
+                    }
+                }
+
+                function swipeDeleteWithAnimation(direction): void {
+                    if (cardItem.isSwipeDeleting) return;
+                    cardItem.isSwipeDeleting = true;
+                    cardItem.isDraggingX = false;
+                    preloadImageFailsafeTimer.stop();
+                    preloadSwapFailsafeTimer.stop();
+                    restoreCountdownDelayTimer.stop();
+                    expireTimer.stop();
+                    liquidDrainAnim.stop();
+                    enterAnim.stop();
+                    exitAnim.stop();
+                    snapBackAnim.stop();
+                    cardItem.hasFinishedPreload = true;
+                    swipeExitAnim.targetX = (direction >= 0) ? 240 : -230;
+                    swipeExitAnim.restart();
+                }
+
                 function dismissWithAnimation(wasClicked) {
+                    if (cardItem.isSwipeDeleting) return;
                     if (wasClicked === true) {
                         cardItem.wasClickedByUser = true;
                         NotificationHistory.markCriticalInteracted(modelData);
                     }
                     preloadImageFailsafeTimer.stop();
                     preloadSwapFailsafeTimer.stop();
+                    snapBackAnim.stop();
+                    swipeExitAnim.stop();
                     notifWindow.beginExitingPopup(modelData);
                     if (!exitAnim.running) {
                         restoreCountdownDelayTimer.stop();
@@ -1199,7 +1376,7 @@ Scope {
                     running: false
                     repeat: false
                     onTriggered: {
-                        if (!cardHover.hovered && !exitAnim.running) {
+                        if (!cardHover.hovered && !exitAnim.running && !cardItem.isDraggingX && !cardItem.isSwipeDeleting) {
                             cardItem.beginAutoCloseCountdown();
                         }
                     }
@@ -1221,45 +1398,95 @@ Scope {
                 HoverHandler {
                     id: cardHover
                     onHoveredChanged: {
-                        if (!cardItem.willAutoClose || exitAnim.running) {
+                        if (!cardItem.willAutoClose || exitAnim.running || cardItem.isSwipeDeleting) {
                             return;
                         }
                         if (!cardItem.hasStartedCountdown) {
                             if (cardHover.hovered) {
                                 restoreCountdownDelayTimer.stop();
-                            } else {
+                            } else if (!cardItem.isDraggingX) {
                                 cardItem.tryPresentAndScheduleCountdown();
                             }
                             return;
                         }
-                        if (cardHover.hovered) {
-                            expireTimer.stop();
-                            if (liquidDrainAnim.running && !liquidDrainAnim.paused) {
-                                liquidDrainAnim.pause();
-                            }
-                            cardItem.activeRemainingMs = Math.max(120, Math.round(cardItem.effectiveTimeout * cardItem.fillRatio));
+                        if (cardHover.hovered || cardItem.isDraggingX) {
+                            cardItem.pauseAutoCloseForDrag();
                         } else {
-                            let rem = Math.max(120, Math.round(cardItem.effectiveTimeout * cardItem.fillRatio));
-                            cardItem.activeRemainingMs = rem;
-                            expireTimer.interval = rem;
-                            expireTimer.restart();
-                            if (liquidDrainAnim.paused) {
-                                liquidDrainAnim.resume();
-                            } else if (!liquidDrainAnim.running && cardItem.fillRatio > 0.001) {
-                                liquidDrainAnim.from = cardItem.fillRatio;
-                                liquidDrainAnim.duration = rem;
-                                liquidDrainAnim.start();
-                            }
+                            cardItem.resumeAutoCloseIfNeeded();
                         }
                     }
                 }
 
-                // Área de clique no corpo da notificação (aciona ação padrão ou fecha)
+                // Área de clique e arraste horizontal (arrastar para esquerda/direita exclui por completo do histórico)
                 MouseArea {
+                    id: cardMouse
                     anchors.fill: parent
-                    cursorShape: (cardItem.isFinalTimerNotif || cardItem.isAlarmNotif) ? Qt.ArrowCursor : Qt.PointingHandCursor
+                    preventStealing: true
+                    cursorShape: cardItem.isDraggingX
+                        ? Qt.ClosedHandCursor
+                        : ((cardItem.isFinalTimerNotif || cardItem.isAlarmNotif) ? Qt.ArrowCursor : Qt.PointingHandCursor)
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
+
+                    onPressed: mouse => {
+                        if (mouse.button !== Qt.LeftButton || cardItem.isSwipeDeleting || exitAnim.running) {
+                            return;
+                        }
+                        snapBackAnim.stop();
+                        let pt = cardItem.mapToItem(cardWrapper, mouse.x, mouse.y);
+                        cardItem.dragStartParentX = pt.x;
+                        cardItem.dragLastParentX = pt.x;
+                        cardItem.dragLastTimeMs = Date.now();
+                        cardItem.swipeVelocityX = 0;
+                        cardItem.justDragged = false;
+                    }
+
+                    onPositionChanged: mouse => {
+                        if (!(mouse.buttons & Qt.LeftButton) || cardItem.isSwipeDeleting || exitAnim.running) {
+                            return;
+                        }
+                        let pt = cardItem.mapToItem(cardWrapper, mouse.x, mouse.y);
+                        let dx = pt.x - cardItem.dragStartParentX;
+                        if (!cardItem.isDraggingX) {
+                            if (Math.abs(dx) < 10) return;
+                            cardItem.isDraggingX = true;
+                            cardItem.justDragged = true;
+                            cardItem.pauseAutoCloseForDrag();
+                        }
+                        let now = Date.now();
+                        let dt = Math.max(8, now - cardItem.dragLastTimeMs);
+                        cardItem.swipeVelocityX = (pt.x - cardItem.dragLastParentX) / dt;
+                        cardItem.dragLastParentX = pt.x;
+                        cardItem.dragLastTimeMs = now;
+                        let maxSlide = cardItem.width * 0.72;
+                        cardItem.x = Math.max(-maxSlide, Math.min(maxSlide, dx));
+                    }
+
+                    onReleased: mouse => {
+                        if (cardItem.isDraggingX) {
+                            cardItem.justDragged = true;
+                            Qt.callLater(function() {
+                                cardItem.justDragged = false;
+                            });
+                            if (cardItem.isSwipeReady) {
+                                cardItem.swipeDeleteWithAnimation(cardItem.x >= 0 ? 1 : -1);
+                            } else {
+                                snapBackAnim.restart();
+                            }
+                        }
+                    }
+
+                    onCanceled: {
+                        cardItem.justDragged = false;
+                        if (cardItem.isDraggingX && !cardItem.isSwipeDeleting) {
+                            snapBackAnim.restart();
+                        }
+                    }
+
                     onClicked: mouse => {
+                        if (cardItem.justDragged || cardItem.isDraggingX || cardItem.isSwipeDeleting) {
+                            cardItem.justDragged = false;
+                            return;
+                        }
                         // A última notificação de conclusão do timer/tasktimer ou alarme permanece fixa na tela até clicar nos botões dedicados
                         if (cardItem.isFinalTimerNotif || cardItem.isAlarmNotif) {
                             return;
