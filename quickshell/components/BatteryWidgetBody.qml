@@ -21,8 +21,8 @@ Item {
     signal editActivityRequested()
     signal refreshRequested()
 
-    readonly property color inkPrimary: Theme.fg
-    readonly property color inkSecondary: Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.80)
+    readonly property color inkPrimary: "#ffffff"
+    readonly property color inkSecondary: "#ffffff"
     readonly property color ringTrackBg: Theme.isDark
         ? Qt.rgba(1.0, 1.0, 1.0, 0.16)
         : Qt.rgba(Theme.fg.r, Theme.fg.g, Theme.fg.b, 0.15)
@@ -342,6 +342,7 @@ Item {
                     verticalAlignment: Text.AlignVCenter
                     text: tileRoot.hasDevice ? tileRoot.modelData.name : ""
                     font.family: "JetBrainsMono Nerd Font"
+                    font.bold: true
                     font.pixelSize: 8
                     color: bodyRoot.inkSecondary
                     elide: Text.ElideRight
@@ -558,6 +559,7 @@ Item {
                                     width: parent.width
                                     text: bodyRoot.sourceBadgeText(listRow.modelData)
                                     font.family: "JetBrainsMono Nerd Font"
+                                    font.bold: true
                                     font.pixelSize: 8
                                     color: bodyRoot.inkSecondary
                                     elide: Text.ElideRight
