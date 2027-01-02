@@ -404,23 +404,39 @@ ask_yes_no() {
 
 detect_hardware_summary() {
     local cpu_name gpu_names="" fp_status="Não detectado"
+    local rgb_status="Não detectado" dc_status="Não detectado" bcm_status="Não detectado" compx_status="Não detectado"
     cpu_name="$(awk -F: '/model name/{print $2; exit}' /proc/cpuinfo 2>/dev/null | sed 's/^[[:space:]]*//' || echo "x86_64")"
     if command -v lspci >/dev/null 2>&1; then
         gpu_names="$(lspci 2>/dev/null | grep -iE 'vga|3d controller' | sed 's/^[^:]*: //' | paste -sd '; ' - || true)"
+        if grep -qi '0x14e4' /sys/bus/pci/devices/*/vendor 2>/dev/null && lspci -nn 2>/dev/null | grep -qiE '14e4:43'; then
+            bcm_status="Broadcom Wi-Fi (wl)"
+        fi
     fi
     [[ -n "$gpu_names" ]] || gpu_names="Detecção via DRM (/sys/class/drm)"
     local usb_dev
     for usb_dev in /sys/bus/usb/devices/*; do
         [[ -f "${usb_dev}/idVendor" && -f "${usb_dev}/idProduct" ]] || continue
-        local vid pid
+        local vid pid prod
         vid="$(tr '[:upper:]' '[:lower:]' < "${usb_dev}/idVendor" 2>/dev/null | tr -d ' \r\n')"
         pid="$(tr '[:upper:]' '[:lower:]' < "${usb_dev}/idProduct" 2>/dev/null | tr -d ' \r\n')"
+        prod="$(tr '[:upper:]' '[:lower:]' < "${usb_dev}/product" 2>/dev/null || true)"
         case "${vid}:${pid}" in
             06cb:009*|06cb:00b*|06cb:00d*|06cb:00f*|138a:*|27c6:5*|27c6:6*|10a5:*|04f3:0c*|1c7a:*)
                 fp_status="Detectado (${vid}:${pid})"
-                break
+                ;;
+            1462:7b*|1462:7c*|1462:156*|1462:1720|1462:3fa4|0b05:18*|0b05:19*|048d:57*|048d:82*|26ce:01a2|1b1c:0c*|2516:0051)
+                rgb_status="Detectado (${vid}:${pid})"
+                ;;
+            3633:*)
+                dc_status="Detectado (${vid}:${pid})"
+                ;;
+            3554:*)
+                compx_status="Detectado (${vid}:${pid})"
                 ;;
         esac
+        if [[ "$rgb_status" == "Não detectado" && "$prod" =~ (mystic[[:space:]]*light|aura[[:space:]]*led|polychrome|rgb[[:space:]]*fusion|led[[:space:]]*controller) ]]; then
+            rgb_status="Detectado (${vid}:${pid})"
+        fi
     done
     if [[ "$fp_status" == "Não detectado" ]] && command -v lsusb >/dev/null 2>&1 && lsusb 2>/dev/null | grep -qiE 'fingerprint|validity|biometric'; then
         fp_status="Detectado"
@@ -429,6 +445,8 @@ detect_hardware_summary() {
     echo "   • CPU: ${cpu_name}"
     echo "   • GPU: ${gpu_names}"
     echo "   • Leitor Digital: ${fp_status}"
+    echo "   • Controlador RGB: ${rgb_status} | Cooler DeepCool: ${dc_status}"
+    echo "   • Wi-Fi Broadcom: ${bcm_status} | Mouse/HID Compx: ${compx_status}"
 }
 
 run_interactive_wizard() {

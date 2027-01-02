@@ -607,6 +607,77 @@ if [[ "$APT_ONLY" -eq 1 ]]; then
     exit 0
 fi
 
+# Detectores de hardware opcionais isolados (permitem instalar cada recurso apenas onde existe)
+has_usb_vendor() {
+    local target_vid="$1"
+    if grep -qi "^${target_vid}$" /sys/bus/usb/devices/*/idVendor 2>/dev/null; then
+        return 0
+    fi
+    if command -v lsusb >/dev/null 2>&1 && lsusb 2>/dev/null | grep -qiE "${target_vid}:"; then
+        return 0
+    fi
+    return 1
+}
+
+detect_rgb_controller() {
+    local usb_dev
+    for usb_dev in /sys/bus/usb/devices/*; do
+        [[ -f "${usb_dev}/idVendor" && -f "${usb_dev}/idProduct" ]] || continue
+        local vid pid prod
+        vid="$(tr '[:upper:]' '[:lower:]' < "${usb_dev}/idVendor" 2>/dev/null | tr -d ' \r\n')"
+        pid="$(tr '[:upper:]' '[:lower:]' < "${usb_dev}/idProduct" 2>/dev/null | tr -d ' \r\n')"
+        prod="$(tr '[:upper:]' '[:lower:]' < "${usb_dev}/product" 2>/dev/null || true)"
+        case "${vid}:${pid}" in
+            1462:7b*|1462:7c*|1462:156*|1462:1720|1462:3fa4|\
+            0b05:18*|0b05:19*|\
+            048d:57*|048d:82*|\
+            26ce:01a2|\
+            1b1c:0c*|\
+            2516:0051|2516:004*|2516:007*)
+                return 0
+                ;;
+        esac
+        if [[ "$prod" =~ (mystic[[:space:]]*light|aura[[:space:]]*led|polychrome|rgb[[:space:]]*fusion|led[[:space:]]*controller|rgb[[:space:]]*controller) ]]; then
+            return 0
+        fi
+    done
+
+    if command -v lsusb >/dev/null 2>&1 && lsusb 2>/dev/null | grep -qiE '1462:(7b|7c|156|1720|3fa4)|0b05:1[89]|048d:(57|82)|26ce:01a2|1b1c:0c|mystic light|aura led|polychrome|rgb fusion|led controller'; then
+        return 0
+    fi
+
+    if command -v openrgb >/dev/null 2>&1; then
+        if timeout 5 openrgb --noautoconnect --list-devices 2>/dev/null | grep -qiE '^[0-9]+:'; then
+            return 0
+        fi
+    fi
+
+    return 1
+}
+
+detect_deepcool_cooler() {
+    if has_usb_vendor "3633"; then
+        return 0
+    fi
+    if grep -qiE 'AG-DIGITAL|AK-DIGITAL|LP[0-9]|LD[0-9]|CH[0-9].*DIGITAL|MYSTIQUE|DEEPCOOL' /sys/bus/usb/devices/*/product 2>/dev/null; then
+        return 0
+    fi
+    if command -v lsusb >/dev/null 2>&1 && lsusb 2>/dev/null | grep -qiE '3633:|deepcool|dc .*-?digital'; then
+        return 0
+    fi
+    return 1
+}
+
+detect_broadcom_wifi() {
+    if grep -qi '0x14e4' /sys/bus/pci/devices/*/vendor 2>/dev/null && lspci -nn 2>/dev/null | grep -qiE '14e4:43'; then
+        return 0
+    fi
+    if lsmod 2>/dev/null | grep -qw "wl"; then
+        return 0
+    fi
+    return 1
+}
+
 # 1b. Instalação multi-distro de dependências, temas, ícones, SDDM e aplicativos
 install_system_packages() {
     if [[ "$USE_SUDO" -ne 1 ]] || ! command -v sudo >/dev/null 2>&1; then
@@ -687,8 +758,11 @@ install_system_packages() {
             fi
             pkgs+=(nvidia-driver nvidia-smi nvidia-settings libnvidia-ml1 firmware-nvidia-graphics nvidia-vulkan-icd nvidia-egl-icd libnvidia-egl-wayland1 libnvidia-egl-wayland21 libnvidia-egl-gbm1)
         fi
-        if grep -qi '0x14e4' /sys/bus/pci/devices/*/vendor 2>/dev/null && lspci -nn 2>/dev/null | grep -qiE '14e4:43'; then
+        if detect_broadcom_wifi; then
             pkgs+=(broadcom-sta-dkms)
+        fi
+        if detect_rgb_controller; then
+            pkgs+=(openrgb i2c-tools)
         fi
         if grep -qi '0x10ec' /sys/bus/pci/devices/*/vendor 2>/dev/null; then
             pkgs+=(firmware-realtek)
@@ -1325,7 +1399,12 @@ install_fingerprint_support() {
 }
 
 install_openrgb_udev_support() {
+    if ! detect_rgb_controller; then
+        echo "⏭️  Nenhum controlador RGB/LED detectado — pulando configuração e udev do OpenRGB."
+        return 0
+    fi
     if ! command -v openrgb >/dev/null 2>&1; then
+        echo "⏭️  Controlador RGB detectado, mas openrgb não está instalado — pulando regras udev."
         return 0
     fi
     if [[ "$USE_SUDO" -ne 1 ]] || ! command -v sudo >/dev/null 2>&1; then
@@ -1390,12 +1469,18 @@ install_openrgb_udev_support() {
 }
 
 install_deepcool_digital_service() {
+    if ! detect_deepcool_cooler; then
+        echo "⏭️  Nenhum cooler DeepCool USB detectado — pulando serviço deepcool-digital."
+        return 0
+    fi
+
     local dc_bin="${BIN_DIR}/deepcool-digital-linux"
     if [[ ! -e "$dc_bin" && -f "${HOME}/Downloads/deepcool-digital-linux" ]]; then
         mkdir -p "${BIN_DIR}"
         mv -f "${HOME}/Downloads/deepcool-digital-linux" "$dc_bin"
     fi
     if [[ ! -e "$dc_bin" ]]; then
+        echo "⚠️  Cooler DeepCool detectado (USB 3633), mas deepcool-digital-linux não encontrado em ${BIN_DIR} nem ~/Downloads."
         return 0
     fi
     chmod +x "$dc_bin" 2>/dev/null || true
@@ -1450,7 +1535,7 @@ install_broadcom_nm_fix() {
     if [[ ! -d /etc/NetworkManager/conf.d ]]; then
         return 0
     fi
-    if ! lsmod 2>/dev/null | grep -qw "wl" && ! lspci -nn 2>/dev/null | grep -qiE '14e4:43'; then
+    if ! detect_broadcom_wifi; then
         return 0
     fi
     if [[ "$USE_SUDO" -ne 1 ]] || ! command -v sudo >/dev/null 2>&1; then
@@ -1477,10 +1562,11 @@ EOF
 }
 
 install_hidraw_battery_udev_rules() {
-    if [[ "$USE_SUDO" -ne 1 ]] || ! command -v sudo >/dev/null 2>&1; then
+    if ! has_usb_vendor "3554"; then
         return 0
     fi
-    if ! lsusb 2>/dev/null | grep -qiE '3554:'; then
+    if [[ "$USE_SUDO" -ne 1 ]] || ! command -v sudo >/dev/null 2>&1; then
+        echo "⏭️  --no-sudo ativo ou sudo indisponível: pulei regra udev hidraw Compx (0x3554)."
         return 0
     fi
 
