@@ -81,6 +81,29 @@ static int get_session_id(char *out_sid, size_t max_len) {
     return -1;
 }
 
+static int query_external_brightness_pct(void) {
+    char cmd[1024] = {0};
+    snprintf(cmd, sizeof(cmd), "%s status 2>/dev/null", qs_tool_cpath("qs-brightness"));
+    FILE *p = popen(cmd, "r");
+    if (!p) return -1;
+
+    char buf[512] = {0};
+    size_t nr = fread(buf, 1, sizeof(buf) - 1, p);
+    pclose(p);
+    if (nr == 0) return -1;
+    buf[nr] = '\0';
+
+    const char *key = strstr(buf, "\"brightness\":");
+    if (!key) return -1;
+    key += 13;
+    while (*key == ' ' || *key == '\t') key++;
+    if (!isdigit((unsigned char)*key)) return -1;
+
+    int val = atoi(key);
+    if (val < 0 || val > 100) return -1;
+    return val;
+}
+
 static int get_brightness_info(int *actual, int *max, int *pct) {
     char bl_name[128] = {0};
     if (qs_find_backlight(bl_name, sizeof(bl_name)) == 0) {
@@ -99,10 +122,24 @@ static int get_brightness_info(int *actual, int *max, int *pct) {
     }
 
     int cached = read_int_file(qs_cpath("brightness"));
-    if (cached < 0 || cached > 100) cached = 100;
-    *actual = cached * 10;
+    if (cached >= 0 && cached <= 100) {
+        *actual = cached * 10;
+        *max = 1000;
+        *pct = cached;
+        return 0;
+    }
+
+    int ext_pct = query_external_brightness_pct();
+    if (ext_pct >= 0 && ext_pct <= 100) {
+        *actual = ext_pct * 10;
+        *max = 1000;
+        *pct = ext_pct;
+        return 0;
+    }
+
+    *actual = 1000;
     *max = 1000;
-    *pct = cached;
+    *pct = 100;
     return -1;
 }
 
@@ -121,7 +158,7 @@ static void set_brightness_pct(int pct) {
 
     save_brightness_cache(pct);
 
-    // 1. Aplica brilho nativo via CTM em todos os monitores externos (HDMI/DP/USB-C)
+    // 1. Aplica brilho em monitores externos (HDMI/DP/USB-C) via DDC/CI hardware ou CTM fallback
     char ext_cmd[1024];
     snprintf(ext_cmd, sizeof(ext_cmd),
              "%s set %d >/dev/null 2>&1", qs_tool_cpath("qs-brightness"), pct);

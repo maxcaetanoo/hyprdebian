@@ -1587,7 +1587,39 @@ EOF
     fi
 }
 
+install_ddc_i2c_brightness_support() {
+    if ! command -v ddcutil >/dev/null 2>&1 && ! ls /sys/class/drm/card*-HDMI-* /sys/class/drm/card*-DP-* >/dev/null 2>&1; then
+        return 0
+    fi
+    if [[ "$USE_SUDO" -ne 1 ]] || ! command -v sudo >/dev/null 2>&1; then
+        return 0
+    fi
+
+    if [[ -d /etc/modules-load.d ]]; then
+        local mod_file="/etc/modules-load.d/i2c.conf"
+        if ! grep -qxF "i2c-dev" "$mod_file" 2>/dev/null; then
+            echo "i2c-dev" | sudo tee -a "$mod_file" >/dev/null
+        fi
+        sudo modprobe i2c-dev >/dev/null 2>&1 || true
+    fi
+
+    local target_user
+    target_user="$(whoami)"
+    if getent group i2c >/dev/null 2>&1 || sudo groupadd -r i2c >/dev/null 2>&1; then
+        if ! id -nG "$target_user" 2>/dev/null | tr ' ' '\n' | grep -qx "i2c"; then
+            sudo usermod -aG i2c "$target_user" >/dev/null 2>&1 || true
+            echo "   ✓ Usuário ${target_user} adicionado ao grupo i2c (brilho DDC/CI)"
+        fi
+    fi
+
+    if command -v udevadm >/dev/null 2>&1; then
+        sudo udevadm control --reload-rules >/dev/null 2>&1 || true
+        sudo udevadm trigger --subsystem-match=i2c-dev >/dev/null 2>&1 || true
+    fi
+}
+
 install_fingerprint_support
+install_ddc_i2c_brightness_support
 install_openrgb_udev_support
 install_deepcool_digital_service
 install_broadcom_nm_fix
